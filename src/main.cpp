@@ -3,8 +3,12 @@
 #include "utils/io/AppPaths.h"
 
 int main() {
-    // Before any Vulkan call: a macOS .app bundle points the loader at its bundled MoltenVK driver.
+    try{
     swish::util::paths::configure_process_environment();
     swish::App app;
     return app.run();
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "swish fatal: %s\n", e.what());
+        return 1;
+    }
 }
