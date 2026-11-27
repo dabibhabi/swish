@@ -161,7 +161,7 @@ public:
     const CornerSpring& get_corner_suspension(int c) const { return m_corner_susp[static_cast<size_t>(c)]; }
     // Body draw/attach matrix: the model matrix with the weight-transfer attitude (pitch/roll/heave). Seat and hood
     // cameras attach here so the eye rides with the dash. Equal to get_model_matrix() at rest.
-    Mat4                        get_body_model_matrix() const { return get_model_matrix() * m_body_attitude; }
+    Mat4                        get_body_model_matrix() const override { return get_model_matrix() * m_body_attitude; }
     const std::array<float, 4>& get_wheel_slip() const { return m_wheel_slip; }
     void                        set_abs(bool on) { m_wheel_slip_params.abs = on; }
 
@@ -259,7 +259,7 @@ public:
     const std::vector<CarLightAnchor>& get_light_anchors() const { return m_light_anchors; }
     // World-space spot lights for the current pose; empty when everything is off.
     std::vector<SpotLightDesc> get_spot_lights(const CarLightState& state, const CarLightParams& params) const {
-        return car_spot_lights(m_light_anchors, get_model_matrix(), state, params);
+        return car_spot_lights(m_light_anchors, get_body_model_matrix(), state, params);
     }
 
     // ── Measured rig geometry (CarRig.h) ─────────────────────────────
@@ -296,9 +296,8 @@ public:
 
     std::vector<DrawCall> get_draw_calls() const override;
 
-#ifdef SWISH_DEBUG_UI
     // Per-object velocity buffer support (tasks/todo.md "Per-object velocity buffer";
-    // debug-only, VelocityPass). get_draw_calls() stashes each submesh's freshly-computed
+    // VelocityPass, both builds). get_draw_calls() stashes each submesh's freshly-computed
     // model matrix as its LAST step every call; this accessor returns the matrices that
     // were current BEFORE that call (i.e. last frame's pose) in the SAME order, so a caller
     // reading this right after get_draw_calls() gets an exact index-for-index pairing of
@@ -307,7 +306,6 @@ public:
     // whenever the submesh count changes between calls (e.g. wheel frames just finished
     // loading), so a topology change can never mis-pair indices.
     const std::vector<Mat4>& get_prev_draw_models() const { return m_lastExposedPrevModels; }
-#endif
 
     // Glass (BLEND) draw calls — same VBO/IBO as the opaque mesh but rendered
     // in the forward transparent pass (GlassPass).
@@ -371,7 +369,6 @@ private:
     bool  m_wheel_steer_on = true;
     float m_wheel_spin_mul = 1.f;
 
-#ifdef SWISH_DEBUG_UI
     // Per-object velocity buffer bookkeeping (see get_prev_draw_models() above). Both are
     // mutable: get_draw_calls() stays logically const (a pure "compute this frame's draw
     // list" query) while still rolling this rolling-previous-frame cache forward.
@@ -381,7 +378,6 @@ private:
     // m_lastExposedPrevModels: snapshot of m_rollingPrevModels as it was BEFORE the most
     // recent get_draw_calls() call — what get_prev_draw_models() returns.
     mutable std::vector<Mat4> m_lastExposedPrevModels;
-#endif
 
     std::vector<CarLightAnchor>   m_light_anchors;      // car-space lamps (see set_light_anchors)
     std::optional<CarRigGeometry> m_rig_geometry;       // loader-measured (see set_rig_geometry)

@@ -143,16 +143,17 @@ TEST_CASE("PassList.def pins the frame order (release list)", "[renderer]") {
 #undef PASS_DEBUG
     };
 
-    // Renderer::recordCommandBuffer order before the registry existed (2026-09-29), release build.
+    // Release build: batch 4B added SSAO + AO blur (before lighting, which applies AO to the indirect terms), velocity
+    // (after lighting), TAA (after the windshield) and the wide bloom to the 2026-09-29 order.
     const std::vector<std::string> expectedRelease = {
-        "Geometry", "Lighting",       "Ssr",         "GodRays",      "SpraySim",   "Rain",       "SprayDraw",
-        "Glass",    "WindshieldRain", "HdrFinalize", "BloomExtract", "BloomBlurH", "BloomBlurV", "Composite"};
+        "Geometry",     "Ssao",       "AoBlur",     "Lighting",     "Velocity",       "Ssr", "GodRays",
+        "SpraySim",     "Rain",       "SprayDraw",  "Glass",        "WindshieldRain", "Taa", "HdrFinalize",
+        "BloomExtract", "BloomBlurH", "BloomBlurV", "BloomPyramid", "Composite"};
     REQUIRE(std::size(kRelease) == expectedRelease.size());
     for (size_t i = 0; i < expectedRelease.size(); ++i) CHECK(expectedRelease[i] == kRelease[i]);
 
-    // Debug builds add SSAO + AO blur (before lighting, which applies AO to the indirect terms), velocity (after
-    // lighting), DoF (after god-rays) and TAA (after the windshield). Controls present in a separate window; the
-    // C3b HUD overlay draws last, over the composited swapchain image.
+    // Debug builds add DoF (after god-rays). Controls present in a separate window; the C3b HUD
+    // overlay draws last, over the composited swapchain image.
     const std::vector<std::string> expectedAll = {
         "Geometry",   "Ssao",       "AoBlur",       "Lighting",  "Velocity",       "Ssr", "GodRays",     "Dof",
         "SpraySim",   "Rain",       "SprayDraw",    "Glass",     "WindshieldRain", "Taa", "HdrFinalize", "BloomExtract",

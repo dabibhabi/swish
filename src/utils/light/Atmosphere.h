@@ -30,13 +30,14 @@ inline constexpr float kAtmGroundKm     = 6360.0f;
 inline constexpr float kAtmTopKm        = 6460.0f;
 inline constexpr float kAtmEyeKm        = 0.05f;
 inline constexpr float kAtmMieG         = 0.8f;
-inline constexpr float kAtmMultiScatter = 1.2f;
+inline constexpr float kAtmMultiScatter = 2.4f;  // FV-31: 1.2 gave half the IES clear-sky diffuse lux
 inline constexpr int   kAtmViewSteps    = 20;
 inline constexpr int   kAtmLightSteps   = 6;
 inline const glm::vec3 kAtmRayleigh{5.802e-3f, 13.558e-3f, 33.1e-3f};
 inline constexpr float kAtmMieScatter    = 3.996e-3f;
 inline constexpr float kAtmMieExtinction = 4.40e-3f;
-inline const glm::vec3 kAtmOzone{0.650e-3f, 1.881e-3f, 0.085e-3f};
+// VR-07: Chappuis band at the sRGB primaries (~612/549/465 nm); green-heaviest values made twilight magenta.
+inline const glm::vec3 kAtmOzone{2.76e-3f, 1.881e-3f, 0.35e-3f};
 
 [[nodiscard]] inline float luminance(const glm::vec3& rgb) {
     return glm::dot(rgb, glm::vec3(0.2126f, 0.7152f, 0.0722f));

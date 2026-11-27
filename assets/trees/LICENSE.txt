@@ -1,0 +1,11 @@
+trees.glb: four trees (oak = CommonTree_1, maple = CommonTree_2, pine = Pine_5, scrub = CommonTree_5) from
+"Stylized Nature MegaKit" (standard free version) by Quaternius, https://quaternius.com
+Downloaded 2026-11-26 from https://opengameart.org/content/stylized-nature-megakit
+(stylized_nature_megakitstandard.zip). Leaf cards thinned to ~900 tris and bark decimated to <= 1,200 tris
+by tools/bake_trees.py (Blender on the Arch box). Textures re-saved at 512 px in assets/dressing/tree_*.png
+(Bark_NormalTree, Bark_NormalTree_Normal, Leaves_NormalTree_C, Leaf_Pine_C); flat 4x4 normal/roughness maps
+are generated.
+
+License (from License_Standard.txt in the pack):
+CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+https://creativecommons.org/publicdomain/zero/1.0/

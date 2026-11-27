@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <glm/gtc/matrix_transform.hpp>
+#include <iterator>
 #include <limits>
 
 namespace swish {
@@ -25,6 +26,22 @@ using util::units::m;
 
 const Vec3  kUp(0.0f, 1.0f, 0.0f);
 const float kTexel = 1.0f / 2048.0f, kRow = 0.125f;  // atlas texel, one 256 px band
+
+// VR-12: building types whose walls leave the atlas for a world-space window grid (glass, brick, precast).
+struct FacadeKind {
+    dr::Bldg              type;
+    MaterialId            mat;
+    Vec4                  col;
+    const dr::FacadeGrid& grid;
+};
+const FacadeKind kFacades[] = {
+    {dr::Bldg::Tower, MAT_DEFAULT, Vec4(0.13f, 0.17f, 0.2f, 1.0f), dr::kCurtain},  // blue-grey low-E glass
+    {dr::Bldg::Apartment, MAT_FACADE_BRICK, Vec4(1.0f), dr::kBrickPunched},
+    {dr::Bldg::Office, MAT_FACADE_CONCRETE, Vec4(1.0f), dr::kConcreteRibbon},
+};
+bool has_facade(dr::Bldg t) {
+    return std::any_of(std::begin(kFacades), std::end(kFacades), [&](const FacadeKind& f) { return f.type == t; });
+}
 
 // Stateless hash to [0, 1) (murmur3 finaliser): a tile's placement never depends on its neighbours.
 float rnd(int a, int b, int c) {
@@ -84,18 +101,23 @@ void roof(MeshBuilder& b, const Vec3& p0, const Vec3& p1, const Vec3& p2, const 
 }
 
 // A building on `base` (ground centre), long axis `ax`, `cx` outward from the road. `pick` in [0, 1) varies the look.
-void building(MeshBuilder& b, dr::Bldg type, const Vec3& base, const Vec3& ax, const Vec3& cx, int floors, float pick) {
-    const dr::BldgSpec& sp = dr::kBldg[static_cast<int>(type)];
-    const float         L = 0.5f * m(sp.len), D = 0.5f * m(sp.dep), H = static_cast<float>(floors) * m(sp.floorH);
+// `walls` / `roofs` pick the parts, so VR-12 facade walls can go in their own draw.
+void building(MeshBuilder& b, const DressBuilding& p, bool walls, bool roofs) {
+    const dr::Bldg      type = p.type;
+    const Vec3 &        base = p.base, &ax = p.ax, &cx = p.cx;
+    const float         pick = p.pick;
+    const dr::BldgSpec& sp   = dr::kBldg[static_cast<int>(type)];
+    const float         len = p.len > 0.0f ? p.len : sp.len, dep = p.dep > 0.0f ? p.dep : sp.dep;  // VR-10 lots
+    const float         L = 0.5f * m(len), D = 0.5f * m(dep), H = static_cast<float>(p.floors) * m(sp.floorH);
     const Vec3 c[4] = {base - ax * L - cx * D, base + ax * L - cx * D, base + ax * L + cx * D, base - ax * L + cx * D};
     const Vec3 n[4] = {-cx, ax, cx, -ax};
     const bool hip  = type == dr::Bldg::House || type == dr::Bldg::Barn;
-    for (int k = 0; k < 4; ++k) {
-        const float w = (k % 2 ? sp.dep : sp.len);
+    for (int k = 0; k < 4 && walls; ++k) {
+        const float w = (k % 2 ? dep : len);
         float       u0, u1;
         if (type == dr::Bldg::House) {  // one house back per variant cell; ends take part of it
             u0 = std::floor(pick * 4.0f) * 0.25f + 2.0f * kTexel;
-            u1 = u0 + (0.25f - 4.0f * kTexel) * w / sp.len;
+            u1 = u0 + (0.25f - 4.0f * kTexel) * w / len;
         } else if (type == dr::Bldg::Barn) {
             u0 = 0.75f + 2.0f * kTexel;
             u1 = 1.0f - 2.0f * kTexel;
@@ -106,6 +128,7 @@ void building(MeshBuilder& b, dr::Bldg type, const Vec3& base, const Vec3& ax, c
         facade(b, c[k], c[(k + 1) % 4], H, n[k], sp, u0, u1);
     }
     const Vec3 top = kUp * H;
+    if (!roofs) return;
     if (!hip) {
         roof(b, c[0] + top, c[1] + top, c[3] + top, c[2] + top, 0.5f + 2.0f * kTexel, 0.75f - 2.0f * kTexel);
         return;
@@ -137,6 +160,47 @@ void tree(MeshBuilder& b, const Vec3& base, int sp, float H, float yaw, const Ve
         uvquad(b, p, uv, {lo, lo, hi, hi}, f);
         uvquad(b, p, uv, {lo, lo, hi, hi}, -f);
     }
+}
+
+// A placed tree: ground point (segment-local), species, height (WU), yaw, the card lean, station and |lateral|.
+struct TreeAt {
+    Vec3   base;
+    int    sp;
+    float  H, yaw;
+    Vec3   toRoad;
+    double s;
+    float  lat;
+};
+
+// VR-11: the trees near the road (within `lateral` and the LOD range) as mesh instances. Each species part goes into
+// the tile's mesh once; every tree is a draw of it with its own model matrix (scale, yaw, base), so memory stays per
+// tile, not per tree, and each draw culls on its own sphere. Bark first, then broadleaf, then pine: one material run
+// each. They cast sun shadows (leaf cards as whole quads: the depth pass has no alpha test).
+void tree_meshes(MeshBuilder& b, std::vector<DrawCall>& draws, const TreeModels& tm, const std::vector<TreeAt>& trees) {
+    uint32_t off[4][2] = {}, cnt[4][2] = {};  // species x (bark, leaf) index range in this tile's mesh
+    for (int part = 0; part < 3; ++part)
+        for (const TreeAt& t : trees) {
+            if (part > 0 && (part == 2) != (t.sp == 2)) continue;  // 2 = pine
+            const TreeModels::Part& p = part == 0 ? tm.bark[t.sp] : tm.leaf[t.sp];
+            const int               l = part > 0;
+            if (p.i.empty()) continue;
+            if (!cnt[t.sp][l]) {
+                off[t.sp][l] = b.batch_mark();
+                b.push_mesh(p.v, p.i);
+                cnt[t.sp][l] = static_cast<uint32_t>(p.i.size());
+            }
+            const float k = t.H / tm.height[t.sp];  // WU per model metre
+            DrawCall    d{};
+            d.indexOffset  = off[t.sp][l];
+            d.indexCount   = cnt[t.sp][l];
+            d.color        = part == 0 ? tm.barkTint : part == 1 ? tm.leafTint : tm.pineTint;
+            d.material     = part == 0 ? MAT_TREE_BARK : part == 1 ? MAT_TREE_LEAF : MAT_TREE_PINE;
+            d.model        = glm::scale(glm::rotate(glm::translate(Mat4(1.0f), t.base), t.yaw, kUp), Vec3(k));
+            d.boundsCenter = Vec3(0.0f, 0.5f * tm.height[t.sp], 0.0f);  // model space; the cull applies d.model
+            d.boundsRadius = k * tm.radius[t.sp];
+            d.treeLod      = Vec3(m(tm.range), m(tm.fade), part == 0 ? -1.0f : tm.transmit);
+            draws.push_back(d);
+        }
 }
 
 // What a tile side must keep clear of: its ramps / service roads, crossroad aprons and bridge approaches.
@@ -214,6 +278,20 @@ dr::Lamp lamp_at(const CorridorAlignment& al, double s) {
 }
 
 }  // namespace
+
+float dress_rnd(int a, int b, int c) { return rnd(a, b, c); }
+
+void emit_buildings(MeshBuilder& b, std::vector<DrawCall>& draws, const std::vector<DressBuilding>& placed) {
+    uint32_t mk = b.batch_mark();  // atlas walls and every roof
+    for (const DressBuilding& p : placed) building(b, p, !has_facade(p.type), true);
+    b.close_batch(mk, Vec4(1.0f), MAT_DRESSING);
+    for (const FacadeKind& f : kFacades) {  // VR-12 walls, one draw per facade kind
+        mk = b.batch_mark();
+        for (const DressBuilding& p : placed)
+            if (p.type == f.type) building(b, p, true, false);
+        if (b.close_batch(mk, f.col, f.mat)) set_facade(draws.back(), f.grid);
+    }
+}
 
 const dr::Kit& dress_kit(const CorridorAlignment& al, double s) {
     if (const CorridorLookRow* r = al.look_at(s))  // N7: a network road names its LIE kit by exit number
@@ -358,14 +436,15 @@ void emit_lamps(MeshBuilder& b, std::vector<DrawCall>& draws, std::vector<SpotLi
                     glm::cross(kUp, r) * (0.5f * m(road::edges::kPedestalLen)));
     b.close_batch(mk, look.concrete, MAT_CONCRETE);
 
-    // One downward sodium spot per pole: the twin's two 16,000 lm heads as one source at the pole.
-    const Vec3  sodium = ul::kelvin_to_rgb(2100.0f);
-    const float half   = 70.0f * util::units::kRadPerDeg;
+    // One downward spot per pole: the twin's two 16,000 lm heads as one source at the pole. VR-06: 4000 K LED (NYC
+    // retrofit) instead of 2100 K sodium, which turned the whole night frame monochrome orange.
+    const Vec3  led  = ul::kelvin_to_rgb(4000.0f);
+    const float half = 70.0f * util::units::kRadPerDeg;
     for (const Pole& p : poles) {
         SpotLightDesc l{};
         l.position  = p.arms == 2 ? p.top - kUp * m(0.3f) : arm_end(p, 0, reach_of(p)) - kUp * m(0.3f);
         l.direction = Vec3(0.0f, -1.0f, 0.0f);
-        l.color     = sodium;
+        l.color     = led;
         l.intensity = ul::cone_candela_from_lumens(kCorridorLampLumens * (p.arms == 2 ? 1.0f : 0.5f), half);
         l.range     = m(60.0f);
         l.cosInner  = std::cos(55.0f * util::units::kRadPerDeg);
@@ -375,13 +454,15 @@ void emit_lamps(MeshBuilder& b, std::vector<DrawCall>& draws, std::vector<SpotLi
 }
 
 void emit_dressing(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorAlignment& al,
-                   const std::vector<CorridorPath>& paths, double ts, double te, double ox, double oz) {
+                   const std::vector<CorridorPath>& paths, double ts, double te, double ox, double oz,
+                   const TreeModels* tm) {
     const float dens = al.edges().dress;
     if (dens <= 0.0f || (!al.has_ends() && al.look_rows().empty())) return;  // N7: network roads with LOOK rows
     const double lo = std::max(ts, route_lo(al)), hi = std::min(te, route_hi(al));
     if (hi - lo < m(1.0f)) return;
     // shortcut: kit snaps to 300 m tiles (taken at the middle), like D1 pavement; split tiles for exact seams.
-    const dr::Kit& kit = dress_kit(al, 0.5 * (ts + te));
+    const dr::Kit&      kit = dress_kit(al, 0.5 * (ts + te));
+    std::vector<TreeAt> nearTrees;  // VR-11: both sides' trees, for the mesh LOD
 
     for (const int side : {+1, -1}) {
         Clearance cl{al, {}, side};
@@ -395,7 +476,7 @@ void emit_dressing(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorA
         std::vector<Rect> rects;
 
         // ── Buildings: lots on a grid along the road, rows outward from the inner limit ──
-        uint32_t mk = b.batch_mark();
+        std::vector<DressBuilding> placed;
         for (int which = 0; which < 2; ++which) {
             const dr::Bldg type = which ? kit.b2 : kit.b1;
             const float    rate = (which ? kit.rate2 : kit.rate1) * dens;
@@ -439,12 +520,13 @@ void emit_dressing(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorA
                         : (type == dr::Bldg::Warehouse || type == dr::Bldg::Barn)
                             ? 1
                             : kit.floorsMin + static_cast<int>(rnd(slot, row, 41) * static_cast<float>(span + 1));
-                    building(b, type, at(al, s, sg * lat, base_y(al, s, sg * lat) - m(dr::kSink), ox, oz), ax, cx,
-                             floors, rnd(slot, row, 53 + side));
+                    placed.push_back({type, at(al, s, sg * lat, base_y(al, s, sg * lat) - m(dr::kSink), ox, oz), ax, cx,
+                                      floors, rnd(slot, row, 53 + side)});
                 }
             }
         }
-        b.close_batch(mk, Vec4(1.0f), MAT_DRESSING);
+        emit_buildings(b, draws, placed);
+        uint32_t mk = 0;
 
         // ── D6 headstones: straight rows from the tree line out kGraveDeep; tablets face the road ──
         if (const float gd = kit.graves * al.edges().graves; gd > 0.0f) {
@@ -486,9 +568,9 @@ void emit_dressing(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorA
                               std::abs(s - landmark_s(al, sp)) < m(sp.clear + lm::kSightBase * f);
                    });
         };
-        mk                = b.batch_mark();
-        const double cell = m(dr::kCell);
-        float        wsum = 0.0f;
+        std::vector<TreeAt> trees;
+        const double        cell = m(dr::kCell);
+        float               wsum = 0.0f;
         for (const float w : kit.species) wsum += w;
         for (double sc = std::ceil(lo / cell) * cell; sc < hi && wsum > 0.0f; sc += cell) {
             const int   is   = static_cast<int>(std::llround(sc / cell));
@@ -511,8 +593,8 @@ void emit_dressing(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorA
                 while (sp < 3 && pick >= kit.species[sp]) pick -= kit.species[sp++];
                 const float H = m(dr::kTreeH[sp][0] + (dr::kTreeH[sp][1] - dr::kTreeH[sp][0]) * rnd(is, il, 79 + side));
                 const auto  sm = al.sample(s);
-                tree(b, at(al, s, sg * lat, base_y(al, s, sg * lat) - m(dr::kSink), ox, oz), sp, H,
-                     rnd(is, il, 83 + side) * util::units::kPi, Vec3(sm.tz, 0.0f, -sm.tx) * sg);
+                trees.push_back({at(al, s, sg * lat, base_y(al, s, sg * lat) - m(dr::kSink), ox, oz), sp, H,
+                                 rnd(is, il, 83 + side) * util::units::kPi, Vec3(sm.tz, 0.0f, -sm.tx) * sg, s, lat});
             }
         }
         // D6: street-tree row along the service roads' outer curb (Melville South Service Road)
@@ -527,12 +609,25 @@ void emit_dressing(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorA
                 const int   sp = kit.species[0] >= kit.species[1] ? 0 : 1;
                 const float H  = m(dr::kTreeH[sp][0] + (dr::kTreeH[sp][1] - dr::kTreeH[sp][0]) * rnd(k, side, 97));
                 const auto  sm = al.sample(s);
-                tree(b, at(al, s, sg * lat, q.y - m(dr::kSink), ox, oz), sp, H, rnd(k, side, 93) * util::units::kPi,
-                     Vec3(sm.tz, 0.0f, -sm.tx) * sg);
+                trees.push_back({at(al, s, sg * lat, q.y - m(dr::kSink), ox, oz), sp, H,
+                                 rnd(k, side, 93) * util::units::kPi, Vec3(sm.tz, 0.0f, -sm.tx) * sg, s, lat});
             }
         }
-        if (b.close_batch(mk, Vec4(1.0f), MAT_DRESSING)) draws.back().noShadow = true;
+        // VR-11: cards of meshed trees are their far LOD (one draw); the rest stay cards at every range (another)
+        const auto meshed = [&](const TreeAt& t) {
+            return tm && t.lat < m(std::min(tm->lateral, tm->range + tm->fade));
+        };
+        for (const bool lod : {true, false}) {
+            mk = b.batch_mark();
+            for (const TreeAt& t : trees)
+                if (meshed(t) == lod) tree(b, t.base, t.sp, t.H, t.yaw, t.toRoad);
+            if (!b.close_batch(mk, Vec4(1.0f), MAT_DRESSING)) continue;
+            draws.back().noShadow = true;
+            if (lod) draws.back().treeLod = Vec3(-m(tm->range), m(tm->fade), tm->transmit);
+        }
+        std::copy_if(trees.begin(), trees.end(), std::back_inserter(nearTrees), meshed);
     }
+    if (tm) tree_meshes(b, draws, *tm, nearTrees);
 }
 
 CorridorSegment skyline_segment(const CorridorAlignment& al) {

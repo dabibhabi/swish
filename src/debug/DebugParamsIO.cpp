@@ -104,6 +104,7 @@ bool save(const DebugParams& p, const std::string& name) {
         {"grade", toml::table{{"exposure", p.exposure},
                               {"bloom_threshold", p.bloomThreshold},
                               {"bloom_intensity", p.bloomIntensity},
+                              {"bloom_max", p.bloomMax},
                               {"brightness", p.brightness},
                               {"contrast", p.contrast},
                               {"saturation", p.saturation},
@@ -221,6 +222,7 @@ bool load(DebugParams& p, const std::string& name) {
     p.exposure       = tbl["grade"]["exposure"].value_or(p.exposure);
     p.bloomThreshold = tbl["grade"]["bloom_threshold"].value_or(p.bloomThreshold);
     p.bloomIntensity = tbl["grade"]["bloom_intensity"].value_or(p.bloomIntensity);
+    p.bloomMax       = tbl["grade"]["bloom_max"].value_or(p.bloomMax);
     p.brightness     = tbl["grade"]["brightness"].value_or(p.brightness);
     p.contrast       = tbl["grade"]["contrast"].value_or(p.contrast);
     p.saturation     = tbl["grade"]["saturation"].value_or(p.saturation);

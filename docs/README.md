@@ -36,6 +36,7 @@ Everything you need to understand, extend, and contribute to Swish.
 | [CLEANUP_2026-09-29.md](CLEANUP_2026-09-29.md) | What the deep clean removed, moved, unified and verified, plus behaviour changes, a correction about warning flags, the same-day follow-ups (pass registry, dynamic rendering, validation clean) and items still waiting on the owner |
 | [utils-component-design.md](utils-component-design.md) | The 2026-09-29 plan behind the topic-organised `src/utils/` (inventory, conventions, `Units.h` design, move table); historical rationale, restored from the local archive |
 | [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md) | class vs struct audit (applied), factory / builder / registry / tag-dispatch decisions with **done** / not-done status, DRY hotspots, rules for new code |
+| [audit/README.md](audit/README.md) | Full 2026-11-25 codebase audit (`/ponytail`, rounds 1-4, 177 findings) split across 11 topic READMEs: Vulkan/GPU sync, shaders/lighting/weather, vehicle physics/GLB/camera, corridor/world, debug UI/tests, build/packaging/tooling, core loop/input/timing, Queens network, car controls/assist, renderer tools/lab, and utils math |
 | [changelog/](changelog/) | Monthly changelog files `YYYY-MM.md`; `CHANGELOG.md` at the root is a generated index (`python3 scripts/changelog_index.py`) |
 
 Local-only: `archive/local/review_2026-09-29/` (the audit and plan documents behind the clean-up) is gitignored and exists only on the
@@ -79,6 +80,7 @@ Finished plans, shipped specs, resolved investigations, old notes, research surv
 | [tutorials/typed-cpp/](tutorials/typed-cpp/00-index.md) | Build-it-yourself course in typed C++ (`static_assert`, concepts, strong types, `std::variant`, X-macros, state machines, RAII) where each chapter is the spec for one refactor phase of Swish. Chapters 01-12 (M1) written; 13-25 to follow. AI-assisted |
 | [tutorials/lighting/](tutorials/lighting/00-index.md) | Build-it-yourself lighting course, one short chapter per phase (L0 to L10) of the "Lighting" plan in `tasks/todo.md`: structural bug fixes, physical units and EV100, procedural sky and time-of-day presets, sun shadows, golden hour, emissive, street lamps and car lights, local shadows, retroreflection, wet pass. Comes with stub headers and hidden `[learning]` tests. AI-assisted |
 | [adr/](adr/0001-separate-clearcoat-and-velocity-gbuffer-targets.md) | Architecture decision records (0001: separate clearcoat/flake and velocity G-buffer targets) |
+| [nice-to-have/](nice-to-have/README.md) | Ideas, not commitments: what Swish could become (NPC traffic AI, police pursuit, open world, damage, presentation, weather), each in plain words, rigor and choices. AI-assisted |
 
 Docs that carry `verified:` front matter (`verified: YYYY-MM-DD`, `against: <short sha>`) are checked against the tree
 on that date; the freshness convention is warn-only. Status claims in prose still go stale: prefer

@@ -36,9 +36,7 @@ void PostProcessManager::createImages() {
         // builds it also needs TRANSFER_DST so the TAA pass can copy its resolved
         // result back into HDR (release omits it → identical image, no TAA).
         VkImageUsageFlags hdrExtra = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-#ifdef SWISH_DEBUG_UI
         hdrExtra |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-#endif
         makeColorImage(m_renderExtent.width, m_renderExtent.height, hdrFormat, m_hdrImages[i], m_hdrViews[i], hdrExtra);
         makeDepthImage(m_renderExtent.width, m_renderExtent.height, m_hdrDepthImages[i], m_hdrDepthViews[i]);
 

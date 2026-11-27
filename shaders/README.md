@@ -110,7 +110,7 @@ Invoke with: `vkCmdDraw(cmd, 3, 1, 0, 0)`
 | `ao_blur.frag` | AO blur | Blurs the SSAO buffer; loaded by `PostProcessManager` |
 | `depth_only.vert` / `.frag` | CSM shadow cascades | Depth-only pass; `DepthOnlyPipeline` |
 | `velocity.vert` / `.frag` | Velocity (debug-gated) | Per-object motion vectors for car body + wheels; `VelocityPass` |
-| `taa.frag` | TAA + motion blur (debug-gated) | Reprojection TAA with YCoCg neighbourhood clamp; `TaaPass` |
+| `taa.frag` | TAA + motion blur (both builds; TAA on by default) | Reprojection TAA with YCoCg neighbourhood clamp; `TaaPass` |
 | `ssr.frag` | SSR | View-space depth ray-march; added at composite; `PostProcessManager` |
 | `godrays.frag` | God-rays | Half-res radial blur toward the sun, sky-gated; added at composite |
 | `dof.frag` | Depth of field | `DofPass` |

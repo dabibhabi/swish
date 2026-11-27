@@ -51,14 +51,12 @@ public:
     void set_interchanges(const std::vector<float>& slotOffsetsZ);
     void add_corridor_segment(const RendererServices& s, const MeshData& mesh, const std::vector<DrawCall>& draws);
     void set_corridor_instances(const std::vector<CorridorInstance>& instances);
-#ifdef SWISH_DEBUG_UI
     void set_corridor_draw_glow(size_t seg, size_t draw, const Vec4& color, float nits) {
         if (seg < m_corridorSegments.size()) m_corridorSegments[seg].set_draw_glow(draw, color, nits);
     }
     void set_corridor_draw_model(size_t seg, size_t draw, const Mat4& model) {
         if (seg < m_corridorSegments.size()) m_corridorSegments[seg].set_draw_model(draw, model);
     }
-#endif
     void upload_dynamic(const RendererServices& s, const MeshData& mesh, const std::vector<DrawCall>& draws);
     void update_dynamic_draw_calls(const std::vector<DrawCall>& draws) { m_dynamic.update_draw_calls(draws); }
     void destroy_dynamic(VkDevice device) { m_dynamic.cleanup(device); }
@@ -69,10 +67,10 @@ public:
     void                         set_windshield_draws(const std::vector<DrawCall>& d) { m_windshieldDraws = d; }
     const std::vector<DrawCall>& glass_draws() const { return m_glassDraws; }
     const std::vector<DrawCall>& windshield_draws() const { return m_windshieldDraws; }
-#ifdef SWISH_DEBUG_UI
     // CarEntity's per-submesh previous-frame model matrices, paired index-for-index with dynamic()'s draw list.
     void                     set_dynamic_prev_models(const std::vector<Mat4>& m) { m_dynamicPrevModels = m; }
     const std::vector<Mat4>& dynamic_prev_models() const { return m_dynamicPrevModels; }
+#ifdef SWISH_DEBUG_UI
     // Last frame's cull tallies for the debug readout (the Renderer copies them into DebugParams).
     const CullStats& last_shadow_cull() const { return m_lastShadowCull; }
     const CullStats& last_main_cull() const { return m_lastMainCull; }
@@ -112,10 +110,10 @@ private:
     std::array<Mat4, NUM_CASCADES> m_cascadeVP{};
     Vec3                           m_cascadeSplits{0.0f};
 
-#ifdef SWISH_DEBUG_UI
     std::vector<Mat4> m_dynamicPrevModels;
-    CullStats         m_lastShadowCull;
-    CullStats         m_lastMainCull;
+#ifdef SWISH_DEBUG_UI
+    CullStats m_lastShadowCull;
+    CullStats m_lastMainCull;
 #endif
 };
 

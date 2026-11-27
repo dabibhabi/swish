@@ -51,7 +51,10 @@ public:
     // Returns one DrawCall per opaque submesh stamped with the current model matrix.
     virtual std::vector<DrawCall> get_draw_calls() const;
 
-    // Returns DrawCalls for glass (BLEND) submeshes stamped with current model matrix.
+    // Frame the body-mounted parts ride (glass, lamps); a car adds its pitch/roll/heave (VP-07).
+    virtual Mat4 get_body_model_matrix() const { return get_model_matrix(); }
+
+    // Returns DrawCalls for glass (BLEND) submeshes stamped with the body matrix.
     std::vector<DrawCall> get_glass_draw_calls() const;
 
     const std::vector<Submesh>& get_submeshes() const { return m_submeshes; }

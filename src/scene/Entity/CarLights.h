@@ -57,10 +57,11 @@ struct CarLightParams {
     bool  headConeRule = false;  // candela from the cone's solid angle (physical) instead of flux / pi
 
     Vec3  tailColor{1.0f, 0.05f, 0.02f};
-    float tailLumens   = 20.0f;   // tail lamp, a few candela
-    float brakeLumens  = 300.0f;  // stop lamp, tens of candela
-    float tailRangeM   = 6.0f;
-    float tailOuterDeg = 70.0f;
+    float tailLumens  = 20.0f;   // tail lamp, a few candela
+    float brakeLumens = 300.0f;  // stop lamp, tens of candela
+    float tailRangeM  = 6.0f;
+    // FV-19: ECE R7 / SAE J586 aim tail and stop light within +-10 deg vertical; 70 lit the road red.
+    float tailOuterDeg = 15.0f;
 };
 
 // Node name -> lamp kind, exact match on the rig's `_Lamp` nodes only.

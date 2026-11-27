@@ -223,8 +223,11 @@ public:
     double                                        paint_from() const { return m_paint0; }
     double                                        paint_to() const { return m_paint1; }
 
-    // ── N3 structures (network roads with a GRND block; nothing changes elsewhere) ──
-    bool has_terrain() const { return m_asset.ground.size() == m_asset.stations.size(); }
+    // ── N3 structures (roads with a GRND block; nothing changes elsewhere) ──
+    bool has_dem() const { return m_asset.ground.size() == m_asset.stations.size(); }
+    // N3 network-road look (NJ median, parapet signs, no far strip); the LIE's GRND (FV-12/13) only feeds structures
+    bool has_terrain() const { return m_netRoad && has_dem(); }
+    void set_network_road() { m_netRoad = true; }
     // DEM ground under the centreline at s, on the surface_y datum (the road profile without a GRND block).
     float terrain_y(double s) const;
     // Station ranges where the graded verge is not drawn (viaducts, trenches: their own walls and ground do it).
@@ -259,6 +262,7 @@ private:
     double                                 m_paint0 = -1e300, m_paint1 = 1e300;
     std::vector<std::pair<double, double>> m_vergeHoles;
     std::vector<std::pair<double, double>> m_sideHoles[2];
+    bool                                   m_netRoad = false;
 };
 
 }  // namespace swish

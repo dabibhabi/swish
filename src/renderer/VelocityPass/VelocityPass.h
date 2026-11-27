@@ -1,6 +1,6 @@
 #pragma once
 
-// VelocityPass — per-object velocity G-buffer for the car body + wheels (debug-only).
+// VelocityPass — per-object velocity G-buffer for the car body + wheels (records only when TAA is on).
 //
 // tasks/todo.md "Per-object velocity buffer": TaaPass's reprojection today derives
 // motion purely from depth + a single camera-level prevViewProj (Renderer::m_prevViewProjUnjit),
@@ -20,12 +20,7 @@
 // resolved) writes a velocity; occluded/self-occluded car geometry is discarded.
 // GREATER_OR_EQUAL (not strict GREATER) tolerates this pass's vertex math not being
 // bit-identical to basic.vert's camera-relative-rebase path — acceptable slop for a
-// debug-only feature whose non-goal is per-pixel precision (see todo.md).
-//
-// SWISH_DEBUG_UI-gated exactly like TaaPass/DofPass: a release build never compiles
-// or instantiates this pass, so release output stays byte-identical.
-
-#ifdef SWISH_DEBUG_UI
+// feature whose non-goal is per-pixel precision (see todo.md).
 
 #include "renderer/GpuResource/GpuResource.h"
 #include "renderer/Passes/IRenderPass.h"
@@ -109,5 +104,3 @@ private:
 };
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

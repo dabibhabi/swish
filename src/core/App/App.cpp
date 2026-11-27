@@ -19,11 +19,9 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <iostream>
-#include <thread>
 
 namespace swish {
 
@@ -46,11 +44,9 @@ void App::set_rain_level(int level) {
     // Drive the interior cabin wash from the same rain level so the cockpit
     // reads light gray as rain rises (off → light → heavy).
     if (m_car) m_car->set_rain_intensity(rain);
-#ifdef SWISH_DEBUG_UI
     // apply_debug_params copies the panel's rain slider into the renderer every
-    // frame; keep the slider in step so the R key is not overwritten next frame.
+    // frame (both builds); keep the slider in step so the R key is not overwritten next frame.
     m_renderer->debug_params().rainIntensity = rain;
-#endif
     // Rain and a clear-day sky are mutually exclusive — an azure sunny sky with
     // rain falling reads wrong — so rain switches a clear-day preset to Cloudy.
     // Going through set_weather_preset keeps m_weather_preset (the G-key cycle)
@@ -87,22 +83,18 @@ void App::set_cursor_captured(bool captured) {
 int App::run() {
     init();
 
-    float last_frame_time = static_cast<float>(glfwGetTime());
+    double last_frame_time = glfwGetTime();  // double: a float loses ms precision after ~4.5 h
     // E4: fps in the title bar (both builds), refreshed twice a second from wall-clock time. frame_delta is
     // untouched (it is capped at 1/15 s for the physics, so it would under-report slow frames).
     double fps_window_start = glfwGetTime();
     int    fps_frames       = 0;
-    // P2: cap at 60 fps; FIFO alone runs at 120 on ProMotion and doubles the GPU work.
-    using Clock                            = std::chrono::steady_clock;
-    constexpr Clock::duration kFramePeriod = std::chrono::nanoseconds(1'000'000'000 / 60);
-    Clock::time_point         next_frame   = Clock::now();
-    GLFWwindow* const         win          = m_window->getHandle();
+    // CL-04: FIFO vsync alone paces the loop; a 60 Hz sleep on a 144 Hz panel alternated 2- and 3-vblank frames.
+    GLFWwindow* const win = m_window->getHandle();
     while (!m_window->shouldClose()) {
         // P2: a minimized or hidden window renders nothing visible, so idle instead of drawing.
         if (glfwGetWindowAttrib(win, GLFW_ICONIFIED) || !glfwGetWindowAttrib(win, GLFW_VISIBLE)) {
             glfwWaitEventsTimeout(0.1);
-            last_frame_time = static_cast<float>(glfwGetTime());  // no dt spike on restore
-            next_frame      = Clock::now();
+            last_frame_time = glfwGetTime();  // no dt spike on restore
             continue;
         }
         const float dt = frame_delta(last_frame_time);
@@ -127,24 +119,17 @@ int App::run() {
         update_camera(dt, debug_edit);
 
         m_renderer->drawFrame(dt);
-
-        // Fixed deadlines keep the average at 60; after a long frame, resync instead of bursting to catch up.
-        next_frame += kFramePeriod;
-        if (const Clock::time_point now = Clock::now(); next_frame < now)
-            next_frame = now;
-        else
-            std::this_thread::sleep_until(next_frame);
     }
 
     shutdown();
     return 0;
 }
 
-float App::frame_delta(float& last_frame_time) const {
-    float current_time = static_cast<float>(glfwGetTime());
-    float delta_time   = current_time - last_frame_time;
-    last_frame_time    = current_time;
-    return std::min(delta_time, 1.0f / 15.0f);  // cap at ~67ms to prevent physics explosion
+float App::frame_delta(double& last_frame_time) const {
+    const double current_time = glfwGetTime();
+    const double delta_time   = current_time - last_frame_time;
+    last_frame_time           = current_time;
+    return std::clamp(static_cast<float>(delta_time), 0.0f, 1.0f / 15.0f);  // cap ~67 ms: no physics explosion
 }
 
 bool App::debug_edit_mode() const {
@@ -170,8 +155,19 @@ void App::update_car(float dt, bool debug_edit) {
 #ifdef SWISH_DEBUG_UI
     sync_car_with_debug_panel(dt, debug_edit);
 #endif
+    step_signals(dt);
     update_wiper(dt);
     push_car_to_renderer();
+}
+
+// C3a: span-wire signals run a fixed two-phase cycle (props only, no traffic logic).
+void App::step_signals(float dt) {
+    m_signalClock += static_cast<double>(dt);
+    for (const auto& [seg, l] : m_signalLenses) {
+        const bool on = signal_lit(l.group, l.colour, m_signalClock, m_renderer->debug_params().corridorSignalCycleS);
+        m_renderer->set_corridor_draw_glow(seg, l.draw, signal_lens_color(l.colour, on),
+                                           on ? signal_lens_nits(l.colour) : 0.0f);
+    }
 }
 
 // One wiper angle for the frame: the rigged blades (CarEntity::get_draw_calls) and the windshield
@@ -193,7 +189,7 @@ void App::update_wiper(float dt) {
     frame.angle    = angle;
     frame.sweep    = glm::radians(m_wiper_params.sweepDeg);
     frame.active   = wiper_active(m_wiper);
-    frame.carModel = m_car->get_model_matrix();
+    frame.carModel = m_car->get_body_model_matrix();  // wipers ride the body (VP-07)
     for (const WiperBlade& b : m_car->get_wiper_blades()) {
         if (frame.bladeCount < frame.blades.size()) frame.blades[frame.bladeCount++] = b;
     }
@@ -367,13 +363,6 @@ void App::sync_car_with_debug_panel(float dt, bool debug_edit) {
         m_corridorIdle = -1.0f;
         m_sceneManager->set_active_scene(0);
     }
-    // C3a: span-wire signals run a fixed two-phase cycle (props only, no traffic logic)
-    m_signalClock += static_cast<double>(dt);
-    for (const auto& [seg, l] : m_signalLenses) {
-        const bool on = signal_lit(l.group, l.colour, m_signalClock, dp.corridorSignalCycleS);
-        m_renderer->set_corridor_draw_glow(seg, l.draw, signal_lens_color(l.colour, on),
-                                           on ? signal_lens_nits(l.colour) : 0.0f);
-    }
 }
 
 // Wheel Phase C / wet-lens debug wiring. Everything here is debug-only; with perWheelSpray off (default) the
@@ -447,15 +436,13 @@ void App::push_car_to_renderer() {
     m_renderer->update_dynamic_draw_calls(m_car->get_draw_calls());
     m_renderer->update_glass_draw_calls(m_car->get_glass_draw_calls());
     m_renderer->update_windshield_draw_calls(m_car->get_windshield_draw_calls());
-#ifdef SWISH_DEBUG_UI
-    // Per-object velocity buffer (todo.md): must be read AFTER get_draw_calls()
+    // Per-object velocity buffer (TAA, both builds): must be read AFTER get_draw_calls()
     // above — it stashes each submesh's model matrix as its last step, so this
     // call sees the matrices as of BEFORE that call (last frame's pose), pairing
     // index-for-index with the draws just pushed.
     m_renderer->update_dynamic_prev_draw_models(m_car->get_prev_draw_models());
 
-    // Car lights (tasks/todo.md "Car lights"): world spot lights for this frame's pose.
-    // Panel off (the default) uploads none, so the image is today's.
+    // Car lights (tasks/todo.md "Car lights"): world spot lights for this frame's pose (both builds since batch 4A).
     {
         const DebugParams&         dp = m_renderer->debug_params();
         std::vector<SpotLightDesc> spots;
@@ -496,6 +483,7 @@ void App::push_car_to_renderer() {
             params.tailLumens   = dp.carTailLumens;
             params.brakeLumens  = dp.carBrakeLumens;
             params.tailRangeM   = dp.carTailRangeM;
+            params.tailOuterDeg = dp.carTailOuterDeg;
             spots               = m_car->get_spot_lights(CarLightState{headOn, tailOn, brake}, params);
         }
         m_renderer->set_car_spot_lights(spots);
@@ -512,8 +500,7 @@ void App::push_car_to_renderer() {
                 static_cast<PaintColour>(std::clamp(dp.paintColour, 0, static_cast<int>(PaintColour::Count) - 1));
             const CarSurface surface =
                 static_cast<CarSurface>(std::clamp(dp.carSurface, 0, static_cast<int>(CarSurface::Count) - 1));
-            const PaintBase        base{m_car->paint_metalness(), kDefaultClearcoatStrength * dp.clearcoatMul,
-                                        dp.paintFlakeDensity};
+            const PaintBase base{m_car->paint_metalness(), dp.paintClearcoat * dp.clearcoatMul, dp.paintFlakeDensity};
             const MaterialOverride look = paint_look(finish, colour, surface, base);
             if (look.enabled || m_paint_look_applied) {
                 for (const MaterialId mat : m_car->paint_materials())
@@ -529,7 +516,6 @@ void App::push_car_to_renderer() {
         m_car->set_exterior_wettable(dp.carWettable || dp.carSurface == 1 ||
                                      (dp.carRainWet && m_renderer->get_wetness() > 0.02f));  // lighting L10.1 / L10.2
     }
-#endif
 
     // Pass car velocity to renderer so rain streaks lean forward at speed.
     // Convention (CarEntity.h): forward = (cos yaw_rad, 0, -sin yaw_rad)
@@ -542,11 +528,10 @@ void App::push_car_to_renderer() {
 
 void App::update_camera(float dt, bool debug_edit) {
     m_camera_ctl.update(m_renderer->get_camera(), m_car.get(), dt, debug_edit);
-#ifdef SWISH_DEBUG_UI
     {
         DebugParams& dp = m_renderer->debug_params();
-        // Car showcase: the car's body as a box, for the grounding shadow under area lights. A sports car is
-        // about 4.5 x 1.3 x 1.9 m with 0.12 m of ground clearance.
+        // The car's body as a box: contact AO on the road (FV-08) and the grounding shadow under area lights. A sports
+        // car is about 4.5 x 1.3 x 1.9 m with 0.12 m of ground clearance.
         using util::units::m;
         CarOccluder box;
         box.center  = m_car->get_position() + Vec3(0.0f, m(0.72f), 0.0f);
@@ -554,6 +539,7 @@ void App::update_camera(float dt, bool debug_edit) {
         box.yawRad  = glm::radians(m_car->get_rotation().y);
         box.enabled = dp.groundingShadow;
         m_renderer->set_car_occluder(box);
+#ifdef SWISH_DEBUG_UI
         // Turntable: orbit the camera around the parked car, always looking at it.
         if (dp.turntable) {
             if (Camera* cam = m_renderer->get_camera()) {
@@ -568,8 +554,8 @@ void App::update_camera(float dt, bool debug_edit) {
                 cam->set_pitch(glm::degrees(std::asin(d.y)));
             }
         }
-    }
 #endif
+    }
 }
 
 // Release GPU resources while the device is still alive (reverse order); the

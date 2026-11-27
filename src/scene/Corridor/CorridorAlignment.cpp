@@ -29,7 +29,7 @@ const CorridorDistrict* CorridorAlignment::district_at(double s) const {
 }
 
 float CorridorAlignment::terrain_y(double s) const {
-    if (!has_terrain()) return ground_y(s);
+    if (!has_dem()) return ground_y(s);
     const double sp = static_cast<double>(m_asset.header.stationSpacing);
     const size_t i = index_at(s), j = std::min(i + 1, m_asset.ground.size() - 1);
     const float  u = i == j ? 0.0f : static_cast<float>(std::clamp((s - static_cast<double>(i) * sp) / sp, 0.0, 1.0));

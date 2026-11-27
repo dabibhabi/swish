@@ -176,3 +176,12 @@ TEST_CASE("TelemetryRecorder records and replays", "[telemetry][debug]") {
     CHECK_FALSE(rec.replay_active());
 }
 #endif
+
+TEST_CASE("telemetry dir is absolute (a .app starts in /) and SWISH_TELEMETRY_DIR overrides it", "[telemetry]") {
+    unsetenv("SWISH_TELEMETRY_DIR");
+    CHECK(telemetry_default_dir().is_absolute());
+    CHECK(telemetry_default_dir().filename() == "telemetry");
+    setenv("SWISH_TELEMETRY_DIR", "/tmp/swish_tele_test", 1);
+    CHECK(telemetry_default_dir() == std::filesystem::path("/tmp/swish_tele_test"));
+    unsetenv("SWISH_TELEMETRY_DIR");
+}

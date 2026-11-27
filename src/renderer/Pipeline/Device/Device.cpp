@@ -70,8 +70,10 @@ void Device::init(VkInstance instance, VkSurfaceKHR surface) {
     createInfo.queueCreateInfoCount = static_cast<uint32_t>(queueCreateInfos.size());
     createInfo.pQueueCreateInfos    = queueCreateInfos.data();
 
-    VkPhysicalDeviceFeatures deviceFeatures{};
-    createInfo.pEnabledFeatures = &deviceFeatures;
+    VkPhysicalDeviceFeatures deviceFeatures{}, supportedCore{};
+    vkGetPhysicalDeviceFeatures(m_physicalDevice, &supportedCore);
+    deviceFeatures.samplerAnisotropy = supportedCore.samplerAnisotropy;  // VR-04: road/grass sharp at grazing angles
+    createInfo.pEnabledFeatures      = &deviceFeatures;
 
     // Vulkan 1.3 features (dynamic rendering + synchronization2). Query, then enable what the device
     // supports; unsupported is not an error (classic render pass + barrier path stays available).
@@ -104,7 +106,7 @@ void Device::init(VkInstance instance, VkSurfaceKHR surface) {
     if (m_dynamicRendering || m_synchronization2) {
         enabledFeatures2.sType      = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
         enabledFeatures2.pNext      = &enabled13;
-        enabledFeatures2.features   = deviceFeatures;  // all core features stay off, as before
+        enabledFeatures2.features   = deviceFeatures;  // core features: samplerAnisotropy only
         createInfo.pNext            = &enabledFeatures2;
         createInfo.pEnabledFeatures = nullptr;
     }

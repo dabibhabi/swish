@@ -81,7 +81,7 @@ bool write_csv(const TelemetryRing& ring, const std::filesystem::path& path);
 // out.capacity() only the newest are kept). False on a missing/mismatched header or malformed row.
 bool read_csv(std::istream& is, TelemetryRing& out);
 
-// "build-debug/telemetry" (relative to the working directory).
+// "<user_cache_dir()>/telemetry", or $SWISH_TELEMETRY_DIR when set (was a cwd-relative "build-debug/telemetry").
 std::filesystem::path telemetry_default_dir();
 // Creates telemetry_default_dir() if needed and returns ".../telemetry_YYYYMMDD_HHMMSS.csv".
 std::filesystem::path make_timestamped_csv_path();

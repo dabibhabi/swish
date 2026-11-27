@@ -1,11 +1,9 @@
-// SSAO + depth-aware AO blur (debug realism feature). Runs at 1/2 render resolution right after Geometry, into the
+// SSAO + depth-aware AO blur (both builds since batch 4B). Runs at 1/2 render resolution right after Geometry, into the
 // AO images Lighting samples (set 1 binding 5) and applies to the indirect terms only. Depth is sampled in
 // DEPTH_STENCIL_READ_ONLY (the layout Geometry left it in). The AO images are R16G16_SFLOAT here: r = AO, g = scaled
 // view depth, which the blur uses to stop at silhouettes. Each pass ends in COLOR_ATTACHMENT and is barriered to
 // SHADER_READ, mirroring the bloom chain. When SSAO is toggled off the intensity is forced to 0, so the shader outputs
-// 1.0 (no darkening) rather than leaving a stale AO in the image. Release keeps the primed-white AO image (composite
-// `hdr *= ao` is a no-op), so these passes are debug-only.
-#ifdef SWISH_DEBUG_UI
+// 1.0 (no darkening) rather than leaving a stale AO in the image.
 
 #include "debug/DebugParams.h"
 #include "renderer/Passes/FullscreenPass.h"
@@ -79,5 +77,3 @@ std::unique_ptr<IRenderPass> make_ssao_pass() { return std::make_unique<SsaoPass
 std::unique_ptr<IRenderPass> make_ao_blur_pass() { return std::make_unique<AoBlurPass>(); }
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

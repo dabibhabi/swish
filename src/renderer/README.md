@@ -33,8 +33,8 @@ All Vulkan rendering subsystems. Each lives in its own subdirectory and follows 
 | `IBLManager/` | `IBLManager` | Image-based lighting bake: procedural sky or HDRI equirect to cube, irradiance, GGX prefilter, BRDF LUT (`ibl_*.frag`); feeds descriptor set 3 |
 | `DofPass/` | `DofPass` | Depth-of-field pass (`dof.frag`); registry pass `Dof`, debug-gated |
 | `SpraySystem/` | `SpraySystem` | GPU road spray: `spray_sim.comp` particle SSBO simulation + additive billboards (`spray.{vert,frag}`). Two registry entries: `SpraySim` (this class, compute, before rain) and `SprayDraw` (a proxy in `SpraySystem.cpp`, after rain) |
-| `TaaPass/` | `TaaPass` | Temporal AA + motion blur (`taa.frag`); registry pass `Taa`, debug-gated (`SWISH_DEBUG_UI`), SSAA is the release default. Owns its ping-pong history, the previous view-projection and the Halton jitter counter (`beginFrame` sets the camera jitter). First pass on the Vulkan 1.3 path: with `RendererServices::dynamicRendering` it records `vkCmdBeginRendering` (pipeline built with `VkPipelineRenderingCreateInfo`, no `VkRenderPass`/`VkFramebuffer`) and, with `synchronization2`, `vkCmdPipelineBarrier2`; otherwise the classic render pass. Same output image state on both paths |
-| `VelocityPass/` | `VelocityPass` | Per-object velocity target for the car body and wheels (`velocity.{vert,frag}`); registry pass `Velocity`, debug-gated; registers `Img::Velocity` (TaaPass samples it) and keeps its own previous-VP history |
+| `TaaPass/` | `TaaPass` | Temporal AA + motion blur (`taa.frag`); registry pass `Taa`, both builds, on by default (`taaEnabled`) on top of SSAA since batch 4B. Owns its ping-pong history, the previous view-projection and the Halton jitter counter (`beginFrame` sets the camera jitter). First pass on the Vulkan 1.3 path: with `RendererServices::dynamicRendering` it records `vkCmdBeginRendering` (pipeline built with `VkPipelineRenderingCreateInfo`, no `VkRenderPass`/`VkFramebuffer`) and, with `synchronization2`, `vkCmdPipelineBarrier2`; otherwise the classic render pass. Same output image state on both paths |
+| `VelocityPass/` | `VelocityPass` | Per-object velocity target for the car body and wheels (`velocity.{vert,frag}`); registry pass `Velocity`, both builds (records only when TAA is on); registers `Img::Velocity` (TaaPass samples it) and keeps its own previous-VP history |
 | `WindshieldRainPass/` | `WindshieldRainPass` | Refractive rain drops on the front windshield; registry pass `WindshieldRain`: `update` advances the wiper and UBO, `record` steps the wetness map, snapshots the HDR scene and draws the drops (alpha blend, single-sided cull); layered Voronoi drops in glass space, forward-normal confinement, analytic wiper |
 | `GpuProfiler/` | `GpuProfiler` | Debug-only (`SWISH_DEBUG_UI`) per-pass GPU timings from timestamp queries; observes `PassRegistry::record_all` (`IPassObserver`), N-2 read-back. `TimestampMath.h` is the GPU-free arithmetic. Stub; see [docs/render-pipeline.md](../../docs/render-pipeline.md#debug-render-tools-stubs-2026-10-10) |
 | `FrameCapture/` | `FrameCapture` | Debug-only frame dump (F12): swapchain copy to a staging buffer, `.ppm` (+ `.pfm` HDR) written to `build-debug/captures/`. `CapturePath.h` holds the naming and encoders. Stub |
@@ -75,10 +75,10 @@ resize_all(PassInitCtx) after every swapchain / SSAA recreate (PostProcessManage
 
 Frame order (release; debug-only passes in brackets, listed where they record):
 
-`Geometry` (shadow atlas, G-buffer, G-buffer -> lighting barriers) -> `Lighting` -> [`Ssao`, `AoBlur`, `Velocity`] ->
+`Geometry` (shadow atlas, G-buffer, G-buffer -> lighting barriers) -> `Ssao` -> `AoBlur` -> `Lighting` -> `Velocity` ->
 `Ssr` -> `GodRays` -> [`Dof`] -> `SpraySim` (compute) -> `Rain` -> `SprayDraw` -> `Glass` -> `WindshieldRain` ->
-[`Taa`] -> `HdrFinalize` (luminance pyramid when auto-exposure is on, else the HDR -> SHADER_READ barrier) ->
-`BloomExtract` -> `BloomBlurH` -> `BloomBlurV` -> `Composite`. Debug controls render to a separate window and swapchain.
+`Taa` -> `HdrFinalize` (luminance pyramid when auto-exposure is on, else the HDR -> SHADER_READ barrier) ->
+`BloomExtract` -> `BloomBlurH` -> `BloomBlurV` -> `BloomPyramid` -> `Composite` -> [`HudOverlay`]. Debug controls render to a separate window and swapchain.
 
 | Type | Kind | Role |
 |------|------|------|

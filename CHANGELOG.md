@@ -103,7 +103,7 @@ Verification: debug target built, all 415 CTest cases passed, and the updated lo
 
 Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest month first.
 
-### 2026-11 (61 entries)
+### 2026-11 (78 entries)
 
 - 2026-11-14 — [Added the lighting plan, stub headers, hidden tests and a chapter per phase](docs/changelog/2026-11.md#2026-11-14--added-the-lighting-plan-stub-headers-hidden-tests-and-a-chapter-per-phase)
 - 2026-11-15 — [Clearcoat energy, one BRDF LUT, and wetness intent (L0.3–L0.5)](docs/changelog/2026-11.md#2026-11-15--clearcoat-energy-one-brdf-lut-and-wetness-intent-l03l05)
@@ -166,6 +166,23 @@ Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest mon
 - 2026-11-22 — [Gave each Queens network road its own roadside look and laid one continuous ground under the network (N7)](docs/changelog/2026-11.md#2026-11-22--gave-each-queens-network-road-its-own-roadside-look-and-laid-one-continuous-ground-under-the-network-n7)
 - 2026-11-22 — [Built the Queens network landmarks: gas station, CIP stone arch, Astoria and Jamaica underpasses, LaGuardia, Citi Field, Kew Gardens steel and the Throgs Neck (N8)](docs/changelog/2026-11.md#2026-11-22--built-the-queens-network-landmarks-gas-station-cip-stone-arch-astoria-and-jamaica-underpasses-laguardia-citi-field-kew-gardens-steel-and-the-throgs-neck-n8)
 - 2026-11-22 — [Made the HUD and minimap follow the car onto every Queens network road (N9)](docs/changelog/2026-11.md#2026-11-22--made-the-hud-and-minimap-follow-the-car-onto-every-queens-network-road-n9)
+- 2026-11-25 — [Made the test suite pass on Linux x86_64 and pointed CI at an Ubuntu release LunarG supports (BP-20)](docs/changelog/2026-11.md#2026-11-25--made-the-test-suite-pass-on-linux-x86_64-and-pointed-ci-at-an-ubuntu-release-lunarg-supports-bp-20)
+- 2026-11-26 — [BP-06: double frame clock, clamped SWISH_TOD/SWISH_HELI, non-negative time-of-day wrap](docs/changelog/2026-11.md#2026-11-26--bp-06-double-frame-clock-clamped-swish_todswish_heli-non-negative-time-of-day-wrap)
+- 2026-11-26 — [BP-07/BP-08: script hardening (glslc order, spirv-val exit, quoting) and one compile of the scene sources](docs/changelog/2026-11.md#2026-11-26--bp-07bp-08-script-hardening-glslc-order-spirv-val-exit-quoting-and-one-compile-of-the-scene-sources)
+- 2026-11-26 — [BP-09 (part): halton/polyline guards, strict road baker with atomic write, texture loader skips unreferenced files](docs/changelog/2026-11.md#2026-11-26--bp-09-part-haltonpolyline-guards-strict-road-baker-with-atomic-write-texture-loader-skips-unreferenced-files)
+- 2026-11-26 — [CA-03: keyboard counter-steer assist now inverts the bicycle model's own slip](docs/changelog/2026-11.md#2026-11-26--ca-03-keyboard-counter-steer-assist-now-inverts-the-bicycle-models-own-slip)
+- 2026-11-26 — [QN-05: LIE rises onto the Long Island City viaduct and holds a level cut to the BQE](docs/changelog/2026-11.md#2026-11-26--qn-05-lie-rises-onto-the-long-island-city-viaduct-and-holds-a-level-cut-to-the-bqe)
+- 2026-11-26 — [Visual bug batch 1: lamps, tunnel grass, contrast crush, bloom, mipmaps, ozone, pacing, LIE viaduct](docs/changelog/2026-11.md#2026-11-26--visual-bug-batch-1-lamps-tunnel-grass-contrast-crush-bloom-mipmaps-ozone-pacing-lie-viaduct)
+- 2026-11-26 — [LIE viaduct piers and cut walls (FV-12, FV-13)](docs/changelog/2026-11.md#2026-11-26--lie-viaduct-piers-and-cut-walls-fv-12-fv-13)
+- 2026-11-26 — [Building facades: window grid and textured brick/concrete (VR-12)](docs/changelog/2026-11.md#2026-11-26--building-facades-window-grid-and-textured-brickconcrete-vr-12)
+- 2026-11-26 — [City blocks in western Queens (VR-10)](docs/changelog/2026-11.md#2026-11-26--city-blocks-in-western-queens-vr-10)
+- 2026-11-26 — [Real roadside trees with a card far LOD (VR-11)](docs/changelog/2026-11.md#2026-11-26--real-roadside-trees-with-a-card-far-lod-vr-11)
+- 2026-11-26 — [Glossy car paint: Metallic finish and a full clear coat (VR-13)](docs/changelog/2026-11.md#2026-11-26--glossy-car-paint-metallic-finish-and-a-full-clear-coat-vr-13)
+- 2026-11-26 — [Car contact shadow and clean shadow edge (FV-08, VR-14)](docs/changelog/2026-11.md#2026-11-26--car-contact-shadow-and-clean-shadow-edge-fv-08-vr-14)
+- 2026-11-26 — [Noon shadow fill and brake-lamp road glow (FV-31, FV-19)](docs/changelog/2026-11.md#2026-11-26--noon-shadow-fill-and-brake-lamp-road-glow-fv-31-fv-19)
+- 2026-11-26 — [Release build gets the realism look (batch 4A, VR-09 part)](docs/changelog/2026-11.md#2026-11-26--release-build-gets-the-realism-look-batch-4a-vr-09-part)
+- 2026-11-26 — [Release build gets SSAO, TAA and the full world (batch 4B, VR-09)](docs/changelog/2026-11.md#2026-11-26--release-build-gets-ssao-taa-and-the-full-world-batch-4b-vr-09)
+- 2026-11-26 — [Realism pass write-up and nice-to-have ideas folder](docs/changelog/2026-11.md#2026-11-26--realism-pass-write-up-and-nice-to-have-ideas-folder)
 
 ### 2026-10 (21 entries)
 

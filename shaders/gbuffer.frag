@@ -13,9 +13,7 @@ layout(set = 1, binding = 0) uniform sampler2D albedoTex;
 layout(set = 1, binding = 1) uniform sampler2D normalTex;
 layout(set = 1, binding = 2) uniform sampler2D roughnessTex;
 
-#ifdef SWISH_DEBUG_UI
 #include "ruts.glsl"
-#endif
 
 layout(push_constant) uniform PushConstants {
     mat4 model;
@@ -28,13 +26,11 @@ layout(push_constant) uniform PushConstants {
     // debug tunables broadcast into every draw (see SceneGeometry::record_draws),
     // not authored per-material.
     vec4 paint;
-#ifdef SWISH_DEBUG_UI
-    // Lighting L5 / L8 (debug first): x = emissive strength, already pre-exposed; y = retroreflective (0/1);
-    // z = wet car surface (0..1).
+    // Lighting L5 / L8: x = emissive strength, already pre-exposed; y = retroreflective (0/1);
+    // z = wet car surface (0..1); w = asphalt UV tile for the ruts (0 = off).
     vec4 extra;
     vec4 pave;   // D1: x = surface tag, y = tile start station (WU), z = joint spacing, w = reflector spacing
     vec4 pave2;  // D1: x = polish, y = wear, z = sealant, w = rumble
-#endif
 } push;
 
 // ── G-Buffer MRT outputs (4 color attachments) ──────────────────
@@ -78,9 +74,8 @@ float hash3(vec3 p) {
     return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
 }
 
-#ifdef SWISH_DEBUG_UI
 #include "pavement.glsl"
-#endif
+#include "facade.glsl"
 
 // Octahedral normal encoding (packs the flake normal into 2 UNORM8 channels).
 #define SWISH_OCT_ENCODE
@@ -113,9 +108,10 @@ void main() {
     // ── Normal mapping via TBN matrix ─────────────────────────────
     vec3 N = normalize(fragTBN * normalMap);
 
-#ifdef SWISH_DEBUG_UI
+    float retro    = push.extra.y;
+    float foliage  = -1.0;          // VR-11: set by the tree LOD below (debug world content)
+    float emissive = push.extra.x;  // batch 4A: lamp lenses glow in release too
     // D1: mainline pavement detail (CorridorScene tags the draw; untagged draws skip it).
-    float retro = push.extra.y;
     if (push.pave.x > 0.5 && push.extra.w > 0.0) {
         vec2 uvWU = fragUV * push.extra.w;
         if (retro < 0.5) {
@@ -126,7 +122,18 @@ void main() {
         }
         pavementDetail(albedo, roughness, N, retro, uvWU, fragTBN[0], push.pave, push.pave2, retro > 0.5);
     }
-#endif
+    // VR-11: tree LOD (pave.x = -2). Mesh keeps a pixel where the band ramp t is under a per-pixel threshold, the card
+    // where it is not, so the two dissolve into each other across pave.y +- pave.z with no overlap and no pop.
+    if (push.pave.x < -1.5) {
+        float t = clamp((distance(fragWorldPos, push.pave2.xyz) - abs(push.pave.y)) / (2.0 * push.pave.z) + 0.5, 0.0, 1.0);
+        float d = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));  // Jimenez IGN
+        if ((t >= d) == (push.pave.y > 0.0)) discard;
+        foliage = push.pave2.w;
+    }
+    // VR-12: building facade window grid (SceneGeometry tags the draw pave.x = -1); lamps on = night.
+    if (push.pave.x < -0.5 && push.pave.x > -1.5)
+        emissive *= facadeDetail(albedo, roughness, N, fragWorldPos, normalize(fragNormal), push.color.rgb, push.pave,
+                                 push.pave2, push.extra.x > 0.0);
 
     // Debug per-material roughness multiplier (material.z; 1.0 = unchanged, so
     // release — which always pushes 1.0 — is unaffected).
@@ -137,32 +144,26 @@ void main() {
     roughness = max(roughness, sqrt(2.0 * filterWidth));
 
     // ── Write G-Buffer ────────────────────────────────────────────
-#ifdef SWISH_DEBUG_UI
     // The two spare alpha channels carry the retroreflective flag (8-bit) and the emissive strength (16-bit
-    // float); lighting.frag reads them. Release keeps writing 1.0 and never reads them.
+    // float); lighting.frag reads them.
     // Alpha: 0.5 = retroreflective (road paint); otherwise 0.25 x the wet-car amount. Never both.
-    outAlbedo   = vec4(albedo, retro > 0.5 ? 0.5 : 0.25 * clamp(push.extra.z, 0.0, 1.0));
-    outNormal   = vec4(N * 0.5 + 0.5, push.extra.x);
-#else
-    outAlbedo   = vec4(albedo, 1.0);
-    outNormal   = vec4(N * 0.5 + 0.5, 1.0);       // encode [-1,1] → [0,1]
-#endif
+    // VR-11: foliage = 0.625 + 0.375 x leaf transmission (lighting.frag wraps and transmits the sun there).
+    outAlbedo   = vec4(albedo, retro > 0.5     ? 0.5
+                           : foliage >= 0.0 ? 0.625 + 0.375 * clamp(foliage, 0.0, 1.0)
+                                            : 0.25 * clamp(push.extra.z, 0.0, 1.0));
+    outNormal   = vec4(N * 0.5 + 0.5, emissive);
     // R = real metalness (dielectric F0 is a separate constant in lighting.frag),
     // G = roughness, B = wettable mask (1 = rain-exposed, 0 = enclosed cabin) so the
     // lighting pass keeps wet-weather effects off the dry interior.
     // A = road tag (material.w; 1 = asphalt) — gates screen-space puddles in
     // lighting.frag/ssr.frag. Was a hardcoded 1.0; no release consumer read it.
     // Previously R was hardcoded 0.04, conflating F0 with metalness.
-#ifdef SWISH_DEBUG_UI
     // Rain P3: wheel-track ruts packed into the road tag. Asphalt keeps road >= 0.5 (so every road-tag gate still
     // sees asphalt) and carries the rut as 0.55 + 0.45 rut; extra.w = the asphalt UV tile (0 = ruts off).
     float roadTag = push.material.w;
     if (roadTag > 0.5)
         roadTag = 0.55 + 0.45 * (push.extra.w > 0.0 ? rutAmount(fragUV.x * push.extra.w, fragUV.y * push.extra.w) : 0.0);
     outMaterial = vec4(push.material.x, roughness, push.material.y, roadTag);
-#else
-    outMaterial = vec4(push.material.x, roughness, push.material.y, push.material.w);
-#endif
 
     // ── Clearcoat + flake (stochastic, procedural — no baked texture) ──────
     // Flake sparkle is generated per WORLD-SPACE cell (not per pixel/UV), so it

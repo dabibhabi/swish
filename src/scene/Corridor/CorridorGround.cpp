@@ -2,6 +2,7 @@
 
 #include "CorridorDiamonds.h"
 #include "CorridorNetwork.h"
+#include "CorridorRamps.h"
 #include "scene/RoadScene/MeshBuilder.h"
 #include "utils/units/Units.h"
 
@@ -71,13 +72,19 @@ void CorridorGround::build(const CorridorNetwork& net) {
         for (size_t i = 0; i < al.header().stationCount; ++i) {
             const double s  = static_cast<double>(i) * sp;
             const auto   sm = al.sample(s);
-            if (!inside(sm.x, sm.z) || (r == 0 && al.has_ends() && s < al.ends().portal)) continue;  // not the tube
+            if (!inside(sm.x, sm.z)) continue;
+            if (r == 0 && al.has_ends() && s < al.ends().portal) {  // QN-04: the tube pins the ground over its roof
+                const float top = al.surface_y(s, 0.0f) + m(road::ends::kCeilH + 1.5f);
+                m_pave.add(
+                    {sm.x, sm.z, top, al.outer_edge(sm) + m(road::ends::kWalkW + 2.0f), 0.0f, -1.0f, 0, true, true});
+                continue;
+            }
             const float E = al.outer_edge(sm), lo = std::min(al.surface_y(s, -E), al.surface_y(s, E)) + dg;
             const auto  st     = std::find_if(net.structures(r).begin(), net.structures(r).end(),
                                               [&](const RoadStructure& x) { return s >= x.s0 && s <= x.s1; });
             const bool  via    = st != net.structures(r).end() && !st->trench,
                         trench = st != net.structures(r).end() && st->trench;
-            if (r == 0) {  // the LIE: its dipped mainline, then its level verge (ground_y; its D5 far strip is its own)
+            if (r == 0 && !via && !trench) {  // the LIE: dipped mainline, level verge (ground_y; D5 far strip its own)
                 const float sk = m(nw::kGroundLieSink);
                 m_pave.add({sm.x, sm.z, lo, E, sk, E, 0, true, false});
                 m_pave.add({sm.x, sm.z, al.ground_y(s) + dg, E + ge, sk, -1.0f, 0, true, true});
@@ -104,7 +111,7 @@ void CorridorGround::build(const CorridorNetwork& net) {
     for (const CorridorBridge& b : lie.bridges()) {
         if (b.kind != CrossingKind::LieOver || b.net) continue;
         const auto  sm = lie.sample(b.s);
-        const float hw = b.halfA * std::cos(b.skew), ap = m(road::dressing::kApproach), lv = lie.ground_y(b.s);
+        const float hw = b.halfA * std::cos(b.skew), ap = m(road::dressing::kApproach), lv = lie.terrain_y(b.s);
         const Vec2  ax(-sm.tz * std::cos(b.skew) - sm.tx * std::sin(b.skew),
                        sm.tx * std::cos(b.skew) - sm.tz * std::sin(b.skew));
         for (int sd = 0; sd < 2; ++sd)
@@ -112,6 +119,40 @@ void CorridorGround::build(const CorridorNetwork& net) {
                 const float  k = std::clamp((t - b.reach[sd]) / ap, 0.0f, 1.0f), tt = sd ? t : -t;
                 const double x = sm.x + ax.x * tt, z = sm.z + ax.y * tt;
                 m_pave.add({x, z, b.yLow + (lv - b.yLow) * k, hw, m(nw::kGroundLieSink), hw, 0, true, false});
+            }
+    }
+    // VR-10: the LIE's own ramps, service roads, crossroad stubs and other D4 bridges keep network dressing and the
+    // city off (road 0: the LIE's dressing clears them itself); no ground effect.
+    const auto keep = [&](double x, double z, float kw) {
+        if (inside(x, z)) m_pave.add({x, z, 0.0f, 0.0f, 0.0f, kw, 0, false, false});
+    };
+    const std::vector<CorridorPath> paths =
+        lie.crossroads().empty() ? std::vector<CorridorPath>{} : corridor_diamond_paths(lie);
+    for (const CorridorPath& p : paths)
+        for (double s = p.s0; s <= p.s1; s += m(4.0f)) {
+            const auto  sm  = lie.sample(s);
+            const float lat = corridor_path_at(lie, p, s).lat;
+            keep(sm.x - sm.tz * lat, sm.z + sm.tx * lat, p.halfWidth);
+        }
+    for (const CorridorCrossroad& c : lie.crossroads()) {  // stub out to the service roads + cross_stub
+        const auto sm = lie.sample(c.s);
+        float      L  = lie.outer_edge(sm) + lie.sr_strip();
+        for (const CorridorPath& p : paths)
+            if (c.s >= p.s0 && c.s <= p.s1) L = std::max(L, std::abs(corridor_path_at(lie, p, c.s).lat) + p.halfWidth);
+        L += lie.cross_stub();
+        for (float t = -L; t <= L; t += m(10.0f)) keep(sm.x - sm.tz * t, sm.z + sm.tx * t, m(10.0f));
+    }
+    for (const CorridorBridge& b : lie.bridges()) {  // roads and tracks over the LIE: deck + approach embankments
+        if (b.kind == CrossingKind::LieOver || b.net) continue;
+        const float hw = b.halfA * std::cos(b.skew);
+        // the approach runs to |t| = reach + hw + flat + len + 20 m + stub fade (emit_bridge); axis at s + t tan(skew)
+        const float run =
+            hw + m(road::bridges::kApproachFlat + road::bridges::kApproachLen + 20.0f + road::diamond::kStubFade);
+        for (int sd = 0; sd < 2; ++sd)
+            for (float a = 0.0f; a < b.reach[sd] + run; a += m(6.0f)) {
+                const float t  = sd ? a : -a;
+                const auto  sm = lie.sample(b.s + static_cast<double>(t * std::tan(b.skew)));
+                keep(sm.x - sm.tz * t, sm.z + sm.tx * t, hw);
             }
     }
     for (const auto& k : landmark_keepout(net))  // N8: dressing off the landmark footprints (no ground effect)
@@ -187,9 +228,9 @@ float CorridorGround::height(double x, double z) const {
     return tri(m_coarseH, m_coarseN[0], ci, cj, static_cast<float>(cx - ci), static_cast<float>(cz - cj));
 }
 
-float CorridorGround::clearance(double x, double z, int road) const {
+float CorridorGround::clearance(double x, double z, int road, float reach) const {
     float best = 1e9f;
-    m_pave.near(x, z, m_maxHw + m(nw::kGroundReach), [&](const Pave& p) {
+    m_pave.near(x, z, m_maxHw + std::max(m(nw::kGroundReach), reach), [&](const Pave& p) {
         if (p.kw < 0.0f || (road >= 0 && p.road == road)) return;
         best = std::min(best, static_cast<float>(std::hypot(p.x - x, p.z - z)) - p.kw);
     });

@@ -29,7 +29,7 @@ inline float polyline_length(std::span<const glm::vec3> pts) {
 
 // Position and unit tangent at arc length `s` (clamped to >= 0; past the end it clamps to the last
 // point and returns the last segment's tangent).
-// Fewer than two points: pos = first point (or origin), tan = (0, 0, -1).
+// Fewer than two points, or a zero-length segment: tan = (0, 0, -1). pos = first point (or origin) for < 2 points.
 inline void polyline_sample(std::span<const glm::vec3> pts, float s, glm::vec3& pos, glm::vec3& tan) {
     if (pts.size() < 2) {
         pos = pts.empty() ? glm::vec3(0.0f) : pts[0];
@@ -40,9 +40,10 @@ inline void polyline_sample(std::span<const glm::vec3> pts, float s, glm::vec3& 
     for (size_t i = 1; i < pts.size(); ++i) {
         float seg = glm::length(pts[i] - pts[i - 1]);
         if (s <= seg || i == pts.size() - 1) {
-            float u = (seg > 1e-4f) ? std::min(s / seg, 1.0f) : 0.0f;
-            pos     = pts[i - 1] + (pts[i] - pts[i - 1]) * u;
-            tan     = glm::normalize(pts[i] - pts[i - 1]);
+            const bool ok = seg > 1e-4f;  // duplicate points: normalize(0) would be NaN
+            float      u  = ok ? std::min(s / seg, 1.0f) : 0.0f;
+            pos           = pts[i - 1] + (pts[i] - pts[i - 1]) * u;
+            tan           = ok ? glm::normalize(pts[i] - pts[i - 1]) : glm::vec3(0.0f, 0.0f, -1.0f);
             return;
         }
         s -= seg;

@@ -1397,3 +1397,57 @@ Readability choices and sources:
 
 Screenshots: [docs/endless-road.md](../endless-road.md#hud-and-minimap-on-every-road-n9-2026-11-22).
 
+
+## VR-12: building facades (window grid, brick and precast textures)
+
+Debug build only. Glass towers (dressing `Tower`), brick slabs (`Apartment`) and offices (`Office`) draw their walls
+in their own draw with a world-space window grid ([`shaders/common/facade.glsl`](../../shaders/common/facade.glsl));
+roofs, houses, warehouses and barns stay on the D5 atlas. The Terminal B curtain wall (N8) uses the same grid.
+
+| Knob | Where | Default | Range | Effect |
+|---|---|---|---|---|
+| Facade window grid strength | Tunables.def `facade_grid` (live) | 1.0 | 0-1 | 0 = plain wall (flat tinted glass, bare brick / concrete), 1 = full grid |
+| Lit windows at night | Tunables.def `facade_lit` (live) | 0.25 | 0-1 | share of panes lit while the lamps are on |
+| `kCurtain` | RoadParams.h `road::dressing` | 1.5 m bay, 3.8 m storey, 0.94 x 0.74 | | curtain-wall module; frame = 6 % of the bay, spandrel = 26 % of the storey |
+| `kBrickPunched` | same | 3.0 m, 3.0 m, 0.42 x 0.5, tile 1.5 m | | punched windows in Bricks101 |
+| `kConcreteRibbon` | same | 1.6 m, 4.0 m, 0.96 x 0.45, tile 2.4 m | | ribbon windows in Concrete046 |
+| `kWindowNits` | same | 4 cd/m² | 2-12 | lit-pane luminance; above ~10 the panes clip and bloom against the ~1 cd/m² night road |
+
+**Grid.** With $\hat t = \mathrm{normalize}(\hat y \times \hat n)$ (along the wall, rightward seen from outside), bay
+$b$ and storey $s$, the cell coordinate is
+$$\mathbf c = \left(\frac{\mathbf p \cdot \hat t}{b},\; \frac{p_y}{s}\right)$$
+in world units, so storeys line up across faces and nothing stretches with building height.
+
+**Anti-aliasing (box-filtered pulse train).** Frames are bands of width $w = 1 - \text{win}$ centred on the integers.
+Their running integral is
+$$F(x) = \left\lfloor x + \tfrac w2 \right\rfloor w + \min\!\left(\mathrm{fract}\!\left(x + \tfrac w2\right),\, w\right)$$
+and the coverage over the pixel footprint $\Delta = \mathrm{fwidth}(x)$ is
+$$B(x) = \frac{F(x + \Delta/2) - F(x - \Delta/2)}{\Delta} \;\xrightarrow{\;\Delta \to \infty\;}\; w ,$$
+sharp up close and the mean at range, so distant towers keep their average tone instead of moire. Glass fraction:
+$g = (1 - B(c_x))(1 - B(c_y))$, zero on faces with $|n_y| > 0.7$ (roofs).
+
+**Per-pane variation** (hash of the cell and the face direction): tint $\times\,[0.7, 1.3]$, roughness $0.03$-$0.18$,
+a $\pm 1.5$ % normal tilt (panes are not coplanar, so each reflects a slightly different sky), blinds on 20 % of panes
+covering 20-90 % from the head. Each is faded to its mean once a pane is under a pixel:
+$$d = 1 - \mathrm{smoothstep}(0.25, 0.75, \max(\Delta_x, \Delta_y)), \qquad v = \mathrm{mix}(\bar v, v_i, d)$$
+($\bar v_\text{blind} = 0.2 \cdot 0.55 = 0.11$).
+
+**Night.** A pane is lit when its hash $r < f$ (`facade_lit`), faded the same way: $L = \mathrm{mix}(f, [r < f], d)$.
+The G-buffer emissive is
+$$E = g\,L\,(1 - 0.5\,b)\,k\;N_\text{win}\,\text{preExposure}, \qquad k = 0.4 + 1.2\,r' \;(\mathbb E[k] = 1)$$
+gated by the street lamps (`lampsOn`), with a warm interior albedo $(1.0, 0.85, 0.65)$.
+
+**Textures.** Brick and precast are world-mapped on $(\mathbf p \cdot \hat t, -p_y)/\text{tile}$, upright, with the NormalGL
+map in the frame $(\hat t, \hat y, \hat n)$. Bricks101: about 22 courses per tile, so 1.5 m at the US modular course of
+$2\tfrac23$ in (67.7 mm). Concrete046: 2.4 m per tile (ambientCG's stated size).
+
+Sources:
+- D. Peachey, "Building procedural textures", ch. 2 of Ebert, Musgrave, Peachey, Perlin, Worley, *Texturing and
+  Modeling: A Procedural Approach*, 3rd ed., Morgan Kaufmann 2003: the box-filtered pulse train (`filteredpulsetrain`).
+- A. Apodaca, L. Gritz, *Advanced RenderMan*, Morgan Kaufmann 2000, ch. 11 (antialiasing procedural textures,
+  filter width from screen derivatives).
+- T. Akenine-Möller et al., *Real-Time Rendering*, 4th ed., 2018, §5.4 (aliasing, `fwidth`) and §9.5 (Fresnel of glass).
+- CIE 150:2017, *Guide on the limitation of the effects of obtrusive light*: building facade luminance limits of
+  5 / 10 / 25 cd/m² in zones E2 / E3 / E4, the scale of a lit window seen from the street.
+- Curtain-wall module and storey: the 5 ft (1.52 m) mullion grid and 12.5-13 ft (3.8-4.0 m) office floor-to-floor are
+  the usual US values (Whole Building Design Guide, "Curtain walls", NIBS).

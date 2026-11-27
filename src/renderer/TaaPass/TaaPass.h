@@ -1,10 +1,9 @@
 #pragma once
 
-// TaaPass — temporal anti-aliasing resolve + per-pixel motion blur (debug-only).
+// TaaPass — temporal anti-aliasing resolve + per-pixel motion blur (both builds; tune.taaEnabled).
 //
-// A self-contained pass (like IBLManager / SpraySystem) that is instantiated ONLY
-// under SWISH_DEBUG_UI, so a release build never compiles it into the pipeline and
-// stays on SSAA (byte-identical). It reprojects the previous frame via depth,
+// A self-contained pass (like IBLManager / SpraySystem); with taaEnabled off it records
+// nothing and the camera is unjittered, so the frame is the SSAA one. It reprojects the previous frame via depth,
 // neighborhood-clamps + blends the history, and copies the resolved result back
 // INTO the HDR image — so the existing bloom/composite chain is untouched. Pair it
 // with per-frame sub-pixel camera jitter (Camera::set_jitter) for supersampled TAA.
@@ -15,8 +14,6 @@
 //                     false -> the classic render pass + framebuffers.
 //   synchronization2  true  -> vkCmdPipelineBarrier2, false -> vkCmdPipelineBarrier (same masks).
 // The output image state at the end of record() is identical on both paths.
-
-#ifdef SWISH_DEBUG_UI
 
 #include "renderer/GpuResource/GpuResource.h"
 #include "renderer/Passes/IRenderPass.h"
@@ -131,5 +128,3 @@ private:
 };
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

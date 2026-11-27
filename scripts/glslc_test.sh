@@ -7,7 +7,7 @@
 #   scripts/glslc_test.sh shaders/ssr.frag   compile only the given files
 #   scripts/glslc_test.sh --debug-ui [...]   also define SWISH_DEBUG_UI (debug-UI variants)
 #
-# glslc lookup order: $GLSLC, PATH, $VULKAN_SDK/bin, ~/VulkanSDK/*/{macOS,x86_64}/bin.
+# glslc lookup order: $GLSLC, $VULKAN_SDK/bin, PATH, ~/VulkanSDK/*/{macOS,x86_64}/bin.
 # Exit status is 0 only if every shader compiled.
 set -euo pipefail
 
@@ -16,8 +16,8 @@ SHADER_DIR="$REPO_ROOT/shaders"
 
 find_glslc() {
     if [ -n "${GLSLC:-}" ] && [ -x "$GLSLC" ]; then echo "$GLSLC"; return 0; fi
-    if command -v glslc >/dev/null 2>&1; then command -v glslc; return 0; fi
     if [ -n "${VULKAN_SDK:-}" ] && [ -x "$VULKAN_SDK/bin/glslc" ]; then echo "$VULKAN_SDK/bin/glslc"; return 0; fi
+    if command -v glslc >/dev/null 2>&1; then command -v glslc; return 0; fi
     local c
     for c in "$HOME"/VulkanSDK/*/macOS/bin/glslc "$HOME"/VulkanSDK/*/x86_64/bin/glslc; do
         if [ -x "$c" ]; then echo "$c"; return 0; fi

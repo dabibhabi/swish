@@ -78,24 +78,19 @@ void main() {
     float wetLocal    = max(pc.wetness * wettable, puddle);
     float effRough    = clamp(roughness * mix(1.0, 0.12, wetLocal), 0.0, 1.0);
     float reflectivity = (1.0 - effRough) * (1.0 - effRough);
-#ifndef SWISH_DEBUG_UI
-    // Release: SSR ships as the "wet road" feature. Gate the contribution to wet /
-    // pooled surfaces so a dry scene — including the glossy car paint — keeps its prior
-    // sky-IBL-only look byte-for-byte (dry ⇒ wetLocal 0 ⇒ reflectivity 0 ⇒ early-out).
-    // Debug keeps SSR unrestricted (fires on any glossy surface) for live tuning.
+    // SSR ships as the "wet road" feature: gate it to wet / pooled surfaces so a dry scene, including the glossy car
+    // paint, keeps its smooth sky-IBL look (dry => wetLocal 0 => reflectivity 0 => early-out). VR-08: debug too; its
+    // ungated march smeared blocky road hits over the hood.
     reflectivity *= smoothstep(0.02, 0.20, wetLocal);
-#endif
     if (reflectivity < 0.02) {  // matte / dry: skip the whole march
         outColor = vec4(0.0);
         return;
     }
 
     vec3 N = normalize(cross(dFdx(P), dFdy(P)));       // geometric view-space normal
-#ifdef SWISH_DEBUG_UI
     // Rain P2b: same sign issue as ssao.frag (Vulkan y-down + reverse-Z). reflect() ignores the sign, but the Fresnel
     // term below does not: a flipped N gave dot(N,V) < 0 -> grazing = 1 -> full-strength reflections everywhere.
     if (dot(N, -P) < 0.0) N = -N;
-#endif
     vec3 V = normalize(-P);                            // surface → camera
     vec3 R = reflect(-V, N);                           // reflected ray (view space)
 

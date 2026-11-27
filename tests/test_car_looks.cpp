@@ -28,6 +28,9 @@ TEST_CASE("Showcase: finishes go from mirror to matte", "[showcase][car_looks]")
     CHECK(look(PaintFinish::Matte).roughnessMul > look(PaintFinish::Satin).roughnessMul);
     CHECK(look(PaintFinish::Matte).clearcoat == 0.0f);  // no clear coat on matte
     CHECK(look(PaintFinish::SolidGloss).clearcoat > look(PaintFinish::Satin).clearcoat);
+    // VR-13: gloss finishes keep the paint's own coat (the "Paint clearcoat" knob), not a fixed 0.6
+    const PaintBase fullCoat{0.3f, 1.0f, 0.0f};
+    CHECK(paint_look(PaintFinish::Metallic, PaintColour::Asset, CarSurface::Clean, fullCoat).clearcoat == 1.0f);
 }
 
 TEST_CASE("Showcase: colours are plausible albedos and a dusty car is duller", "[showcase][car_looks]") {

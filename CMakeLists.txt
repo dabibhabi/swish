@@ -216,10 +216,11 @@ target_link_libraries(swish_utils INTERFACE glm::glm)
 # CarEntity (GLFW input), which the test harness has no business linking. The parts under test (alignment
 # queries, drivable-bounds math) live in CorridorAlignment.cpp / CorridorBounds.cpp. CarEntity.cpp is the real
 # CarEntity::update() for the golden-trajectory test; it needs only glfwGetKey (handle_input, never called by
-# the tests). The main `swish` executable still compiles every src/ file itself (it is not linked against this).
+# the tests). BP-08: `swish` links this library and drops these files from its own glob, so each is compiled once
+# per build tree. The library takes SWISH_DEBUG_UI (PUBLIC) so game and tests see the same CarEntity layout.
 file(GLOB SWISH_ROAD_SCENE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/scene/RoadScene/*.cpp)
 list(SORT SWISH_ROAD_SCENE_SOURCES)
-add_library(swish_scene_core STATIC
+set(SWISH_SCENE_CORE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/scene/Camera/Camera.cpp
     ${CMAKE_SOURCE_DIR}/src/utils/io/AppPaths.cpp   # config_dir() for RoadScene's default ctor
     ${SWISH_ROAD_SCENE_SOURCES}
@@ -237,6 +238,7 @@ add_library(swish_scene_core STATIC
     ${CMAKE_SOURCE_DIR}/src/scene/Corridor/CorridorWorkZone.cpp  # N2b work-zone layout (mesh: CorridorWorkZoneMesh.cpp)
     ${CMAKE_SOURCE_DIR}/src/scene/Corridor/CorridorViaduct.cpp   # N3 road structures (viaduct / trench spans + mesh)
     ${CMAKE_SOURCE_DIR}/src/scene/Corridor/CorridorGround.cpp    # N7 network ground field (heights, keep-out, grass tiles)
+    ${CMAKE_SOURCE_DIR}/src/scene/Corridor/CorridorCity.cpp      # VR-10 city blocks (config/city.toml)
     ${CMAKE_SOURCE_DIR}/src/scene/Corridor/CorridorNetLandmarks.cpp  # N8 network landmarks (keep-out, mesh)
     ${CMAKE_SOURCE_DIR}/src/scene/Corridor/CorridorNetHud.cpp   # N9 HUD text + minimap lines off the LIE
     ${CMAKE_SOURCE_DIR}/src/scene/RoadGeometry/RoadGeometry.cpp
@@ -244,18 +246,27 @@ add_library(swish_scene_core STATIC
     ${CMAKE_SOURCE_DIR}/src/scene/Entity/Entity.cpp
     ${CMAKE_SOURCE_DIR}/src/scene/LightingLab/LightingLab.cpp   # debug-only test world; pure geometry
 )
+add_library(swish_scene_core STATIC ${SWISH_SCENE_CORE_SOURCES})
 target_include_directories(swish_scene_core SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/include)   # vendored stb_image.h
 target_link_libraries(swish_scene_core
     PUBLIC  swish_utils glfw          # Camera.cpp polls input via glfwGetKey()
-    PRIVATE swish_warnings
+    PRIVATE swish_warnings tomlplusplus::tomlplusplus   # CorridorCity.cpp reads config/city.toml
 )
+# AppPaths.cpp lives here now (BP-08) and falls back to these compile-time dirs when no bundle/exe-relative dir
+# exists; they must match the ones `swish` defines or the game gets empty paths ("directory not found: ").
 target_compile_definitions(swish_scene_core PRIVATE
     CONFIG_DIR="${CMAKE_BINARY_DIR}/config/"   # RoadScene() default ctor loads road.bin
+    SHADER_DIR="${SHADER_OUTPUT_DIR}/"
+    TEXTURE_DIR="${CMAKE_SOURCE_DIR}/textures/"
+    ASSET_DIR="${CMAKE_SOURCE_DIR}/assets/"
 )
 target_compile_definitions(swish_scene_core PUBLIC
     $<$<STREQUAL:${SWISH_BACKEND},APPLE_METAL>:SWISH_BACKEND_APPLE>
     $<$<STREQUAL:${SWISH_BACKEND},LINUX_VULKAN>:SWISH_BACKEND_LINUX>
 )
+if(SWISH_DEBUG_UI)
+    target_compile_definitions(swish_scene_core PUBLIC SWISH_DEBUG_UI)
+endif()
 
 # --- Config baker (TOML → binary) ---
 add_executable(toml_baker tools/toml_baker.cpp)
@@ -285,13 +296,17 @@ configure_file(${CMAKE_SOURCE_DIR}/config/car.toml ${CONFIG_DIR}/car.toml COPYON
 # Debug-only reader (WeatherController::load_time_of_day_presets). Without this copy every time-of-day slot fell back
 # to the built-in golden-hour defaults (the "sunset at noon" bug). Release never opens it.
 configure_file(${CMAKE_SOURCE_DIR}/config/time_of_day.toml ${CONFIG_DIR}/time_of_day.toml COPYONLY)
+configure_file(${CMAKE_SOURCE_DIR}/config/city.toml ${CONFIG_DIR}/city.toml COPYONLY)   # VR-10 city blocks (net.dress)
+configure_file(${CMAKE_SOURCE_DIR}/config/trees.toml ${CONFIG_DIR}/trees.toml COPYONLY)   # VR-11 tree meshes
 
 # --- Main executable ---
 # Sources are globbed (CONFIGURE_DEPENDS): new .cpp files under src/ are picked up
 # automatically, no list to edit. src/debug/ (Dear ImGui live-tuning UI) is only
-# compiled when SWISH_DEBUG_UI=ON; it is filtered out of the release glob below.
+# compiled when SWISH_DEBUG_UI=ON; it is filtered out of the release glob below (except SceneParamsUniform.cpp).
 file(GLOB_RECURSE SWISH_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/*.cpp)
 list(FILTER SWISH_SOURCES EXCLUDE REGEX "/src/debug/")
+list(APPEND SWISH_SOURCES ${CMAKE_SOURCE_DIR}/src/debug/SceneParamsUniform.cpp)   # set 4 UBO: both builds (batch 4A)
+list(REMOVE_ITEM SWISH_SOURCES ${SWISH_SCENE_CORE_SOURCES})   # compiled once, in swish_scene_core
 list(SORT SWISH_SOURCES)
 add_executable(swish ${SWISH_SOURCES})
 
@@ -323,6 +338,7 @@ target_include_directories(swish SYSTEM PRIVATE
 )
 
 target_link_libraries(swish PRIVATE
+    swish_scene_core
     swish_utils
     swish_warnings
     glfw
@@ -342,6 +358,7 @@ endif()
 # --- Debug UI wiring (compiled only when SWISH_DEBUG_UI) ---
 if(SWISH_DEBUG_UI)
     file(GLOB SWISH_DEBUG_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/debug/*.cpp)
+    list(REMOVE_ITEM SWISH_DEBUG_SOURCES ${CMAKE_SOURCE_DIR}/src/debug/SceneParamsUniform.cpp)   # already in SWISH_SOURCES
     list(SORT SWISH_DEBUG_SOURCES)
     target_sources(swish PRIVATE ${SWISH_DEBUG_SOURCES})
     target_link_libraries(swish PRIVATE imgui tomlplusplus::tomlplusplus)

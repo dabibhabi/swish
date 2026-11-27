@@ -3,6 +3,7 @@
 #include "CorridorBridges.h"
 #include "CorridorDiamonds.h"
 #include "CorridorSurface.h"
+#include "utils/io/AppPaths.h"
 #include "utils/units/Units.h"
 
 #include <algorithm>
@@ -48,7 +49,7 @@ bool span_holds(const CorridorAlignment& al, double s, int side, float lat, floa
 
 }  // namespace
 
-void CorridorNetwork::load(const std::string& networkPath, const std::string& assetDir, const CorridorAlignment* lie,
+void CorridorNetwork::load(const std::string& networkPath, const std::string& assetDir, CorridorAlignment* lie,
                            float underBlend, float hugEase, float maxGrade, float exitGore) {
     m_lie      = nullptr;
     m_hugEase  = hugEase;
@@ -56,14 +57,16 @@ void CorridorNetwork::load(const std::string& networkPath, const std::string& as
     m_asset = load_corridor_network(networkPath);
     m_roads.assign(m_asset.roads.size(), CorridorAlignment{});
     for (const NetworkRoad& r : m_asset.roads)
-        if (r.id != 0 && r.id < m_roads.size()) m_roads[r.id].load(assetDir + r.asset);
+        if (r.id != 0 && r.id < m_roads.size())
+            m_roads[r.id].load(assetDir + r.asset), m_roads[r.id].set_network_road();
     m_lie = lie;
     m_structs.assign(m_roads.size(), {});
-    for (size_t r = 1; r < m_roads.size(); ++r) {  // N3: viaducts and trenches draw their own walls and ground
-        m_structs[r] = road_structures(m_roads[r]);
+    for (size_t r = 0; r < m_roads.size(); ++r) {  // N3: viaducts and trenches draw their own walls and ground
+        CorridorAlignment& al = r == 0 ? *lie : m_roads[r];  // FV-12/13: the LIE's LIC viaduct and cut too
+        m_structs[r]          = road_structures(al);
         std::vector<std::pair<double, double>> holes;
         for (const RoadStructure& st : m_structs[r]) holes.emplace_back(st.s0, st.s1);
-        m_roads[r].set_verge_holes(std::move(holes));
+        al.set_verge_holes(std::move(holes));
     }
     // N4: a road under a LIE-over bridge runs at the D4 trench floor (yLow) under the deck, then climbs back to its own
     // profile over kLieClimb + underBlend; its junction's ramps under the bridge (the C/D roads) move with it. Before
@@ -170,6 +173,10 @@ void CorridorNetwork::dress(float density, float far, float wallH, float graves)
         }
         al.set_edges(std::move(e));
     }
+    const CityParams cp = city_params(util::paths::config_dir() + "city.toml");  // VR-10
+    m_city              = city_lots(*this, cp, density, graves);
+    m_cityTile          = cp.tile;
+    for (const CityLot& l : m_city) m_ground.keep_out(l.x, l.z, l.radius());  // trees and roadside rows clear them
 }
 
 std::vector<WorkZone> CorridorNetwork::work_zones(const WorkZoneParams& p) const {

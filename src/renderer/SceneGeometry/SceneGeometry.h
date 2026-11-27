@@ -106,10 +106,8 @@ public:
     // is static but whose model matrices change.
     void update_draw_calls(const std::vector<DrawCall>& draws) { m_drawCalls = draws; }
 
-#ifdef SWISH_DEBUG_UI
-    // Debug-only: exposes the stored draw list so VelocityPass (todo.md "Per-object
-    // velocity buffer") can pair this frame's model matrices with CarEntity's cached
-    // previous-frame matrices. Not used by any release-path code.
+    // The stored draw list, so VelocityPass can pair this frame's model matrices with CarEntity's cached
+    // previous-frame matrices.
     const std::vector<DrawCall>& get_draw_calls() const { return m_drawCalls; }
     // C3a: signal lens on/off without re-uploading (colour + emissive of one draw).
     void set_draw_glow(size_t i, const Vec4& color, float nits) {
@@ -120,7 +118,6 @@ public:
     void set_draw_model(size_t i, const Mat4& model) {  // D5: the skyline card follows the camera
         if (i < m_drawCalls.size()) m_drawCalls[i].model = model;
     }
-#endif
 
 private:
     GpuBuffer             m_vertexBuffer;  // RAII (VMA)

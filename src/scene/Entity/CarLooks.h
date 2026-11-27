@@ -50,13 +50,13 @@ struct PaintBase {
     o.color        = Vec3(1.0f);
     switch (finish) {
         case PaintFinish::SolidGloss:
-            o.metalness = 0.0f, o.roughnessMul = 1.0f, o.clearcoat = 0.6f, o.flakeDensity = 0.0f;
+            o.metalness = 0.0f, o.roughnessMul = 1.0f, o.flakeDensity = 0.0f;  // gloss finishes keep base.clearcoat
             break;
         case PaintFinish::Metallic:
-            o.metalness = 0.7f, o.roughnessMul = 1.8f, o.clearcoat = 0.6f, o.flakeDensity = 0.45f;
+            o.metalness = 0.7f, o.roughnessMul = 1.8f, o.flakeDensity = 0.45f;
             break;
         case PaintFinish::Pearl:
-            o.metalness = 0.25f, o.roughnessMul = 1.4f, o.clearcoat = 0.6f, o.flakeDensity = 0.2f;
+            o.metalness = 0.25f, o.roughnessMul = 1.4f, o.flakeDensity = 0.2f;
             break;
         case PaintFinish::Satin:
             o.metalness = 0.0f, o.roughnessMul = 3.0f, o.clearcoat = 0.15f, o.flakeDensity = 0.0f;

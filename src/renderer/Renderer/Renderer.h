@@ -2,6 +2,7 @@
 // scene headers
 #include "RendererServices.h"
 #include "debug/DebugParams.h"
+#include "debug/SceneParamsUniform.h"  // set 4 live-tunables UBO (both builds since batch 4A)
 #include "renderer/GeometryProducer/GeometryProducer.h"
 #include "renderer/Passes/ImageRegistry.h"
 #include "renderer/Passes/PassRegistry.h"
@@ -12,7 +13,6 @@
 #ifdef SWISH_DEBUG_UI
 #include "debug/DebugUI.h"
 #include "debug/HudOverlay.h"
-#include "debug/SceneParamsUniform.h"
 #include "renderer/FrameCapture/FrameCapture.h"        // S3: frame dump (debug)
 #include "renderer/GpuProfiler/GpuProfiler.h"          // S2: GPU timestamp profiler (debug)
 #include "renderer/Passes/PassDeclarationValidator.h"  // S4: pass resource declarations + validator (debug)
@@ -92,11 +92,9 @@ public:
 
     void add_corridor_segment(const MeshData& mesh, const std::vector<DrawCall>& draws);
     void set_corridor_instances(const std::vector<CorridorInstance>& instances);
-#ifdef SWISH_DEBUG_UI
     // C3a: signal lens colour + glow of draw `draw` in corridor segment `seg` (upload order).
     void set_corridor_draw_glow(size_t seg, size_t draw, const Vec4& color, float nits);
     void set_corridor_draw_model(size_t seg, size_t draw, const Mat4& model);  // D5 skyline card
-#endif
 
     void upload_dynamic_geometry(const MeshData& mesh, const std::vector<DrawCall>& draws);
     void update_dynamic_draw_calls(const std::vector<DrawCall>& draws);
@@ -109,11 +107,9 @@ public:
 
     void set_scene_lights(const std::vector<LightDesc>& lights);
     void set_car_spot_lights(const std::vector<SpotLightDesc>& spots);
-    void set_world_spot_lights(const std::vector<SpotLightDesc>& spots);  // street lamps (debug shaders)
-#ifdef SWISH_DEBUG_UI
-    void set_rect_lights(const std::vector<RectLightDesc>& rects);  // area lights (car showcase)
-    void set_car_occluder(const CarOccluder& box);                  // the car's box, for their grounding shadow
-#endif
+    void set_world_spot_lights(const std::vector<SpotLightDesc>& spots);  // street lamps
+    void set_rect_lights(const std::vector<RectLightDesc>& rects);        // area lights (car showcase)
+    void set_car_occluder(const CarOccluder& box);  // the car's box: contact AO + area-light grounding shadow
 
     void set_rain_intensity(float intensity);
 
@@ -127,14 +123,15 @@ public:
     void          set_weather_preset(WeatherPreset preset);
     WeatherPreset weather_preset() const { return m_weather.preset(); }
 
+    // The live look (DebugParams). Release has no panel, but the App still drives it (time of day, car lights).
+    DebugParams& debug_params() { return m_debugParams; }
+
 #ifdef SWISH_DEBUG_UI
 
     void debug_init(std::function<void(int key, int action)> keyEvent);
     void debug_present();
     void toggle_debug_controls_window();
     void set_debug_edit_mode(bool edit);
-
-    DebugParams& debug_params() { return m_debugParams; }
 
     // Per-wheel spray emitters -> SpraySystem::set_emitters (count 0 / nullptr = legacy single rear-axle origin).
     void set_spray_emitters(const SprayEmitter* emitters, uint32_t count);
@@ -145,13 +142,11 @@ public:
     void update_glass_draw_calls(const std::vector<DrawCall>& glassDCs);
     void update_windshield_draw_calls(const std::vector<DrawCall>& windshieldDCs);
 
-#ifdef SWISH_DEBUG_UI
     // Per-object velocity buffer (todo.md): CarEntity::get_prev_draw_models(), paired
     // index-for-index with the dynamic geometry's current draw calls by VelocityPass.
     void update_dynamic_prev_draw_models(const std::vector<Mat4>& prevModels) {
         m_geometry.set_dynamic_prev_models(prevModels);
     }
-#endif
 
     void wait_for_idle();
 
@@ -189,11 +184,8 @@ private:
 
 #ifdef SWISH_DEBUG_UI
 
-    DebugUI     m_debugUI;
-    HudOverlay  m_hud;  // C3b in-game HUD strip + minimap
-    DebugParams m_debugParams;
-
-    SceneParamsUniform m_sceneParams;
+    DebugUI    m_debugUI;
+    HudOverlay m_hud;  // C3b in-game HUD strip + minimap
 
     ShaderHotReload               m_shaderReload;  // S5: polled each frame; the Composite hook is registered in init
     std::vector<NamedDeclaration> m_passDecls;     // S4
@@ -204,9 +196,8 @@ private:
 
 #endif
 
-#ifndef SWISH_DEBUG_UI
-    const DebugParams m_defaultTune{};  // release: the shipped look (DebugParams defaults), read through tune()
-#endif
+    DebugParams        m_debugParams;  // release: no panel, starts at the DebugParams defaults (the shipped look)
+    SceneParamsUniform m_sceneParams;  // set 4, both builds
 
     uint32_t    m_currentFrame = 0;
     Window*     m_window;  //       = nullptr;
@@ -216,12 +207,10 @@ private:
 
     void recordCommandBuffer(uint32_t frameIndex, uint32_t imageIndex);
     void recreateSwapchain();
-    // FrameCtx for one frame; `tune` is the live DebugParams in debug builds and DebugParams{} defaults in release.
+    // FrameCtx for one frame; `tune` is the live DebugParams (release: no panel, so the defaults plus App edits).
     const DebugParams& tune() const;
     FrameUpdate        make_frame_update(float dt);
-#ifdef SWISH_DEBUG_UI
-    void apply_debug_params();
-#endif
+    void               apply_debug_params();
 };
 
 }  // namespace swish

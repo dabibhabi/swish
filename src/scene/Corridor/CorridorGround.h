@@ -32,8 +32,10 @@ public:
     // Surface height at world (x, z), WU: the fine grid where it is drawn, else the coarse one.
     float height(double x, double z) const;
     // Distance from world (x, z) to the nearest pavement edge not of road `road` (ramps always count), WU; 1e9 when
-    // none is within kGroundReach.
-    float clearance(double x, double z, int road) const;
+    // none is within kGroundReach (or `reach`, WU, when larger).
+    float clearance(double x, double z, int road, float reach = 0.0f) const;
+    // VR-10: a disc of radius r (WU) other dressing keeps off (a city lot); no effect on the ground.
+    void keep_out(double x, double z, float r) { m_pave.add({x, z, 0.0f, 0.0f, 0.0f, r, -1, false, false}); }
 
     // Grass tiles: fine 32 x 32 cells, coarse 16 x 16, one draw each.
     std::vector<CorridorSegment> segments(const CorridorLook& look) const;

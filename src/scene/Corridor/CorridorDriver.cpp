@@ -11,12 +11,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <glm/gtc/matrix_transform.hpp>
-#ifdef SWISH_DEBUG_UI
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#endif
+#include <glm/gtc/matrix_transform.hpp>
 
 namespace swish {
 
@@ -49,9 +47,7 @@ void CorridorDriver::place_at_start(CarEntity& car) {
     m_prevS     = m_station;
     m_prevLat   = m_lateral;
     m_prevPiece = DrivePiece::Mainline;
-#ifdef SWISH_DEBUG_UI
-    m_np = NetPos{};  // N2a: on the LIE
-#endif
+    m_np        = NetPos{};  // N2a: on the LIE
 
     // right-of-travel = cross(tangent, up) — the same convention the mesh
     // generator's SweepFrames use, so "lateral" means one thing everywhere.
@@ -63,12 +59,9 @@ void CorridorDriver::place_at_start(CarEntity& car) {
     // The lateral clamp lives here, in corridor space — CarEntity's world-X
     // clamp cannot express "stay in your lane" on a curving road.
     car.set_road_bounds(-1e9f, 1e9f);
-#ifdef SWISH_DEBUG_UI
     spawn_from_env(car);
-#endif
 }
 
-#ifdef SWISH_DEBUG_UI
 // SWISH_SPAWN="road,s_m,dir,laneOff" (screenshots, docs/endless-road.md N2b): road = key ("gcp") or index, s in
 // metres, dir +1 / -1 = travel toward rising / falling s, laneOff = lanes out from the median edge (0.5 = lane 1
 // centre). Runs at every scene setup, so a corridor rebuild keeps the spot.
@@ -113,12 +106,8 @@ void CorridorDriver::spawn_from_env(CarEntity& car) {
     RoadGeometry::set_flat_surface(m_prevY);
     std::printf("[spawn] %s s=%.0f m dir=%+d lane=%.2f\n", m_net.road_key(r), sm, d, lo);
 }
-#endif
 
 void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime, bool debugEdit) {
-#ifndef SWISH_DEBUG_UI
-    (void)deltaTime;
-#endif
     if (!m_al || !m_al->valid()) return;
 
     using RG = RoadGeometry;
@@ -138,7 +127,6 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
     // ── 2. Track the car in corridor space ───────────────────────────
     const double trueX = static_cast<double>(pos.x);
     const double trueZ = static_cast<double>(pos.z) - m_originShift;
-#ifdef SWISH_DEBUG_UI
     if (renderer.debug_params().netJump && m_net.valid()) {  // N2a "jump to road" (the checkbox is a one-shot)
         renderer.debug_params().netJump = false;
         net_jump(car, static_cast<int>(std::lround(renderer.debug_params().netJumpRoad)),
@@ -147,9 +135,6 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
     }
     // Off the LIE (another road or a junction ramp) the network owns the car.
     bool onNet = m_net.valid() && (m_np.road != 0 || m_np.ramp >= 0);
-#else
-    constexpr bool onNet = false;
-#endif
     if (!onNet) {
         if (!m_seeded) {
             m_al->project_global(trueX, trueZ, m_hint, m_station, m_lateral);
@@ -160,11 +145,7 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
     }
 
     // ── 3. Confine the car: lateral clamp + terminus stops ───────────
-#ifdef SWISH_DEBUG_UI
-    const bool driveOff = renderer.debug_params().corridorDriveOff;
-#else
-    constexpr bool driveOff = true;  // release has no paths: mainline only either way
-#endif
+    const bool                             driveOff = renderer.debug_params().corridorDriveOff;
     static const std::vector<CorridorPath> kNone;
     const std::vector<CorridorPath>&       paths = driveOff ? m_paths : kNone;
     // The car keeps its own free bicycle model; this only pulls it back onto
@@ -190,12 +171,10 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
                 latClamped = c;
             }
         }
-#ifdef SWISH_DEBUG_UI
         // N2a: off every LIE piece but on a junction ramp at the car's height: the ramp takes it (no clamp).
         NetPos np;
         onNet = snap > 0.0f && m_net.valid() && m_net.enter_ramp(0, trueX, trueZ, m_prevY, kLaneInset, np) >= 0;
         if (onNet) m_np = np;
-#endif
         double sNew = sClamped;
         // A side road ended under the car: hold it at last frame's spot instead of jumping it sideways across grass.
         // C4: no window at all (the roundabout's far rim) holds the car too
@@ -214,22 +193,17 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
             pos.x = static_cast<float>(sm.x + right.x * latClamped);
             pos.z = static_cast<float>(sm.z + right.z * latClamped + m_originShift);
             car.set_position(pos);
-#ifdef SWISH_DEBUG_UI
             if (deadEnd)
                 car.wall_contact(Vec3(sm.tx, 0.0f, sm.tz) * (sNew > m_station ? 1.0f : -1.0f));
             else if (latClamped != m_lateral)
                 car.wall_contact(right * (latClamped > m_lateral ? 1.0f : -1.0f));
-#endif
             m_station = sNew;
             m_lateral = latClamped;
         }
     }
-#ifdef SWISH_DEBUG_UI
     if (onNet) {
         net_update(car, pos, trueX, trueZ, debugEdit);
-    } else
-#endif
-    {
+    } else {
         m_lanes = m_al->sample(m_station).lanes;
         // The height query is a plane re-aimed each frame at the surface under the car. The bicycle
         // model reads only its height; the 6-DOF chassis reads the slope per wheel.
@@ -261,9 +235,7 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
     std::vector<CorridorInstance> visible;
     visible.reserve(16);
     for (size_t i = 0; i < m_segments.size(); ++i) {
-#ifdef SWISH_DEBUG_UI
         if (i == m_skyline || m_segments[i].far) continue;  // D5 / N8: placed below
-#endif
         const CorridorPlacement& p = m_segments[i];
         // Segment centre in the render frame (computed in double, then narrowed
         // — this is the one place the big numbers get turned into small ones).
@@ -279,7 +251,6 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
         inst.offset  = Vec3(static_cast<float>(p.originX), 0.0f, static_cast<float>(p.originZ + m_originShift));
         visible.push_back(inst);
     }
-#ifdef SWISH_DEBUG_UI
     if (m_skyline < m_segments.size() && renderer.debug_params().skylineShow) {  // D5: Midtown card, per frame
         const CorridorPlacement& p = m_segments[m_skyline];
         CorridorInstance         inst;
@@ -303,10 +274,8 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
         for (uint32_t d = 0; d < p.far; ++d) renderer.set_corridor_draw_model(i, d, model);
         visible.push_back(inst);
     }
-#endif
     renderer.set_corridor_instances(visible);
 
-#ifdef SWISH_DEBUG_UI
     // Lighting L6: the street lamps of the visible segments, moved into the render frame. The renderer keeps the
     // nearest ones. Off (an empty list) unless the time of day switches lamps on.
     {
@@ -350,13 +319,7 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
         for (int i = 0; i < dp.labRoofCount; ++i) dp.labRoofs[static_cast<size_t>(i)] = roofs[static_cast<size_t>(i)];
         renderer.set_world_spot_lights(lamps);
     }
-#endif
 
-#ifdef SWISH_DEBUG_UI
-    // Corridor telemetry — the readout that makes an 18 mi finite road
-    // verifiable at all: without a station number there is no way to tell
-    // "drove the whole corridor" from "stuck against the lateral clamp".
-    // Throttled to ~1 Hz. Debug-gated, so release prints nothing.
     // N2b: arrow boards flash at the panel rate, 50 % on (MUTCD 6L.06); Type A lights at kWarnFpm (6L.07)
     m_flashClock += static_cast<double>(deltaTime);
     for (const auto& [seg, l] : m_flash) {
@@ -367,6 +330,12 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
             seg, l.draw, on ? Vec4(1.0f, 0.55f, 0.08f, 1.0f) : Vec4(0.16f, 0.12f, 0.06f, 1.0f),
             on ? (board ? road::workzone::kLampNits : 0.4f * road::workzone::kLampNits) : 0.0f);
     }
+
+#ifdef SWISH_DEBUG_UI
+    // Corridor telemetry — the readout that makes an 18 mi finite road
+    // verifiable at all: without a station number there is no way to tell
+    // "drove the whole corridor" from "stuck against the lateral clamp".
+    // Throttled to ~1 Hz. Debug-gated, so release prints nothing.
     m_logTimer += deltaTime;
     if (m_logTimer >= 1.0f) {
         m_logTimer                  = 0.0f;
@@ -391,7 +360,6 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
 #endif
 }
 
-#ifdef SWISH_DEBUG_UI
 // N2a: one network step for a car off the LIE; back on road 0 the LIE rule takes over next frame.
 void CorridorDriver::net_update(CarEntity& car, Vec3& pos, double x, double z, bool debugEdit) {
     const NetStep st = debugEdit ? m_net.step(m_np, x, z, m_prevY, -1e9f) : m_net.step(m_np, x, z, m_prevY, kLaneInset);
@@ -432,6 +400,5 @@ void CorridorDriver::net_jump(CarEntity& car, int road, double s) {
     car.set_rotation(Vec3(0.0f, glm::degrees(std::atan2(-sm.tz, sm.tx)), 0.0f));
     RoadGeometry::set_flat_surface(m_prevY);
 }
-#endif
 
 }  // namespace swish

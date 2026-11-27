@@ -95,6 +95,13 @@ public:
     bool emit_strip(const std::vector<Vec3>& left, const std::vector<Vec3>& right, const Vec4& color,
                     MaterialId material = MAT_DEFAULT, float tileSize = 0.0f);
 
+    // VR-11: append an indexed mesh (its own vertices, indices local to `v`) to the open batch.
+    void push_mesh(const std::vector<Vertex>& v, const std::vector<uint32_t>& idx) {
+        const uint32_t base = m_mesh.getVertexCount();
+        for (const Vertex& x : v) m_mesh.addVertex(x);
+        for (const uint32_t i : idx) m_mesh.addIndex(base + i);
+    }
+
     // C2b: push_quad calls between batch_mark() and close_batch() become ONE draw (false when none were pushed).
     uint32_t batch_mark() const { return m_mesh.getIndexCount(); }
     bool     close_batch(uint32_t mark, const Vec4& color, MaterialId material) {

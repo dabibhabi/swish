@@ -47,6 +47,9 @@ classic (non-dynamic-rendering) path, and keep first-party warnings at 0 (`-DSWI
   build (`SWISH_DEBUG_UI=OFF`) output is **byte-identical** to before, or intentionally changed and
   verified. Identity defaults (identity correction, no override table, fixed exposure) must reproduce
   prior behaviour exactly.
+  Note (2026-11-26, batches 4A/4B): release binds the set-4 UBO and runs the same look, passes (SSAO, TAA, wide
+  bloom) and world (full LIE bake, Queens network, city, trees, lamps) as debug; only ImGui/panels, HUD, hot-reload,
+  profiler, capture, DoF and the lab/lookdev worlds stay debug-gated.
 - **Golden tests are the refactor safety net: never regenerate a golden to make a refactor pass.**
   `SWISH_UPDATE_GOLDENS=1` is only for an intended behaviour change, with a changelog entry. The intro mesh
   hashes are bound to Release + Clang codegen (they fail at `-O0` and under GCC); `.spv` hashes are bound to the

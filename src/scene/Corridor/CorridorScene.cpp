@@ -182,7 +182,8 @@ std::vector<CorridorSegment> build_corridor_segments(const CorridorAlignment& al
                 builder.emit_sweep_band(sl.frames, ebEdge, ebGrass, gy, look.grass, MAT_GRASS, look.grassTile);
                 builder.emit_sweep_band(sl.frames, wbGrass, wbEdge, gy, look.grass, MAT_GRASS, look.grassTile);
             }
-            emit_dressing(builder, seg.draws, al, paths, ts, te, seg.originX, seg.originZ);  // D5 (debug asset only)
+            emit_dressing(builder, seg.draws, al, paths, ts, te, seg.originX, seg.originZ,
+                          tree_models());  // D5 (debug asset only); VR-11 tree meshes
 
             // ── D1 pavement (debug asset; Legacy = old look): material per stretch, tag for gbuffer.frag ──
             // shortcut: kind snaps to 300 m tiles, fine for km-long stretches; split the tile if a seam must be exact.

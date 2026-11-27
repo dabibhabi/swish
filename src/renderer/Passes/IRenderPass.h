@@ -39,8 +39,8 @@ class MaterialDescriptors;
 class PassRegistry;
 struct DebugParams;
 struct WiperFrame;
-#ifdef SWISH_DEBUG_UI
 class SceneParamsUniform;
+#ifdef SWISH_DEBUG_UI
 class HudOverlay;
 #endif
 
@@ -72,9 +72,9 @@ struct PassResources {
     const IBLManager*         ibl            = nullptr;
     const GeometryProducer*   geometry       = nullptr;
     MaterialDescriptors*      materials      = nullptr;  // G-buffer draws bind per-material sets
+    const SceneParamsUniform* sceneParams    = nullptr;  // set 4 live-tunables UBO (lighting)
 #ifdef SWISH_DEBUG_UI
-    const SceneParamsUniform* sceneParams = nullptr;
-    HudOverlay*               hud         = nullptr;  // C3b in-game HUD (HudOverlayPass)
+    HudOverlay* hud = nullptr;  // C3b in-game HUD (HudOverlayPass)
 #endif
 };
 

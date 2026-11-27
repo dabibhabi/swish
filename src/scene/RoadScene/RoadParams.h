@@ -349,6 +349,16 @@ inline constexpr float kGraveS = 3.0f, kGraveT = 2.4f, kGraveDeep = 90.0f;
 inline constexpr float kTablet[3] = {0.75f, 0.9f, 0.2f}, kDie[3] = {1.6f, 1.1f, 0.6f}, kObelisk[2] = {0.6f, 2.6f};
 inline constexpr float kDieShare = 0.15f, kObeliskShare = 0.03f;
 inline constexpr float kSrTreeOut = 3.0f;  // street-tree row past the service road's outer curb
+// VR-12 facade windows (shaders/common/facade.glsl): bay, storey (m), window width / height as cell fractions,
+// wall texture tile (m; 0 = curtain-wall glass). Glass at 1.5 m modules, 3.8 m office storeys (docs/corridor tuning).
+struct FacadeGrid {
+    float bay, storey, winW, winH, tile;
+};
+inline constexpr FacadeGrid kCurtain{1.5f, 3.8f, 0.94f, 0.74f, 0.0f};
+inline constexpr FacadeGrid kBrickPunched{3.0f, 3.0f, 0.42f, 0.5f, 1.5f};     // Bricks101: ~22 courses per tile
+inline constexpr FacadeGrid kConcreteRibbon{1.6f, 4.0f, 0.96f, 0.45f, 2.4f};  // Concrete046: 2.4 m tile
+// Lit window luminance (cd/m²) against the ~1 cd/m² night road; real 5-60 clips and blooms at this exposure.
+inline constexpr float kWindowNits = 4.0f;
 }  // namespace dressing
 
 // ── D6 landmarks (debug; docs/endless-road.md D6, docs/lie-reference/README.md "Landmark notes"). Metres. ──

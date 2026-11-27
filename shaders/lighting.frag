@@ -30,15 +30,10 @@ layout(set = SET_GBUFFER, binding = BIND_GB_CLEARCOAT_FLAKE) uniform sampler2D g
 
 // SSAO (debug builds: ssao.frag -> ao_blur.frag run before this pass, r = AO). It occludes the INDIRECT light only:
 // the sun has its own shadow map and point lights are local, so the old composite `hdr *= ao` that darkened them
-// too flattened every sunlit surface. Release has no SSAO, and these expand to the bare term.
-#ifdef SWISH_DEBUG_UI
+// too flattened every sunlit surface. Release has no SSAO yet (ssao = 1), but the car contact AO still applies.
 layout(set = SET_GBUFFER, binding = BIND_GB_AO) uniform sampler2D gbAo;
 #define AO_DIFFUSE(x) ((x) * ssao)
 #define AO_SPEC(x)    ((x) * specAO)
-#else
-#define AO_DIFFUSE(x) (x)
-#define AO_SPEC(x)    (x)
-#endif
 
 // ── Sun shadow map (set 2) — CSM atlas of NUM_CASCADES horizontal slices.
 //    PLAIN sampler2D + manual PCF compare: MoltenVK's portability subset has
@@ -48,8 +43,7 @@ layout(set = SET_SHADOW, binding = BIND_SHADOW_MAP) uniform sampler2D shadowMap;
 // ── IBL: prefiltered environment baked from the procedural sky (set 3) ──
 // irradiance = diffuse hemisphere convolution; prefiltered = GGX specular with
 // roughness mips; brdfLUT = split-sum scale+bias. Baked by IBLManager; present in
-// BOTH builds (release included), so the set index is fixed here regardless of the
-// debug scene-params UBO (which moves to set 4 when SWISH_DEBUG_UI is on).
+// BOTH builds (release included); the scene-params UBO is set 4 in both builds too.
 layout(set = SET_IBL, binding = BIND_IBL_IRRADIANCE) uniform samplerCube irradianceMap;
 layout(set = SET_IBL, binding = BIND_IBL_PREFILTERED) uniform samplerCube prefilteredMap;
 layout(set = SET_IBL, binding = BIND_IBL_BRDF_LUT) uniform sampler2D   brdfLUT;
@@ -66,13 +60,8 @@ layout(location = 0) out vec4 outColor;
 #include "math.glsl"
 
 // ── Scene "look" constants ────────────────────────────────────────────
-// These 13 values used to be hardcoded here. Under the debug UI they are
-// promoted to a live uniform (set 3) so the in-engine panel can drive the
-// look in real time; in a normal `make run` build the shader compiles
-// without SWISH_DEBUG_UI and keeps the exact literals below, so release
-// output is byte-for-byte unchanged (no set 3, no extra binding). The rest
-// of the shader reads them through the SP_* macros regardless of build.
-#ifdef SWISH_DEBUG_UI
+// A live uniform (set 4) in both builds: the debug panel edits it, release feeds the DebugParams defaults
+// (batch 4A promoted the realism look to release, so the old release literals are gone).
 layout(set = SET_SCENE_PARAMS, binding = BIND_SCENE_PARAMS) uniform SceneParamsUBO {
     vec4 skyHorizonOvercast;  // rgb
     vec4 skyHorizonClear;     // rgb
@@ -128,44 +117,10 @@ layout(set = SET_SCENE_PARAMS, binding = BIND_SCENE_PARAMS) uniform SceneParamsU
 #define SP_HAZE_MAX             sp.fogColor.w
 #define SP_CLEARCOAT_ROUGHNESS  sp.paintParams.x
 #define SP_FLAKE_ROUGHNESS      sp.paintParams.y
-#else
-// Release literals — identical to the previously-hardcoded values.
-#define SP_SKY_HORIZON_OVERCAST vec3(0.86, 0.87, 0.89)
-#define SP_SKY_HORIZON_CLEAR    vec3(0.85, 1.0, 1.25)   // lie preset (was 0.55,0.82,1.30)
-#define SP_SKY_ZENITH_OVERCAST  vec3(0.76, 0.79, 0.83)
-#define SP_SKY_ZENITH_CLEAR     vec3(0.5, 0.8, 1.35)    // lie preset (was 0.28,0.52,1.50)
-#define SP_SUN_DISC_EXP_MIN     32.0
-#define SP_SUN_DISC_EXP_MAX     220.0
-#define SP_SUN_DISC_STR_MIN     0.242  // lie preset (was 0.3)
-#define SP_SUN_DISC_STR_MAX     0.9
-// Depth-resolved rain fog (R-P1-1). fog colour = cool overcast airlight; dist63
-// = distance (WU; 1 m = 1000 WU) at which fog reaches ~63% at full wetness. Large
-// enough that the near cabin (~1000 WU away) is essentially fog-free.
-#define SP_FOG_COLOR            vec3(0.52, 0.57, 0.63)
-#define SP_FOG_DIST63           1200000.0  // ~1.2 km to 63% at full rain
-#define SP_FOG_MAX              0.0         // lie preset: distance rain-fog OFF (was 0.65)
-#define SP_ENV_GLOSS_EXP        3.0
-#define SP_SHADOW_BIAS          0.0018 // EXPERIMENT: restored (lie preset had 0.0)
-#define SP_SHADOW_FLOOR         0.25   // EXPERIMENT: shadows back on (lie preset had 1.0 = off)
-#define SP_SHADOW_LIGHT_SIZE    0.0
-#define SP_WET_POROSITY         0.631  // lie preset (was 0.35)
-#define SP_WET_ROUGHNESS        1.0    // lie preset (was 0.12)
-#define SP_PUDDLE_COVERAGE      0.501  // lie preset (was 0.0 = dry)
-#define SP_IBL_DIFFUSE          1.30   // retuned between restored 1.0 and lie preset 1.832
-#define SP_IBL_SPECULAR         1.0
-// Always-on aerial perspective (distance haze) — not wet-gated, so a dry day still
-// reads with depth to the horizon. dist63 ≈ 900 m to 63%; max 0.5 = distant geometry
-// dissolves halfway into the sky. Near surfaces (cabin ~1 m) are unaffected.
-#define SP_HAZE_DIST            900000.0
-#define SP_HAZE_MAX             0.5
-// Clearcoat + flake (car paint BRDF — see tasks/todo.md). Tight/near-mirror
-// clearcoat, broader flake glint. Ships in release (always-on MRT); these are
-// the shared (not per-material) lobe roughnesses.
-#define SP_CLEARCOAT_ROUGHNESS  0.045
-#define SP_FLAKE_ROUGHNESS      0.12
-#endif
+#define SP_CAR_AO               sp.paintParams.w
+#define SP_SHADOW_MIN_BLUR      sp.skyHorizonOvercast.w
 
-// Poisson-disk kernel for PCSS blocker search + variable-radius PCF (debug only).
+// Poisson-disk kernel for PCSS blocker search + variable-radius PCF.
 const vec2 POISSON16[16] = vec2[](
     vec2(-0.94201624, -0.39906216), vec2( 0.94558609, -0.76890725),
     vec2(-0.09418410, -0.92938870), vec2( 0.34495938,  0.29387760),
@@ -200,7 +155,6 @@ vec3 reconstructWorldPos(vec2 uv, float depth) {
 // gbuffer.frag from MAT_ASPHALT) so grass/barriers/car never turn to mirrors.
 // Inside a pool the existing wet model collapses roughness + flattens the normal,
 // so the prefiltered-sky IBL reflection resolves as a coherent puddle mirror.
-// Zero in release (SP_PUDDLE_COVERAGE literal is 0) → byte-identical.
 #include "puddle.glsl"
 
 // ── Generic Cook-Torrance GGX specular lobe (rind pattern), reused for the
@@ -220,7 +174,6 @@ vec3 ggxSpecular(float NdotH, float NdotV, float NdotL, float HdotV, float rough
     return (D * G * F) / max(4.0 * NdotV * NdotL, 0.001);
 }
 
-#ifdef SWISH_DEBUG_UI
 // ── Rectangle area lights (car showcase) ──────────────────────────────
 // Solid angle of a rectangle p0..p3 (in order around it) seen from p.
 float rectSolidAngle(vec3 p, vec3 p0, vec3 p1, vec3 p2, vec3 p3) {
@@ -247,8 +200,26 @@ float carBoxBlock(vec3 from, vec3 to) {
     float tNear = max(max(tn.x, tn.y), max(tn.z, 0.0)), tFar = min(min(tf.x, tf.y), min(tf.z, 1.0));
     return smoothstep(0.0, 0.06, tFar - tNear);
 }
+// FV-08: Lambert's polygon form factor. One edge (unit vectors a, b to its ends) seen from a point with normal n; summed
+// over a face's edges and divided by 2 pi it is the share of the point's cosine-weighted hemisphere the face covers.
+float edgeFF(vec3 a, vec3 b, vec3 n) {
+    vec3 c = cross(a, b);
+    return acos(clamp(dot(a, b), -1.0, 1.0)) * dot(n, c) / max(length(c), 1.0e-6);
+}
+float faceFF(vec3 p, vec3 n, vec3 c0, vec3 c1, vec3 c2, vec3 c3) {
+    vec3 v0 = normalize(c0 - p), v1 = normalize(c1 - p), v2 = normalize(c2 - p), v3 = normalize(c3 - p);
+    return abs(edgeFF(v0, v1, n) + edgeFF(v1, v2, n) + edgeFF(v2, v3, n) + edgeFF(v3, v0, n)) / (2.0 * PI);
+}
+// The share of the sky the car's box (half extents h; local frame x forward, y up, z right) hides from a point p below
+// its bottom: the bottom face plus each side face p is outside of (a convex box's visible faces never overlap).
+float carBoxFormFactor(vec3 p, vec3 n, vec3 h) {
+    float f = faceFF(p, n, vec3(-h.x, -h.y, -h.z), vec3(h.x, -h.y, -h.z), vec3(h.x, -h.y, h.z), vec3(-h.x, -h.y, h.z));
+    float sx = sign(p.x) * h.x, sz = sign(p.z) * h.z;
+    if (abs(p.x) > h.x) f += faceFF(p, n, vec3(sx, -h.y, -h.z), vec3(sx, h.y, -h.z), vec3(sx, h.y, h.z), vec3(sx, -h.y, h.z));
+    if (abs(p.z) > h.z) f += faceFF(p, n, vec3(-h.x, -h.y, sz), vec3(h.x, -h.y, sz), vec3(h.x, h.y, sz), vec3(-h.x, h.y, sz));
+    return clamp(f, 0.0, 1.0);
+}
 // GGX specular with an explicit alpha (the area-light lobe is widened by the light's size).
-#ifdef SWISH_DEBUG_UI
 // L10.2: a light's reflection on a wet road is a vertical streak, not a dot. The rain-roughened water film spreads
 // its microfacets mostly along the viewing direction, so the lobe is anisotropic GGX (Burley 2012) with the long axis
 // t = V projected onto the surface (alpha_along) and the short axis b = N x t (alpha_across):
@@ -268,7 +239,6 @@ vec3 wetStreakSpec(vec3 N, vec3 V, vec3 L, float aT, float aB, vec3 F0) {
     vec3  F  = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0);
     return D * G * F / max(4.0 * NdotV * NdotL, 1.0e-3);
 }
-#endif
 vec3 ggxSpecularAlpha(vec3 N, vec3 V, vec3 L, float alpha, vec3 F0) {
     vec3  H     = normalize(V + L);
     float NdotH = max(dot(N, H), 0.0), NdotV = max(dot(N, V), 0.001), NdotL = max(dot(N, L), 0.0);
@@ -302,9 +272,7 @@ float cascadePcf3(int cascade, vec3 worldPos, float bias) {
         }
     return vis / 9.0;
 }
-#endif
 
-#ifdef SWISH_DEBUG_UI
 // Rain P4: procedural rain ripples on standing water (Lagarde "Water drop 2b": circles that grow and fade, no texture).
 // A jittered world-space grid; each cell fires one drop per period at a hashed phase and spawn chance. A drop sends a
 // ring wave packet h(x) = sin(k x) exp(-x^2 / 2w^2), x = d - v t, faded by (1 - t/T)^2. Returns the height gradient
@@ -338,19 +306,18 @@ vec2 rippleGradient(vec2 xz, float t, float cell) {
         }
     return g;
 }
-#endif
 
 void main() {
     // ── Read G-Buffer ─────────────────────────────────────────────
     vec3  albedo    = texture(gbAlbedo, fragUV).rgb;
-#ifdef SWISH_DEBUG_UI
     // Lighting L5 / L8: the two spare G-buffer alphas (see gbuffer.frag).
     float gbLane     = texture(gbAlbedo, fragUV).a;  // 0.5 = retroreflective; else 0.25 x the wet-car amount
-    float gbRetro    = step(0.4, gbLane);            // 1 = retroreflective (lane markings)
-    float carWet     = (1.0 - gbRetro) * clamp(gbLane * 4.0, 0.0, 1.0);  // a rain-wet car surface (showcase)
+    float gbRetro    = step(0.4, gbLane) * step(gbLane, 0.6);  // 1 = retroreflective (lane markings)
+    float carWet     = step(gbLane, 0.4) * clamp(gbLane * 4.0, 0.0, 1.0);  // a rain-wet car surface (showcase)
+    // VR-11: leaves (gbuffer.frag writes 0.625 + 0.375 x transmission); -1 = not foliage.
+    float gbFoliage  = gbLane > 0.6 ? clamp((gbLane - 0.625) / 0.375, 0.0, 1.0) : -1.0;
     float gbEmissive = texture(gbNormal, fragUV).a;  // emissive strength, already pre-exposed
     vec3  emissiveAlbedo = albedo;                   // the surface colour before wet darkening
-#endif
     vec3  rawNormal = texture(gbNormal, fragUV).rgb;
     vec4  material  = texture(gbMaterial, fragUV);
     float depth     = texture(gbDepth, fragUV).r;
@@ -367,14 +334,9 @@ void main() {
     // Sky pixels (reverse-Z: far/sky is depth 0.0, no geometry). Sample the
     // prefiltered env at mip 0 so the visible sky matches IBL reflections
     // (HDRI or procedural — whichever filled the cubes).
-#ifdef SWISH_DEBUG_UI
     if (depth <= 0.0) {  // only the clear value is sky: near 10 WU puts geometry past 100 m below 1e-4
-#else
-    if (depth < 0.0001) {
-#endif
         vec3 viewDir = normalize(reconstructWorldPos(fragUV, 0.5) - camera.camPos.xyz);
         vec3 sky     = textureLod(prefilteredMap, viewDir, 0.0).rgb * SP_IBL_SPECULAR * skyScale;
-#ifdef SWISH_DEBUG_UI
         if (sp.atmoFlags.x > 0.5) {
             // Lighting L2.5: the visible sky comes straight from the atmosphere model, not the 256^2 cube, so it
             // is sharp and matches the bake. Plus the disc of the active light (the sun by day, the moon at night)
@@ -397,7 +359,6 @@ void main() {
             vec3 nits = atmSky(viewDir, sp.atmoSun, sp.atmoMoon, sp.atmoParams);
             sky       = mix(min(nits * camera.weather.z, vec3(30.0)), sky, sp.atmoFlags.z);
         }
-#endif
         vec3 overcast = sky * (1.0 - wetness * 0.45);
         outColor = vec4(mix(sky, overcast, wetness * 0.9), 1.0);
         return;
@@ -420,11 +381,10 @@ void main() {
     // World position (needed early for the world-space puddle mask; reused below).
     vec3 fragWorldPos = reconstructWorldPos(fragUV, depth);
 
-    // Sky visibility (lighting lab, debug builds). Only the SUN is shadow-mapped; the sky's ambient light and
+    // Sky visibility (lighting lab; no roof volumes outside it). Only the SUN is shadow-mapped; the sky's ambient light and
     // reflections ignore geometry, so a tunnel would stay bright. Inside a roof volume the sky fades from 1 at
     // an open end to the volume's floor. The GLSL copy of util::light::roof_sky_visibility; keep them in step.
     float skyVis = 1.0;
-#ifdef SWISH_DEBUG_UI
     float roofSun = 1.0;  // C4: closed rooms and one-ended volumes (a tunnel tube) also hide the sun
     for (int i = 0; i < int(sp.roofCount.x); ++i) {
         vec3 lo = sp.roofMin[i].xyz, hi = sp.roofMax[i].xyz;
@@ -441,7 +401,6 @@ void main() {
             if (open < -0.5 || open > 3.5) roofSun = min(roofSun, v);
         }
     }
-#endif
 
     // Road puddles: patchy pools where standing water saturates the asphalt to a
     // mirror. Faded in with wetness so a dry road never pools; zero in release.
@@ -451,19 +410,15 @@ void main() {
     // Wet-weather effects apply only to rain-exposed surfaces. The enclosed car
     // cabin stays dry (wettable = 0 → wetLocal = 0), so rain never washes it out.
     // A puddle locally saturates the surface regardless of the global rain amount.
-#ifdef SWISH_DEBUG_UI
     // Rain P3: wheel-track ruts (gbuffer.frag packs them into the road tag as 0.55 + 0.45 rut). Polished, slightly
     // sunken bands hold standing water once the road is wet, i.e. thin linear puddles: they join the puddle term
     // (flatter normal, near-mirror), which an already-wet road's film alone would not show.
     float rut      = road >= 0.5 ? clamp((road - 0.55) / 0.45, 0.0, 1.0) : 0.0;
     float rutWater = rut * SP_RUT_WATER * smoothstep(0.1, 0.6, wetness) * wettable;
     puddle         = max(puddle, rutWater);
-#endif
     float wetLocal = max(wetness * wettable, puddle);
-#ifdef SWISH_DEBUG_UI
     float roadWet  = wetLocal;                 // what may flatten the normal toward 'up' (a road, not a car)
     wetLocal       = max(wetLocal, carWet);    // car showcase: a wet car is wet whatever the weather
-#endif
 
     // ── Wet-surface model (P0 #9) ─────────────────────────────────────
     // As water accumulates (wetLocal ∝ rain rate R, gated by exposure): diffuse
@@ -471,7 +426,6 @@ void main() {
     // toward a mirror, and micro-normals on up-facing (road-like) surfaces flatten
     // toward the plane so reflections stay coherent. The grazing Fresnel surge that
     // actually reads as "wet" is added after lighting, below.
-#ifdef SWISH_DEBUG_UI
     // Rain P2: Lekner & Dorf 1988 (Appl. Opt. 27(7), Victoria Univ. of Wellington), per channel. Light enters the
     // water film (1 - R1), part is absorbed by the surface (a = 1 - dry albedo); diffusely reflected light beyond the
     // critical angle is totally reflected back down (probability p) and gets another chance to be absorbed:
@@ -487,32 +441,19 @@ void main() {
     // Lekner-Dorf internal-reflection passes), so the tyre paths read darker than the merely wet road beside them.
     // Partly phenomenological: 0.4 is tuned against the owner's LIE photos.
     albedo *= 1.0 - 0.4 * rutWater;
-#else
-    float kPorosity = SP_WET_POROSITY;  // asphalt diffuse floor when saturated
-    float luma      = dot(albedo, LUMA_601);
-    vec3  wetAlbedo = mix(albedo * kPorosity, vec3(luma * kPorosity), 0.25);  // darken + desaturate
-    albedo          = mix(albedo, wetAlbedo, wetLocal);
-#endif
 
     roughness = mix(roughness, roughness * SP_WET_ROUGHNESS, wetLocal);  // toward near-mirror, scaled by water
     // Standing water is a near-perfect mirror regardless of the asphalt beneath, so
     // collapse roughness further inside a pool (independent of the wet-film scale).
     roughness = mix(roughness, 0.04, puddle);
-#ifdef SWISH_DEBUG_UI
     roughness = mix(roughness, SP_RUT_ROUGHNESS, rutWater);
-#endif
     roughness = clamp(roughness, 0.02, 1.0);
 
     // Flatten micro-normal toward the geometric plane on up-facing surfaces; a
     // puddle surface is flatter still (a calm water plane), so it flattens harder.
     float upFacing = clamp(N.y, 0.0, 1.0);
-#ifdef SWISH_DEBUG_UI
     float flatten  = max(roadWet * upFacing * 0.6, puddle * upFacing * 0.95);
-#else
-    float flatten  = max(wetLocal * upFacing * 0.6, puddle * upFacing * 0.95);
-#endif
     N = normalize(mix(N, vec3(0.0, 1.0, 0.0), flatten));
-#ifdef SWISH_DEBUG_UI
     // Rain P4: ripples only where water stands (puddles, incl. rut water); a film alone is too thin to ring.
     if (SP_RIPPLE_STRENGTH > 0.0 && puddle * upFacing > 0.02) {
         vec2 g = rippleGradient(fragWorldPos.xz, SP_RAIN_CLOCK, SP_RIPPLE_CELL);
@@ -520,9 +461,7 @@ void main() {
         vec2 slope = g * (SP_RIPPLE_CELL * 0.02) * SP_RIPPLE_STRENGTH * puddle * upFacing;
         N = normalize(N + vec3(-slope.x, 0.0, -slope.y));
     }
-#endif
 
-#ifdef SWISH_DEBUG_UI
     // Car showcase: beaded rain drops on a wet car. Cells in the CAR's own frame (so drops ride with the
     // car), some of them holding a drop; inside a drop the normal bulges away from its centre and the
     // surface is mirror-smooth, so every drop catches a small highlight.
@@ -538,7 +477,6 @@ void main() {
         N         = normalize(N + (fwd * f.x + vec3(0.0, f.y, 0.0) + rgt * f.z) * (drop * 1.6));
         roughness = mix(roughness, 0.04, drop);
     }
-#endif
     vec3 V = normalize(camera.camPos.xyz - fragWorldPos);
     float NdotV = max(dot(N, V), 0.001);
 
@@ -565,7 +503,6 @@ void main() {
     float vis = 0.0;
     vec2  tx  = 1.0 / vec2(textureSize(shadowMap, 0));
     float kShadowBias = SP_SHADOW_BIAS;  // depth-compare bias (tunable; complements raster depth-bias)
-#ifdef SWISH_DEBUG_UI
     // Lighting L3.1: slope-scaled bias. A surface the light only grazes (the road at golden hour) needs more
     // bias than one it faces, or it self-shadows in stripes. The bias is in normalised cascade depth, so it
     // already grows with the cascade's texel size.
@@ -573,11 +510,9 @@ void main() {
         float ndl = max(dot(N, camera.sunDir.xyz), 0.0);
         kShadowBias *= clamp(1.0 + 1.5 * sqrt(1.0 - ndl * ndl) / max(ndl, 0.15), 1.0, 8.0);
     }
-#endif
     // Keep PCF taps inside this cascade's slice so they can't sample a neighbour.
     float uMin = float(cascade) * invN + tx.x;
     float uMax = float(cascade + 1) * invN - tx.x;
-#ifdef SWISH_DEBUG_UI
     // ── PCSS: contact-hardening soft shadows (debug-tunable via SP_SHADOW_LIGHT_SIZE) ──
     // (1) Blocker search — average the depth of taps closer to the sun than us.
     float searchR    = SP_SHADOW_LIGHT_SIZE * tx.x * 4.0;  // atlas-UV search radius
@@ -603,45 +538,30 @@ void main() {
         //   width in texels = (depth gap) * 3 * tan(angular radius) * N
         if (sp.lightFlags.w > 0.0)
             penumbra = (sc.z - avgBlocker) * 3.0 * tan(sp.lightFlags.w) * float(textureSize(shadowMap, 0).y);
-        float radius     = max(penumbra * tx.x, tx.x);  // never below 1 texel
-        // (3) Variable-radius PCF over the Poisson disk.
+        float radius     = max(penumbra, SP_SHADOW_MIN_BLUR) * tx.x;  // FV-08: >= ~1.5 texels hides the texel grid
+        // (3) Variable-radius PCF over the Poisson disk. FV-08: each tap blends its 2x2 texel compares bilinearly
+        // (one gather), so the edge is a smooth ramp instead of the shadow map's texel stair-steps.
         for (int i = 0; i < 16; ++i) {
             vec2 suv = atlasUV + POISSON16[i] * radius;
             suv.x    = clamp(suv.x, uMin, uMax);
-            float occ = texture(shadowMap, suv).r;
-            vis += (sc.z - kShadowBias <= occ) ? 1.0 : 0.0;
+            vec2 f   = fract(suv / tx - 0.5);
+            vec4 lit = step(vec4(sc.z - kShadowBias), textureGather(shadowMap, suv, 0));  // texels (0,1)(1,1)(1,0)(0,0)
+            vis += mix(mix(lit.w, lit.z, f.x), mix(lit.x, lit.y, f.x), f.y);
         }
         vis /= 16.0;
     }
-#else
-    // Release path: fixed 3×3 PCF (byte-identical to before).
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x) {
-            vec2 suv = atlasUV + vec2(x, y) * tx;
-            suv.x    = clamp(suv.x, uMin, uMax);
-            float occluder = texture(shadowMap, suv).r;
-            vis += (sc.z - kShadowBias <= occluder) ? 1.0 : 0.0;
-        }
-    vis /= 9.0;
-#endif
     if (sc.z > 1.0 || any(lessThan(sc.xy, vec2(0.0))) || any(greaterThan(sc.xy, vec2(1.0))))
         vis = 1.0;  // outside this cascade's frustum = lit
-#ifdef SWISH_DEBUG_UI
     // Lighting L3.3: blend into the next cascade over the last part of this one.
     if (sp.lightFlags.x > 0.0 && cascade < NUM_CASCADES - 1) {
         float split = camera.cascadeSplits[cascade];
         float t     = (viewDepth - split * (1.0 - sp.lightFlags.x)) / max(split * sp.lightFlags.x, 1.0);
         if (t > 0.0) vis = mix(vis, cascadePcf3(cascade + 1, fragWorldPos, kShadowBias), clamp(t, 0.0, 1.0));
     }
-#endif
     // Shadow floor 0.25: ambient still lights shadowed areas, so shadows read as
     // darkened rather than pitch black. Works in all weather (no clarity gate).
-#ifdef SWISH_DEBUG_UI
     // C4: the floor stands in for sky light, so under a roof (a tunnel) it goes with the sky
     float sunShadow = mix(SP_SHADOW_FLOOR * skyVis, 1.0, min(vis, roofSun));
-#else
-    float sunShadow = mix(SP_SHADOW_FLOOR, 1.0, vis);
-#endif
 
     // ── PBR setup ─────────────────────────────────────────────────
     float a  = roughness * roughness;
@@ -650,13 +570,9 @@ void main() {
 
     // F0: metallic workflow (lerp between dielectric and albedo for metals).
     // Wet film raises dielectric reflectance for a stronger specular/Fresnel.
-#ifdef SWISH_DEBUG_UI
     // Rain P2: the wet film's top interface is water-air, F0 = ((1.33-1)/(1.33+1))^2 = 0.02 (Lagarde's puddle F0).
     // The mirror look comes from Fresnel at grazing and low roughness, not from a raised F0.
     float dielectricF0 = mix(0.04, 0.02, wetLocal);
-#else
-    float dielectricF0 = mix(0.04, 0.06, wetLocal);
-#endif
     vec3  F0 = mix(vec3(dielectricF0), albedo, metallic);
 
     // ── Directional sun ───────────────────────────────────────────
@@ -680,7 +596,6 @@ void main() {
 
     // Cook-Torrance specular
     vec3 specular_sun = (D * G * F_sun) / max(4.0 * NdotV * NdotL, 0.001);
-#ifdef SWISH_DEBUG_UI
     // Lighting L4.1: multiscatter energy compensation. A single-bounce GGX lobe loses the light that bounces
     // between microfacets, so rough metals come out too dark. dfg.x + dfg.y is the lobe's directional albedo
     // at F0 = 1 (the split-sum LUT); what is missing is put back, tinted by F0 (Kulla-Conty, as Filament).
@@ -690,7 +605,6 @@ void main() {
         energyComp = 1.0 + F0 * (1.0 / max(dfg.x + dfg.y, 0.05) - 1.0);
     }
     specular_sun *= energyComp;
-#endif
 
     // Energy conservation: diffuse reduces with Fresnel
     vec3 kD = (vec3(1.0) - F_sun) * (1.0 - metallic);
@@ -702,45 +616,40 @@ void main() {
     // stays the overall floor/scale; SP_IBL_DIFFUSE tunes the sky contribution.
     // Additive so dark interior panels can't crush to black; gated (1-metallic)
     // because metals have no diffuse (their env response is the specular term).
-#ifdef SWISH_DEBUG_UI
     // Specular occlusion from the AO, sharper on glossy surfaces: Lagarde & de Rousiers 2014 ("Moving Frostbite
     // to PBR"), as Filament's SpecularAO_Lagarde; `a` is the GGX alpha.
     float ssao   = texture(gbAo, fragUV).r;
     float specAO = clamp(pow(NdotV + ssao, exp2(-16.0 * a - 1.0)) - 1.0 + ssao, 0.0, 1.0);
-#endif
     float ambient      = camera.sunColor.a;
     // Sun illuminance (camera.sunDir.w, lux) times pre-exposure; the tint is sunColor.rgb (L0.6, L1.3).
     vec3  sun_radiance = camera.sunColor.rgb * sunScale;
     vec3  skyIrr     = texture(irradianceMap, N).rgb * (skyScale * skyVis);  // baked-sky diffuse irradiance (set 3)
-#ifdef SWISH_DEBUG_UI
     // Rain P2c: the car's underbody hides sky from the road under and around it, which screen-space AO cannot see
-    // (the occluder is not visible from the camera). Analytic sky visibility against the car's box (lights.carBox*):
-    // 8 cosine-weighted directions (Malley: uniform disk points lifted to the hemisphere), so the mean blocked
-    // fraction IS the lost fraction of sky irradiance, V_d = 1 - mean(block). Specular: one ray along the mirror
-    // direction, V_s = 1 - block(R). Only near the car; the car's own surfaces (inside the box) are never blocked.
+    // (the occluder is not visible from the camera). FV-08: the blocked share of the sky's cosine-weighted irradiance
+    // is the box's exact form factor (smooth, no ray banding or noise), for points below the box bottom (the road);
+    // SP_CAR_AO is how dark the blocked part is (the body still sends back some light). Specular: one ray along the
+    // mirror direction, V_s = 1 - block(R). Only near the car.
     float carVisD = 1.0, carVisS = 1.0;
     if (lights.carBoxHalf.w > 0.5 && distance(fragWorldPos, lights.carBoxCenter.xyz) < 6000.0) {
-        vec3  T       = normalize(abs(N.y) < 0.99 ? cross(N, vec3(0.0, 1.0, 0.0)) : cross(N, vec3(1.0, 0.0, 0.0)));
-        vec3  B       = cross(N, T);
-        float blocked = 0.0;
-        for (int i = 0; i < 8; ++i) {
-            float r   = sqrt((float(i) + 0.5) / 8.0);
-            float phi = float(i) * 2.3999632;  // golden angle: an even spread over the disk
-            vec3  dir = T * (r * cos(phi)) + B * (r * sin(phi)) + N * sqrt(1.0 - r * r);
-            blocked += carBoxBlock(fragWorldPos, fragWorldPos + dir * 5000.0);
-        }
-        carVisD = 1.0 - blocked / 8.0;
+        float yaw = lights.carBoxCenter.w;
+        vec3  fwd = vec3(cos(yaw), 0.0, -sin(yaw)), rgt = vec3(sin(yaw), 0.0, cos(yaw));
+        vec3  o = fragWorldPos - lights.carBoxCenter.xyz, h = lights.carBoxHalf.xyz;
+        vec3  lo = vec3(dot(o, fwd), o.y, dot(o, rgt));
+        if (lo.y < -h.y)  // below the box bottom: the whole box is above an up-facing point's horizon, no clipping
+            carVisD = 1.0 - SP_CAR_AO * carBoxFormFactor(lo, vec3(dot(N, fwd), N.y, dot(N, rgt)), h);
         // Where the mirror ray meets the car, the road mirrors the car body, not black: under overcast a light car
         // body is roughly 0.45 x the sky it replaces (paint albedo x sky + its own sky reflection). SSR refines this
         // wherever its ray resolves the body on screen (P2d).
         const float kCarSpecRadiance = 0.45;
         carVisS = 1.0 - (1.0 - kCarSpecRadiance) * carBoxBlock(fragWorldPos, fragWorldPos + reflect(-V, N) * 5000.0);
     }
-    skyIrr *= carVisD;
-#endif
+    ssao = min(ssao, carVisD);  // FV-08: SSAO sees the same body; min, not product, so it is not counted twice
     // Sun (direct) term is shadowed; ambient/sky fill is not (see sunShadow above).
     vec3 ambientIrr = (skyIrr * SP_IBL_DIFFUSE) ;
     vec3  sun_term  = (kD * albedo / PI + specular_sun) * NdotL * sun_radiance;
+    // VR-11: a leaf canopy scatters light past its terminator: wrapped diffuse, w = 0.5 (Green, GPU Gems 1 ch. 16).
+    if (gbFoliage >= 0.0)
+        sun_term = (kD * albedo / PI * max((dot(N, L) + 0.5) / 1.5, 0.0) + specular_sun * NdotL) * sun_radiance;
     vec3  F_env   = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - NdotV, 5.0);
     vec3  kD_amb  = (vec3(1.0) - F_env) * (1.0 - metallic);
 
@@ -752,7 +661,9 @@ void main() {
 
     vec3  lit_color = (AO_DIFFUSE(albedo * ambient * ambientIrr * kD_amb)
                    + sun_term * sunShadow) * coatKeep;
-#ifdef SWISH_DEBUG_UI
+    // VR-11: thin leaves pass light to their unlit side; the outer layer of a self-shadowed crown still gets some.
+    if (gbFoliage > 0.0)
+        lit_color += albedo / PI * gbFoliage * max(-dot(N, L), 0.0) * sun_radiance * mix(0.4, 1.0, sunShadow);
     // D4 ground bounce: the sky cube's lower half is a dimmed horizon, not the sunlit road, so every face turned
     // from the sun (bridge fascias and soffits, backlit steel) went black. The road's own rendered irradiance E_g,
     // reflected by a Lambertian ground of albedo rho, reaches a surface through the lower half-space's view factor:
@@ -761,7 +672,6 @@ void main() {
                  + sun_radiance * max(L.y, 0.0) * roofSun / PI;
     float groundF = clamp(0.5 - 0.5 * N.y, 0.0, 1.0);  // clamp also drops a NaN normal (car glass) instead of spreading it
     lit_color += AO_DIFFUSE(albedo * kD_amb * groundE * (sp.atmoFlags.w * groundF)) * coatKeep;
-#endif
 
     // ── Specular IBL: GGX-prefiltered environment × split-sum BRDF LUT ──
     // The dominant "Blender gloss" cue: surfaces mirror the environment. The
@@ -774,17 +684,11 @@ void main() {
     vec3  R          = reflect(-V, N);
     vec3  envColor   = textureLod(prefilteredMap, R, roughness * IBL_PREFILTER_MAX_MIP).rgb * (skyScale * skyVis);
     envColor         = mix(envColor, envColor * (1.0 - wetness * 0.45), wetness * 0.9);
-#ifdef SWISH_DEBUG_UI
     envColor *= carVisS;  // rain P2c: the road under the car does not mirror the sky
-#endif
     vec2  envBRDF    = texture(brdfLUT, vec2(NdotV, roughness)).rg;
-#ifdef SWISH_DEBUG_UI
     // Rain P2d: keep the env-specular amount so SSR can SWAP it for the traced hit instead of adding on top.
     vec3 envSpecTerm = coatKeep * AO_SPEC(envColor * (F0 * envBRDF.x + envBRDF.y) * energyComp * SP_IBL_SPECULAR);
     lit_color       += envSpecTerm;
-#else
-    lit_color       += coatKeep * AO_SPEC(envColor * (F0 * envBRDF.x + envBRDF.y) * SP_IBL_SPECULAR);
-#endif
 
     // ── Clearcoat: second GGX lobe, dielectric F0, tight/near-mirror roughness ──
     // Real automotive clearcoat: a thin, nearly-flat, near-mirror dielectric layer
@@ -874,13 +778,11 @@ void main() {
         float G_pt     = G1_V_pt * G1_L_pt;
         vec3  F_pt     = F0 + (1.0 - F0) * pow(1.0 - HdotV_pt, 5.0);
         vec3  spec_pt  = (D_pt * G_pt * F_pt) / max(4.0 * NdotV * NdotL_pt, 0.001);
-#ifdef SWISH_DEBUG_UI
         spec_pt *= energyComp;
         // L10.2: on wet up-facing surfaces the lamp's reflection becomes the stretched streak.
         float streakMix = sp.roofCount.y * clamp(wetLocal * upFacing, 0.0, 1.0);
         if (streakMix > 0.0)
             spec_pt = mix(spec_pt, wetStreakSpec(N, V, L_pt, sp.roofCount.z, sp.roofCount.w, F0) * energyComp, streakMix);
-#endif
 
         vec3 kD_pt = (vec3(1.0) - F_pt) * (1.0 - metallic);
         vec3 radiance = lCol * (E_pt * camera.weather.z);           // pre-exposed illuminance
@@ -888,12 +790,10 @@ void main() {
         lit_color += coatKeep * (kD_pt * albedo / PI + spec_pt) * NdotL_pt * radiance;
     }
 
-#ifdef SWISH_DEBUG_UI
     // ── Car spot lights (headlights / tail / brake; tasks/todo.md "Car lights") ──
     // Same physical falloff (candela, metres) and PBR terms as the point lights,
     // times a smoothstep cone. The wet halo is the street lamps' (att² · wetLocal ·
-    // kHalo), masked by the cone, so beams bloom on a wet road. Debug-only until the
-    // feature is turned on for release; zero lights (the default) adds nothing.
+    // kHalo), masked by the cone, so beams bloom on a wet road. Both builds since batch 4A.
     for (uint i = 0u; i < lights.numSpotLights.x; ++i) {
         vec3  sPos   = lights.spotLights[i].positionRange.xyz;
         float sRange = lights.spotLights[i].positionRange.w;
@@ -994,7 +894,6 @@ void main() {
             lit_color += ggxSpecularAlpha(N, V, L_r, clamp(ccA + widen, 0.0, 1.0), vec3(0.04)) * (NdotL_r * sa) * Lr * clearcoatStrength;
         }
     }
-#endif
 
     // ── Wet grazing Fresnel surge (P0 #9) ─────────────────────────────
     // At grazing view angles a wet surface reflects the environment with F→1 —
@@ -1003,23 +902,15 @@ void main() {
     // sharp lamp streaks (now that wet roughness is near-zero).
     float grazing  = pow(1.0 - NdotV, 5.0);
     vec3  Fgraze   = F0 + (1.0 - F0) * grazing;             // Schlick, → 1 at grazing
-#ifdef SWISH_DEBUG_UI
     // Lighting L4.2: the sheen is bounded by Fresnel. It adds only the reflection the base lobe did not
     // already take (Fgraze minus the split-sum reflectance), of the mirror environment, so base + sheen can
     // never reflect more than arrives. The old form added sky irradiance on top, which over-lit the far road.
     vec3  wetSheen = max(Fgraze - (F0 * envBRDF.x + envBRDF.y), vec3(0.0)) * envColor * wetLocal;
-#else
-    vec3  wetSheen = Fgraze * skyIrr * ambient * wetLocal;  // reflect sky, gated by exposure·wetness
-#endif
     lit_color += coatKeep * AO_SPEC(wetSheen);
-#ifdef SWISH_DEBUG_UI
     envSpecTerm += coatKeep * AO_SPEC(wetSheen);  // the sheen is env reflection too
-#endif
-#ifdef SWISH_DEBUG_UI
     // Lighting L5: emissive surfaces (lamp lenses, street-lamp heads). The strength is a luminance, already
     // pre-exposed; the colour is the surface's own, so a red lens glows red. Added before the haze and fog.
     lit_color += emissiveAlbedo * gbEmissive;
-#endif
 
     // ── Depth-resolved rain fog (R-P1-1, Koschmieder) ─────────────────
     // Airlight accumulates with distance: L = L·e^(−βd) + L_air·(1−e^(−βd)).
@@ -1036,15 +927,12 @@ void main() {
     // their own view direction (same cubemap as IBL / background), so haze matches
     // reflections. Near surfaces (cabin ~1000 WU) are ~0.
     float hazeT = (1.0 - exp(-fogDist / SP_HAZE_DIST)) * SP_HAZE_MAX;
-#ifdef SWISH_DEBUG_UI
     hazeT *= skyVis;  // C4: no sunlit air scatters into a roof volume (a tunnel tube)
-#endif
     lit_color   = mix(lit_color, textureLod(prefilteredMap, normalize(toFrag), 0.0).rgb * SP_IBL_SPECULAR * skyScale, hazeT);
 
     // Rain fog (wet-gated) layered on top toward the cool overcast airlight colour.
     float fogClear = 1.0 - camera.weather.x;                     // 1 overcast/rain .. 0 clear day
     float fogT     = (1.0 - exp(-fogDist * wetness / SP_FOG_DIST63)) * SP_FOG_MAX * fogClear;
-#ifdef SWISH_DEBUG_UI
     // Lighting L10: rain fog is airlight, so with the procedural sky it takes the sky's own colour and level
     // near the horizon (a blurred mip of the baked cube). The fixed grey stays for the HDRI path.
     // Rain round 3: the rain HDRI is a real overcast sky, so the airlight takes the cube's horizon colour on that
@@ -1053,9 +941,6 @@ void main() {
                   * SP_IBL_SPECULAR * skyScale;
     fogT *= skyVis;  // C4: likewise the rain fog
     lit_color      = mix(lit_color, fogColor, fogT);
-#else
-    lit_color      = mix(lit_color, SP_FOG_COLOR, fogT);
-#endif
 
 #ifdef SWISH_DEBUG_UI
     // Rain P2d: alpha = luminance of the env reflection still in lit_color (after haze and fog attenuate it), read

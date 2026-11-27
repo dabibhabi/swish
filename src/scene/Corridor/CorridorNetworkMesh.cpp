@@ -144,6 +144,24 @@ std::vector<CorridorSegment> build_network_segments(const CorridorNetwork& net, 
             out.push_back(std::move(s));
         }
     }
+    {  // FV-12/13: the LIE's LIC viaduct and cut (its lanes are its own segments), one segment per LIE tile
+        const CorridorAlignment&              lie = net.road(0);
+        std::vector<const CorridorAlignment*> unders;
+        for (int u = 1; u < static_cast<int>(net.road_count()); ++u) unders.push_back(&net.road(u));
+        const double tile = static_cast<double>(lie.header().tileLength);
+        for (const RoadStructure& st : net.structures(0))
+            for (double a = st.s0; a < st.s1 - 1.0; a += tile) {
+                CorridorSegment s;
+                const auto      sm = lie.sample(a);
+                s.originX = sm.x, s.originZ = sm.z, s.startStation = a, s.endStation = std::min(a + tile, st.s1);
+                MeshBuilder b(s.mesh, s.draws);
+                emit_road_structures(b, s.draws, lie, {st}, unders, footprints, a, s.endStation, s.originX, s.originZ,
+                                     look, sp);
+                if (s.mesh.empty()) continue;
+                fit_bounds(s);
+                out.push_back(std::move(s));
+            }
+    }
 
     // Ramps: one segment per junction, one draw per material (they cull as a group, ~1 km across); N6: a closed local
     // exit is a segment of its own with its EXIT CLOSED kit (they lie along the roads, km from any junction).
@@ -266,6 +284,10 @@ std::vector<CorridorSegment> build_network_segments(const CorridorNetwork& net, 
     // N7: the network ground tiles
     if (net.ground().valid())
         for (CorridorSegment& s : net.ground().segments(look)) out.push_back(std::move(s));
+    for (CorridorSegment& s : city_segments(net.city(), net.city_tile())) {  // VR-10 city blocks
+        fit_bounds(s);
+        out.push_back(std::move(s));
+    }
     // N2b: one segment per work zone (signs, channelizers, closure, debris, extruded horizon tail), origin at the wall
     for (const WorkZone& wz : net.work_zones(wzp)) {
         CorridorSegment seg;

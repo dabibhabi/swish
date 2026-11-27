@@ -41,9 +41,7 @@ Renderer::Renderer()
       m_cameraUniforms(std::make_unique<CameraUniforms>()),
       m_materialDescriptors(std::make_unique<MaterialDescriptors>()) {
     m_weather.bind_camera_uniforms(m_cameraUniforms.get());
-#ifdef SWISH_DEBUG_UI
     m_weather.bind_debug_params(&m_debugParams);
-#endif
 }
 
 Renderer::~Renderer() { cleanup(); }
@@ -81,10 +79,8 @@ void Renderer::init(Window& window) {
     m_ibl->init(services());
     m_weather.bind_ibl(m_ibl.get());
 
-#ifdef SWISH_DEBUG_UI
     // Live-tunables UBO (set 4) — must exist before the lighting pipeline layout (LightingPass::init) is built.
     m_sceneParams.init(m_device->getDevice(), m_device->getAllocator(), MAX_FRAMES_IN_FLIGHT);
-#endif
 
     // Registry passes: every Renderer-owned subsystem they read now exists.
     m_passRes.pp             = m_postProcess.get();
@@ -92,9 +88,9 @@ void Renderer::init(Window& window) {
     m_passRes.ibl            = m_ibl.get();
     m_passRes.materials      = m_materialDescriptors.get();
     m_passRes.geometry       = &m_geometry;
+    m_passRes.sceneParams    = &m_sceneParams;
 #ifdef SWISH_DEBUG_UI
-    m_passRes.sceneParams = &m_sceneParams;
-    m_passRes.hud         = &m_hud;
+    m_passRes.hud = &m_hud;
 #endif
     m_passes = make_pass_registry(&m_geometry);
     init_passes();
@@ -135,9 +131,8 @@ void Renderer::cleanup() {
     wait_for_idle();
 
 #ifdef SWISH_DEBUG_UI
-    m_hud.cleanup();                               // C3b HUD context first: it restores the panel context
-    m_debugUI.cleanup();                           // ImGui shutdown before device/instance teardown
-    m_sceneParams.cleanup(m_device->getDevice());  // set 4 UBO + pool + layout
+    m_hud.cleanup();      // C3b HUD context first: it restores the panel context
+    m_debugUI.cleanup();  // ImGui shutdown before device/instance teardown
     m_passes.set_observer(nullptr);
     m_gpuProfiler.cleanup();   // query pool
     m_frameCapture.cleanup();  // staging buffers: before the VMA allocator goes away
@@ -161,6 +156,7 @@ void Renderer::cleanup() {
     }
     m_materialDescriptors->cleanup(m_device->getDevice());
     m_cameraUniforms->cleanup(m_device->getDevice());
+    m_sceneParams.cleanup(m_device->getDevice());  // set 4 UBO + pool + layout
 
     // ── Core Vulkan teardown (R8): everything that uses the device first, then the device, then the instance ──
     m_syncObjects->cleanup(m_device->getDevice());
@@ -275,13 +271,7 @@ FrameUpdate Renderer::make_frame_update(float dt) {
                        m_rainIntensity, m_wiper};
 }
 
-const DebugParams& Renderer::tune() const {
-#ifdef SWISH_DEBUG_UI
-    return m_debugParams;
-#else
-    return m_defaultTune;
-#endif
-}
+const DebugParams& Renderer::tune() const { return m_debugParams; }
 
 #ifdef SWISH_DEBUG_UI
 void Renderer::debug_init(std::function<void(int, int)> keyEvent) {

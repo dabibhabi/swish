@@ -33,8 +33,8 @@ the docs that name the touched contract. **Never regenerate a golden to make a r
    [`PostProcessManager.h`](../src/renderer/PostProcessManager/PostProcessManager.h) and the GLSL block, keep the
    block a **16-byte multiple** (adjust the `static_assert` size). `NOPUSH` rows that go to the set-4 UBO are packed by
    hand in [`SceneParamsUniform.cpp`](../src/debug/SceneParamsUniform.cpp) (`update`).
-3. Shader: read the value under `#ifdef SWISH_DEBUG_UI`, literal `SP_*` constant otherwise
-   (debug builds compile shaders with `-DSWISH_DEBUG_UI`). Keep `lo <= def <= hi`; never rename an existing TOML key.
+3. Shader: `lighting.frag` reads it through an `SP_*` macro on the set-4 UBO in both builds (no release literal since
+   batch 4A; the test rejects one). Keep `lo <= def <= hi`; never rename an existing TOML key.
 
 **B. Any other group** (still hand-written, 3 sites + consumer):
 

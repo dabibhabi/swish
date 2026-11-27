@@ -9,6 +9,61 @@
 > shipped: `git log` and [`CHANGELOG.md`](../CHANGELOG.md). Current user goal:
 > [`docs/user-goals/CURRENT.md`](../docs/user-goals/CURRENT.md).
 
+## Realism pass (planned 2026-11-26, grilling session after the Linux visual pass; plan drafted by AI)
+
+Findings: [docs/audit/visual-realism/README.md](../docs/audit/visual-realism/README.md) (`VR-01`-`VR-12`). Linux debug build: 565/565 tests pass.
+Decisions: promote proven debug features to release (each one an intended golden update + changelog); quality over fps; release starts on the procedural sky at golden hour. Order: artifacts first, then world content, then the car look, then image quality (except mips + aniso, which go into batch 1).
+
+- [x] **Batch 1 (artifacts)** — done 2026-11-26, Arch 565/539 green, write-up [docs/audit/fixes/README.md](../docs/audit/fixes/README.md). VR-03/VR-05 real cause = composite contrast crush; VR-07 = ozone spectrum (MS term dropped). Mac goldens still to refresh (intended).
+  Original scope: B1-B3 items above; `VR-01` lamps emissive; `VR-02` bloom extract cap; `VR-03` normal-offset bias per cascade; `VR-04` linear-space mips in all builds + 16x anisotropic; `VR-05` ground bounce + ground albedo for the lower sky (no floor); `VR-06` 4000 K LED lamps; `VR-07` twilight multiple scattering; `VR-08` SSR gated to road/wet in all builds (car uses IBL).
+- [x] **Batch 2 (world)** — done 2026-11-26 (Arch 570/544 green; fixes 12-15 in docs/audit/fixes/README.md; debug-gated, release promotion in batch 4): `QN-05` LIC viaduct + cut; `VR-10` procedural city blocks by district; `VR-11` low-poly tree meshes + card far LOD; `VR-12` shader window grid for glass + CC0 facade textures for brick/concrete.
+- [x] **Batch 3 (car)** — done 2026-11-26 (fixes 16-18: metallic paint + full clearcoat, smooth shadow edge + analytic contact AO, sky multi-scatter lift x2 + S-curve contrast, 15 deg brake cone; mostly debug-gated): glossy showroom: clearcoat + IBL, flakes on, lit red tails/brake, soft contact shadow under the car.
+- [x] **Batch 4 (release promotion / image quality, `VR-09`):** done 2026-11-26 (fixes 19-20; Arch 571/545 green): procedural sky + TOD (golden hour) in release, SSAO, PCSS + cascade blend, TAA (on in both builds), wet-road sheen, lamps, wide bloom, the full world (LIE bake, Queens network, city, trees, facades, street lamps). Open: re-test SSAA scale with TAA on (`FV` row), SSR swap (`FV-34`).
+- [ ] Gates per item: Linux `snap.sh` before/after shots at the same spawn/TOD, `make test-debug`, changelog, finding marked fixed + `make audit-nav`.
+
+## Owner visual bugs B1-B3 (planned 2026-11-26, grilling session; plan drafted by AI)
+
+Source: [docs/audit/Add more to Audit.md](../docs/audit/Add%20more%20to%20Audit.md). Order: cheap first. Code agents one at a time; owner does the in-app checks after each.
+
+- [x] **CL-04** choppy turning: drop the 60 Hz `sleep_until` in [App.cpp](../src/core/App/App.cpp) under FIFO; vsync paces the loop (owner display 144 Hz: today frames alternate 13.9 / 20.8 ms). Owner then A/Bs `carKeyAssist = 0`; move the assist into physics substeps only if turns still judder.
+- [x] **VP-07** lamps detached: all of it. Glass, windshield, spot-light beams, wiper rain frame and steering gizmo use the body matrix (`get_model_matrix() * m_body_attitude`).
+- [x] **VP-25** lamp smear (screenshot was `make debug`): after VP-07, owner re-checks with TAA + motion blur on; if the smear remains, draw lens glass into the velocity pass and set `emissiveNits` on glass draw calls.
+- [x] **QN-04** tunnel grass: lift the ground over the tube (pavement band ~1.5 m above the ceiling) instead of skipping tube stations in [CorridorGround.cpp:74](../src/scene/Corridor/CorridorGround.cpp).
+- [x] **QN-05** LIE profile (done 2026-11-26: profile rows + re-bake; walls/piers deferred as FV-12/FV-13): LIC viaduct 21st St to Van Dam St (c 1.09-1.53 mi) at ~9 m deck (toml value, measure later); hold the cut level from Greenpoint Ave to the BQE (c 1.55-1.80 mi) with retaining walls like ref E2; LIE stays under the BQE. Re-bake LIE + network; intended golden update + changelog.
+- [ ] Gates per item: `make test-debug`, release goldens untouched unless intended (QN-05), changelog entry, mark the finding fixed in its audit README, `make audit-nav`.
+
+## Audit round 4: deep bug hunt (planned 2026-11-25, grilling session; plan drafted by AI)
+
+Decisions:
+- Scope: 5 new areas (core loop/input/timing, Queens network 94b9a8b, car assist + pedal ramps 99d5fc7,
+  renderer tools: FrameCapture/GpuProfiler/ShaderHotReload/LightingLab/TextureManager, `src/utils` math)
+  + re-dig the 6 audited areas for missed bugs. Skip anything already in the 153 findings.
+- Types: correctness (crash, UB, race, NaN/Inf, wrong formula/unit/sign, off-by-one) + perf bugs caused by
+  a coding mistake. No dead-code, file-split or hygiene items.
+- Proof: exact quoted lines + math checked by a scratchpad script or standalone C++ repro. Nothing added to
+  the repo; agents never launch the app.
+- Layout: one new `docs/audit/<area>/README.md` per new area (new ID prefixes); re-dig finds appended to the
+  matching old README with the next ID (e.g. `VK-32`). Same format as rounds 1-3, neon TikZ palette.
+- Audit only: fix snippets in the README, no `src/` / `shaders/` edits.
+- Agents: 8 read-only research agents in parallel (5 new areas + 3 re-dig), then main session verifies.
+- Index: add 5 rows, update counts and overview diagram, re-rank Top 20 across old + new.
+
+- [x] Run 8 research agents
+- [x] Verify Must Fix findings against code (RT-01, VK-32, SH-38, QN-02/03 read in source; QN-01 rests on the agent's asset repro)
+- [x] Write/append READMEs, compile every TikZ block (28/28 compile, neon palette only)
+- [x] Update `docs/audit/README.md` index + Top 20
+
+Review (2026-11-25): 24 new findings (5 Must, 12 Should, 7 Nice), total 177. New: CL-01/03, QN-01..03,
+CA-01..03, RT-01..03, UM-01, VK-32..34, SH-38..41, VP-24, WC-26, DT-20/21, BP-19. CL-02 withdrawn
+(duplicate of BP-06). Repro programs live only in the session scratchpad. Not seen in the running app;
+owner checks pending, especially WC-26 (fix is medium confidence).
+Linux check (2026-11-25, Arch x86_64): all repros reproduce (`scratch/audit-round4-repro/run_repros.sh`); suite is
+558/560 (GCC debug), 533/535 (clang Release), 558/560 (clang debug), failing only the arm64-bound goldens -> filed
+BP-20 (also: CI dies at the LunarG step on ubuntu-26.04 and never runs ctest). Linux `build/` cache points at
+`/home/arch/home/swish`, so `make test` there needs `rm -rf build` first.
+- [x] BP-20 fixed (2026-11-25, uncommitted): arm64-only float goldens, ctest SKIP_RETURN_CODE 4, CI Vulkan jobs on
+  ubuntu-24.04. Green on Mac (535/560, goldens compared) and Arch (560/535/560, goldens skipped). CI unverified until pushed.
+
 ## Perf: cut invisible GPU/CPU work (planned 2026-11-21, grilling session; plan drafted by AI)
 
 Full write-up with code, math and alternatives: [`perf-todo.md`](perf-todo.md). Trigger: the fan runs loud under `make debug`. Two static audits were done; nothing was built or profiled.

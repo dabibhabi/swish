@@ -1,4 +1,5 @@
 #include "CorridorBridges.h"
+#include "CorridorDressing.h"
 #include "CorridorNetwork.h"
 #include "scene/RoadScene/MeshBuilder.h"
 #include "utils/light/Photometry.h"
@@ -495,10 +496,11 @@ void terminal(const Ctx& c) {
         obox(c.b, C + kUp * (0.5f * H - m(1.0f)), T * L, kUp * (0.5f * H + m(1.0f)), R * D);
         obox(c.b, C + kUp * (H + m(0.6f)), T * (L + m(4.0f)), kUp * m(0.6f), R * (D + m(4.0f)));  // roof overhang
     });
-    c.glow(150.0f, false, kGlass, MAT_METAL, [&] {
-        obox(c.b, C - R * (D + m(0.05f)) + kUp * (0.55f * H), T * (L - m(10.0f)), kUp * (0.35f * H), R * m(0.05f));
-        obox(c.b, C + kUp * (H + m(9.0f)), T * m(30.0f), kUp * m(8.0f), R * m(20.0f));
-    });
+    if (c.run(kGlass, MAT_DEFAULT, [&] {  // VR-12: curtain wall and glass block, world window grid
+            obox(c.b, C - R * (D + m(0.05f)) + kUp * (0.55f * H), T * (L - m(10.0f)), kUp * (0.35f * H), R * m(0.05f));
+            obox(c.b, C + kUp * (H + m(9.0f)), T * m(30.0f), kUp * m(8.0f), R * m(20.0f));
+        }))
+        set_facade(c.seg.draws.back(), road::dressing::kCurtain);
     const Vec3 tw = C + T * (L + m(70.0f)) + R * m(20.0f);
     c.run(c.look.concrete, MAT_CONCRETE, [&] {
         ring(c.b, tw, T, R, m(4.0f), m(4.0f), 1.0f, 1.0f, -m(1.0f), m(nm::kTowerH), 12, c.look.concreteTile);

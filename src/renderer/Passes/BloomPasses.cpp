@@ -39,9 +39,11 @@ protected:
         pp.threshold       = 2.74f;
         pp.bloom_intensity = 0.45f;  // retuned: lie preset 1.097 was a 3.7x wash
         pp.exposure        = frame_exposure(c);
+        pp.bloom_max       = 16.0f;
 #ifdef SWISH_DEBUG_UI
         pp.threshold       = c.tune.bloomThreshold;
         pp.bloom_intensity = c.tune.bloomIntensity;
+        pp.bloom_max       = c.tune.bloomMax;
 #endif
     }
     void after(const FrameCtx& c) const override { to_shader_read(c, Img::BloomExtract); }

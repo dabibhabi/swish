@@ -1422,6 +1422,79 @@ TEST_CASE("d5: lamps follow the district kit; none east of exit 64", "[corridor]
     CHECK(std::none_of(n.begin(), n.end(), onCl));
 }
 
+TEST_CASE("vr12: towers, brick slabs and offices get a world window grid; roofs stay on the atlas", "[corridor][d5]") {
+    using util::units::m;
+    namespace dr    = road::dressing;
+    D2Route       r = d2_route();
+    CorridorEdges e = r.al.edges();
+    e.dress         = 1.0f;
+    e.far           = m(250.0f);  // the app default far ground: lots need room past the grass
+    r.al.set_edges(e);
+    MeshData              mesh;
+    std::vector<DrawCall> draws;
+    MeshBuilder           b(mesh, draws);
+    const double          s = exit_s(r.al, 14);  // LIC: glass towers and brick slabs (kit from exit 13)
+    emit_dressing(b, draws, r.al, r.paths, s - m(1500.0f), s + m(1500.0f), 0.0, 0.0);
+    const auto has = [&](MaterialId mat, const dr::FacadeGrid& g) {
+        return std::any_of(draws.begin(), draws.end(), [&](const DrawCall& d) {
+            return d.material == mat && d.facade.x == m(g.bay) && d.facadeTile == m(g.tile) && d.emissiveNits > 0.0f;
+        });
+    };
+    CHECK(has(MAT_DEFAULT, dr::kCurtain));
+    CHECK(has(MAT_FACADE_BRICK, dr::kBrickPunched));
+    for (const DrawCall& d : draws)
+        if (d.material == MAT_DRESSING) CHECK(d.facade.x == 0.0f);  // atlas walls and roofs: no grid
+}
+
+TEST_CASE("vr11: near trees become mesh instances with a card far LOD; the card set is unchanged", "[corridor][d5]") {
+    using util::units::m;
+    D2Route       r = d2_route();
+    CorridorEdges e = r.al.edges();
+    e.dress         = 1.0f;
+    e.far           = m(250.0f);
+    r.al.set_edges(e);
+    TreeModels tm;  // one 10 m triangle per part stands in for trees.glb
+    for (int sp = 0; sp < 4; ++sp)
+        for (TreeModels::Part* p : {&tm.bark[sp], &tm.leaf[sp]}) {
+            p->v             = {Vertex{}, Vertex{}, Vertex{}};
+            p->v[1].position = Vec3(1.0f, 0.0f, 0.0f), p->v[2].position = Vec3(0.0f, 10.0f, 0.0f);
+            p->i = {0, 1, 2};
+        }
+    for (float& h : tm.height) h = 10.0f;
+    const double s     = exit_s(r.al, 30);  // Alley Pond woods kit: dense trees
+    const auto   build = [&](const TreeModels* t, std::vector<DrawCall>& draws) {
+        MeshData    mesh;
+        MeshBuilder b(mesh, draws);
+        emit_dressing(b, draws, r.al, r.paths, s - m(150.0f), s + m(150.0f), 0.0, 0.0, t);
+    };
+    std::vector<DrawCall> cards, lod;
+    build(nullptr, cards);
+    build(&tm, lod);
+    const auto sum = [](const std::vector<DrawCall>& v) {
+        uint32_t n = 0;
+        for (const DrawCall& d : v)
+            if (d.material == MAT_DRESSING) n += d.indexCount;
+        return n;
+    };
+    CHECK(sum(cards) == sum(lod));  // same cards, split into LOD / no-LOD draws
+    size_t bark = 0;
+    for (const DrawCall& d : lod) {
+        if (d.material == MAT_DRESSING && d.treeLod.x != 0.0f) CHECK(d.treeLod.x == -m(tm.range));
+        if (d.material != MAT_TREE_BARK) continue;
+        ++bark;
+        CHECK(d.treeLod == Vec3(m(tm.range), m(tm.fade), -1.0f));
+        const float H = 10.0f * glm::length(Vec3(d.model[1])) / m(1.0f);  // tree height (m) from the instance scale
+        CHECK(H >= 3.0f);
+        CHECK(H <= 22.0f);
+    }
+    // every meshed tree keeps its 2 crossed double-sided cards (4 quads, 24 indices) as the far LOD
+    CHECK(bark > 10u);
+    uint32_t lodCards = 0;
+    for (const DrawCall& d : lod)
+        if (d.material == MAT_DRESSING && d.treeLod.x < 0.0f) lodCards += d.indexCount;
+    CHECK(bark * 24u == lodCards);
+}
+
 TEST_CASE("d5: skyline card keeps its bearing and angular size at any range", "[corridor][d5]") {
     using util::units::m;
     const Vec3 anchor(m(1000.0f), 0.0f, m(-9000.0f)), cam(0.0f, m(1.2f), 0.0f);

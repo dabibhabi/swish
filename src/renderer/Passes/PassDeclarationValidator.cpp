@@ -44,8 +44,8 @@ const char* img_name(Img id) {
 }
 
 std::span<const Img> default_primed_images() {
-    // Ao / AoBlur: primed white by PostProcessManager::primeAOTexture; release has no SSAO pass, so the composite
-    // reads the primed image. Lum: auto-exposure history (written by HdrFinalize, read next frame by the CPU).
+    // Ao / AoBlur: primed white by PostProcessManager::primeAOTexture (the composite still binds AoBlur). Lum:
+    // auto-exposure history (written by HdrFinalize, read next frame by the CPU).
     static constexpr std::array<Img, 3> kPrimed{Img::Ao, Img::AoBlur, Img::Lum};
     return kPrimed;
 }

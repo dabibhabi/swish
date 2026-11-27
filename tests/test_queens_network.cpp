@@ -117,7 +117,7 @@ TEST_CASE("network: drivable mainline radius stays above the bake's reported min
 namespace {
 
 const CorridorNetwork& net() {
-    static const CorridorAlignment lie = [] {
+    static CorridorAlignment lie = [] {  // the network sets its verge holes (FV-12/13)
         CorridorAlignment a;
         a.load(ASSET_DIR "corridor/lie_corridor_full.bin");
         return a;
@@ -611,6 +611,21 @@ TEST_CASE("N3: the BQE profile is viaduct, LIRR trench, viaduct (roads.md sectio
     CHECK(bqe.terrain_y(lirr) - bqe.surface_y(lirr, 0.0f) > util::units::ft(16.0f));
 }
 
+TEST_CASE("FV-12/13: the LIE's LIC viaduct and cut are structures, its own look stays off", "[corridor][network][n3]") {
+    const CorridorAlignment& lie = net().road(0);
+    REQUIRE(lie.has_dem());
+    CHECK_FALSE(lie.has_terrain());  // no NJ median, parapet signs or lost far strip on the LIE
+    CHECK(net().road(1).has_terrain());
+    const auto in = [&](double s, bool trench) {
+        return std::any_of(net().structures(0).begin(), net().structures(0).end(),
+                           [&](const RoadStructure& r) { return r.trench == trench && s >= r.s0 && s <= r.s1; });
+    };
+    CHECK(in(m(2000.0), false));  // the viaduct (QN-05 profile row, 21st St to Van Dam St)
+    CHECK(in(m(2900.0), true));   // the cut (Greenpoint Ave to the BQE)
+    CHECK(lie.verge_holes().size() == net().structures(0).size());
+    CHECK(lie.terrain_y(m(10000.0)) == Approx(lie.ground_y(m(10000.0))));  // DEM ground only inside the profile rows
+}
+
 TEST_CASE("N3: BQE guide signs and the LIE exit 17 diamond replaced", "[corridor][network][n3]") {
     CorridorSigns s;
     add_guide_signs(s, net().road(1), 1, [](double v, int side) { return v + side * m(100.0); },
@@ -640,8 +655,8 @@ namespace {
 
 // The network on the LIE as the debug build grades it (AppInit): ends, diamonds and their dips, D4 bridges. The
 // GCP then follows the D4 trench under the LIE at exit 22.
-const CorridorAlignment& graded_lie() {
-    static const CorridorAlignment a = [] {
+CorridorAlignment& graded_lie() {
+    static CorridorAlignment a = [] {
         CorridorAlignment l;
         l.load(ASSET_DIR "corridor/lie_corridor_full.bin");
         l.set_ends(corridor_ends(l));
@@ -1300,6 +1315,52 @@ TEST_CASE("N8: building landmarks stand clear of every network road and ramp", "
     CHECK(n == 4);
 }
 
+// ── VR-10: city blocks (config/city.toml) ──
+
+TEST_CASE("VR-10: city lots fill western Queens and never stand on a road, ramp or LIE path",
+          "[corridor][network][vr10]") {
+    namespace dr                = road::dressing;
+    const CorridorNetwork& net  = net7();
+    const auto&            lie  = net.road(0);
+    const auto&            lots = net.city();
+    REQUIRE(lots.size() > 1000);
+    CHECK(std::count_if(lots.begin(), lots.end(), [](const CityLot& l) { return l.type == dr::Bldg::Tower; }) > 10);
+    CHECK(std::count_if(lots.begin(), lots.end(), [](const CityLot& l) { return l.type == dr::Bldg::Apartment; }) >
+          100);
+    const std::vector<CorridorPath> paths = corridor_diamond_paths(lie);
+    int                             n     = 0;
+    for (size_t i = 0; i < lots.size(); i += 5, ++n) {  // a footprint's corner circle against every pavement
+        const CityLot& l = lots[i];
+        const float    r = l.radius();
+        INFO("lot " << i << " at " << l.x / 1e3 << ", " << l.z / 1e3 << " m, r " << r / 1e3 << " m");
+        for (int rd = 0; rd < static_cast<int>(net.road_count()); ++rd) {
+            const CorridorAlignment& o = net.road(rd);
+            size_t                   h = 0;
+            double                   s = 0.0;
+            float                    t = 0.0f;
+            o.project_global(l.x, l.z, h, s, t);
+            if (s <= 0.0 || s >= o.total_length()) continue;
+            INFO("road " << rd << " s " << s / 1e3 << " m lat " << t / 1e3 << " m");
+            CHECK(std::abs(t) - o.outer_edge(o.sample(s)) > r);
+            if (rd != 0) continue;
+            for (const CorridorPath& p : paths)
+                if (s >= p.s0 && s <= p.s1) CHECK(std::abs(t - corridor_path_at(lie, p, s).lat) - p.halfWidth > r);
+            for (const CorridorBridge& b : lie.bridges()) {  // roads over the LIE: deck and approach embankments
+                if (b.kind == CrossingKind::LieOver || b.net) continue;
+                const float  hw = b.halfA * std::cos(b.skew), run = m(10.0f + 120.0f + 20.0f + 45.0f);
+                const double a = s - b.s - static_cast<double>(t * std::tan(b.skew));
+                if (std::abs(t) < b.reach[t > 0.0f] + hw + run) CHECK(std::abs(a) * std::cos(b.skew) - hw > r);
+            }
+        }
+        double near = 1e30;
+        for (const NetRamp& rp : net.ramps())
+            for (const NetRampPoint& q : rp.pts) near = std::min(near, std::hypot(q.x - l.x, q.z - l.z) - rp.halfWidth);
+        CHECK(near > r);
+    }
+    CHECK(n > 200);
+    for (const CorridorSegment& s : city_segments(lots, net.city_tile())) CHECK(s.draws.size() <= 4);
+}
+
 TEST_CASE("N8: the Throgs Neck towers stand ahead of the Clearview north wall, 3-8 km out", "[corridor][network][n8]") {
     namespace nm                = road::netmarks;
     const CorridorNetwork& net  = net7();
@@ -1321,4 +1382,8 @@ TEST_CASE("N8: the Throgs Neck towers stand ahead of the Clearview north wall, 3
     CHECK(d > m(3000.0f));
     CHECK(d < m(8000.0f));
     CHECK(ang < 20.0);
+}
+
+TEST_CASE("FV-12/13: a crossroad dip on the graded LIE is not a trench", "[corridor][network][n3]") {
+    CHECK(net4().structures(0).size() == 2);  // the LIC viaduct and the cut, nothing at the diamonds
 }

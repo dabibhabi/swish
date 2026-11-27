@@ -8,9 +8,7 @@ struct PointLight {
     vec4 colorIntensity;    // rgb = color, a = intensity
 };
 
-#ifdef SWISH_DEBUG_UI
-// Car spot lights (headlights / tail / brake). Debug-only layout: mirrors
-// SceneTypes.h SpotLightData / LightsUBO under the same define.
+// Car spot lights (headlights / tail / brake). Mirrors SceneTypes.h SpotLightData / LightsUBO.
 struct SpotLight {
     vec4 positionRange;      // xyz = position (WU), w = range (WU)
     vec4 directionCosOuter;  // xyz = unit beam direction, w = cos(outer half-angle)
@@ -25,19 +23,16 @@ struct RectLight {
     vec4 upHalfH;      // xyz = unit up, w = half height (WU)
     vec4 colorNits;    // rgb = colour, a = luminance (cd/m^2)
 };
-#endif
 
 layout(set = SET_CAMERA, binding = BIND_LIGHTS) uniform LightsUBO {
     PointLight pointLights[32];
     uvec4      numPointLights;  // x = count
-#ifdef SWISH_DEBUG_UI
     SpotLight  spotLights[40];  // MAX_SPOT_LIGHTS in SceneTypes.h
     uvec4      numSpotLights;   // x = count
     RectLight  rectLights[16];  // MAX_RECT_LIGHTS in SceneTypes.h
     uvec4      numRectLights;   // x = count
     vec4       carBoxCenter;    // xyz = the car body's box centre (WU), w = yaw (radians)
     vec4       carBoxHalf;      // xyz = half extents along forward / up / right (WU), w = 1 when the box occludes
-#endif
 } lights;
 
 #endif

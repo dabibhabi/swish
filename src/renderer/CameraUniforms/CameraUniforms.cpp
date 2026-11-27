@@ -77,7 +77,6 @@ void CameraUniforms::update(uint32_t frameIndex, const Camera& camera) {
         lightsUbo.pointLights[i].colorIntensity = Vec4(l.color, l.intensity);
     }
     lightsUbo.numPointLights = glm::uvec4(count, 0, 0, 0);
-#ifdef SWISH_DEBUG_UI
     // Spot lights: the car's first (few, always wanted), then the nearest world lamps in the slots left.
     const auto put = [&](uint32_t i, const SpotLightDesc& sl) {
         lightsUbo.spotLights[i].positionRange     = Vec4(sl.position, sl.range);
@@ -123,7 +122,6 @@ void CameraUniforms::update(uint32_t frameIndex, const Camera& camera) {
         lightsUbo.carBoxHalf    = Vec4(m_carBox.half, m_carBox.enabled ? 1.0f : 0.0f);
     }
     lightsUbo.numSpotLights = glm::uvec4(spotCount, 0, 0, 0);
-#endif
     std::memcpy(m_lightsBuffers[frameIndex].mapped(), &lightsUbo, sizeof(lightsUbo));
     m_lightsDirty = false;
 }

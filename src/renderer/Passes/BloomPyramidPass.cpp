@@ -1,11 +1,10 @@
-// BloomPyramid (lighting L4.4, debug builds): widens the bloom. The existing chain blurs once at quarter
+// BloomPyramid (lighting L4.4, both builds since batch 4B): widens the bloom. The existing chain blurs once at quarter
 // resolution, which gives a tight glow only. This pass blurs the result again at 1/8, 1/16 and 1/32 and mixes
 // those levels back over the bloom image, so a bright lamp or panel gets a wide, soft halo around its tight
 // core. The mix is a chain of alpha blends, so the bloom's total energy (and bloom_intensity) is unchanged.
 //
 // Self-contained like DofPass: it owns its level images, framebuffers, descriptor sets and two pipelines, and
 // reads / writes only Img::BloomBlurV. Off (DebugParams::bloomPyramid) it records nothing.
-#ifdef SWISH_DEBUG_UI
 
 #include "debug/DebugParams.h"
 #include "renderer/GpuResource/GpuResource.h"
@@ -242,5 +241,3 @@ private:
 std::unique_ptr<IRenderPass> make_bloom_pyramid_pass() { return std::make_unique<BloomPyramidPass>(); }
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

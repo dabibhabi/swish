@@ -29,10 +29,8 @@ void Renderer::set_world_spot_lights(const std::vector<SpotLightDesc>& spots) {
     m_cameraUniforms->set_world_spot_lights(spots);
 }
 
-#ifdef SWISH_DEBUG_UI
 void Renderer::set_rect_lights(const std::vector<RectLightDesc>& rects) { m_cameraUniforms->set_rect_lights(rects); }
 void Renderer::set_car_occluder(const CarOccluder& box) { m_cameraUniforms->set_car_occluder(box); }
-#endif
 
 void Renderer::set_rain_intensity(float intensity) { m_rainIntensity = intensity; }
 
@@ -46,9 +44,6 @@ void Renderer::set_wiper(const WiperFrame& wiper) { m_wiper = wiper; }
 
 void Renderer::set_weather_preset(WeatherPreset preset) { m_weather.set_preset(preset); }
 
-#ifdef SWISH_DEBUG_UI
-void Renderer::set_debug_edit_mode(bool edit) { m_debugParams.editMode = edit; }
-
 void Renderer::apply_debug_params() {
     // Weather half (sun gizmo, clarity, sun colour/ambient, IBL rebake) lives in WeatherController.
     m_weather.apply_debug(m_debugParams, m_frameState.wetness);
@@ -57,6 +52,9 @@ void Renderer::apply_debug_params() {
     // NOTE: ssaaApplyRequested is consumed at the top of drawFrame (recreate must
     // not run mid-frame), not here — shadow depth-bias is fed in GeometryProducer::record_shadow.
 }
+
+#ifdef SWISH_DEBUG_UI
+void Renderer::set_debug_edit_mode(bool edit) { m_debugParams.editMode = edit; }
 
 void Renderer::set_spray_emitters(const SprayEmitter* emitters, uint32_t count) {
     if (SpraySystem* spray = m_passes.find<SpraySystem>()) spray->set_emitters(emitters, count);
@@ -109,14 +107,12 @@ void Renderer::set_corridor_instances(const std::vector<CorridorInstance>& insta
     m_geometry.set_corridor_instances(instances);
 }
 
-#ifdef SWISH_DEBUG_UI
 void Renderer::set_corridor_draw_glow(size_t seg, size_t draw, const Vec4& color, float nits) {
     m_geometry.set_corridor_draw_glow(seg, draw, color, nits);
 }
 void Renderer::set_corridor_draw_model(size_t seg, size_t draw, const Mat4& model) {
     m_geometry.set_corridor_draw_model(seg, draw, model);
 }
-#endif
 
 void Renderer::upload_dynamic_geometry(const MeshData& mesh, const std::vector<DrawCall>& draws) {
     m_geometry.upload_dynamic(services(), mesh, draws);

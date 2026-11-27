@@ -31,3 +31,8 @@ TEST_CASE("halton stays in 0 to 1 and the 8-sample TAA window has no repeats", "
     for (uint32_t a = 1; a <= 8; ++a)
         for (uint32_t b = a + 1; b <= 8; ++b) CHECK(um::halton(a, 2) != um::halton(b, 2));
 }
+
+TEST_CASE("halton returns 0 for an invalid base instead of trapping or hanging", "[sequences]") {
+    CHECK(um::halton(5, 0) == 0.0f);
+    CHECK(um::halton(5, 1) == 0.0f);
+}
