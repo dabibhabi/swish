@@ -20,7 +20,7 @@
 #include "utils/types/Types.h"
 #include "utils/vulkan/Check.h"
 
-// stdl includes
+
 
 //  {#e1f,2}
 #include <cassert>
@@ -28,9 +28,6 @@
 
 namespace swish {
 
-// ══════════════════════════════════════════════════════════════════════
-// CONSTRUCTOR / DESTRUCTOR
-// ══════════════════════════════════════════════════════════════════════
 
 Renderer::Renderer()
     : m_context(std::make_unique<VulkanContext>()),
@@ -82,11 +79,10 @@ void Renderer::init(Window& window) {
     m_weather.bind_ibl(m_ibl.get());
 
 #ifdef SWISH_DEBUG_UI
-    // Live-tunables UBO (set 4) — must exist before the lighting pipeline layout (LightingPass::init) is built.
+
     m_sceneParams.init(m_device->getDevice(), m_device->getAllocator(), MAX_FRAMES_IN_FLIGHT);
 #endif
 
-    // Registry passes: every Renderer-owned subsystem they read now exists.
     m_passRes.pp             = m_postProcess.get();
     m_passRes.cameraUniforms = m_cameraUniforms.get();
     m_passRes.ibl            = m_ibl.get();
@@ -111,7 +107,7 @@ void Renderer::init(Window& window) {
     m_gpuProfiler.init(services(), m_device->getQueueFamilies().graphicsFamily.value(), m_passes);
     m_passes.set_observer(&m_gpuProfiler);
     m_frameCapture.init(m_device->getAllocator());
-    // S6: feed the "Render tools" debug panel (borrowed read-only views + two actions).
+   
     {
         RenderToolsView rt;
         rt.gpu                 = &m_gpuProfiler.snapshot();

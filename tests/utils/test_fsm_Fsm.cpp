@@ -38,13 +38,13 @@ inline constexpr auto kTrafficLight = fsm::make_machine<Light, LightEv, LightCtx
      {.from = Light::Flashing, .event = LightEv::Reset, .to = Light::Red}});
 
 // The same specs for every variant table below.
-#define LIGHT_STATES                                                                                         \
-    {                                                                                                        \
-        {.state = Light::Red, .on_entry = {LightAct::LampRed}},                                              \
-            {.state = Light::Green, .on_entry = {LightAct::LampGreen}},                                      \
-            {.state = Light::Yellow, .on_entry = {LightAct::LampYellow}}, {                                  \
-            .state = Light::Flashing, .on_entry = {LightAct::StartBlink}, .on_exit = { LightAct::StopBlink } \
-        }                                                                                                    \
+#define LIGHT_STATES                                                                                       \
+    {                                                                                                      \
+        {.state = Light::Red, .on_entry = {LightAct::LampRed}},                                            \
+            {.state = Light::Green, .on_entry = {LightAct::LampGreen}},                                    \
+            {.state = Light::Yellow, .on_entry = {LightAct::LampYellow}}, {                                \
+            .state = Light::Flashing, .on_entry = {LightAct::StartBlink}, .on_exit = {LightAct::StopBlink} \
+        }                                                                                                  \
     }
 
 // An unguarded row followed by a same-key row: the second can never fire.

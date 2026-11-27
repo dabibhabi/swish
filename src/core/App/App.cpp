@@ -144,7 +144,7 @@ float App::frame_delta(float& last_frame_time) const {
     float current_time = static_cast<float>(glfwGetTime());
     float delta_time   = current_time - last_frame_time;
     last_frame_time    = current_time;
-    return std::min(delta_time, 1.0f / 15.0f);  // cap at ~67ms to prevent physics explosion
+    return std::clamp(static_cast<float>(delta_time), 0.0f, 1.0f / 15.0f);  // 67 clamp to prevent physics explosion
 }
 
 bool App::debug_edit_mode() const {

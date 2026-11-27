@@ -46,6 +46,7 @@ InputFrame CarEntity::keyboard_input_frame(const KeyboardKeys& keys, float dt) {
     m_key_brake      = pedal_step(m_key_brake, brake, dt, m_key_steer.brakeRise, m_key_steer.brakeFall);
     f.throttle       = m_key_throttle;
     f.brake          = m_key_brake;
+    if (!brake && m_forward_speed <= kSpeedDeadZone) m_key_brake = 0.f;  // stop braking when the car is stopped
 
     m_key_stick       = keyboard_stick_step(m_key_stick, keyboard_steer_dir(keys), dt, m_key_steer);
     const float lock  = m_profile.steerLockDeg;

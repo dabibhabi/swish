@@ -57,7 +57,7 @@ public:
     void init(const RendererServices& svc, u32 graphicsQueueFamily, const PassRegistry& passes);
     void cleanup();
 
-    // Call after the frame slot's fence wait, before that slot is re-recorded. dt = frame delta seconds.
+    // Call after the frame slot's fence wait, before that slot is re-recorded. dt =p frame delta seconds.
     void collect(u32 frameSlot, float dt);
 
     const GpuProfileSnapshot& snapshot() const { return m_snap; }
@@ -67,8 +67,16 @@ public:
     void on_record_begin(VkCommandBuffer cmd, u32 frameIndex) override;
     void on_pass_recorded(VkCommandBuffer cmd, u32 frameIndex, usize passIndex) override;
 
+    void start_capture(u32 frames) {
+        m_capLeft = frames;
+        m_cap.assign(m_passCount + 1, {});
+    }
+
+    bool capturing() const { return m_capLeft > 0; }
+
 private:
     void write_boundary(VkCommandBuffer cmd, u32 slot, u32 boundary) const;
+    void finish_capture() const;
 
     VkDevice    m_device    = VK_NULL_HANDLE;
     VkQueryPool m_pool      = VK_NULL_HANDLE;
@@ -76,7 +84,8 @@ private:
     u32         m_validBits = 0;
     float       m_periodNs  = 0.0f;  // nanoseconds per tick
     bool        m_sync2     = false;
-
+    u32         m_capLeft   = 0;  // frames still to record in the current capture, 0 = idle
+    std::vector<std::vector<float>> m_cap;  // saved samples [pass][frame], last row = frame total
     std::array<bool, MAX_FRAMES_IN_FLIGHT> m_pending{};  // slot has recorded queries not yet read back
     std::vector<u64>                       m_raw;        // scratch for vkGetQueryPoolResults
 

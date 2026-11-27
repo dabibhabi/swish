@@ -17,15 +17,15 @@
 namespace swish {
 
 struct KeyboardSteerParams {
-    float riseRate   = 2.5f;  // stick units/s while a key is held (0 -> full in 0.4 s)
-    float returnRate = 6.0f;  // stick units/s back toward 0 on release or reversal
-    float gripGain   = 1.5f;  // full stick = this multiple of the grip-limited steer angle
-    float minDeg     = 1.0f;  // floor on the full-stick angle at very high speed or very low grip
+    float riseRate   = 2.5f;
+    float returnRate = 6.0f;
+    float gripGain   = 1.5f;
+    float minDeg     = 1.0f;
     // Counter-steer assist (tasks/realism-ideas.md A1). 0 = off, the shipped behaviour; the debug panel sets it.
-    float assist        = 0.0f;  // blend weight toward steering about the front axle's travel direction
-    float assistSlipDeg = 7.0f;  // front slip angle full stick commands while assisted (~ the tyre's peak)
-    float assistLoMps   = 3.0f;  // assist fades in from this forward speed...
-    float assistHiMps   = 8.0f;  // ...to full weight here
+    float assist        = 0.0f;
+    float assistSlipDeg = 7.0f;
+    float assistLoMps   = 3.0f;
+    float assistHiMps   = 8.0f;
     // Pedal ramps (A2), units/s; 0 = instant, the shipped binary pedals.
     float throttleRise = 0.0f;
     float throttleFall = 0.0f;

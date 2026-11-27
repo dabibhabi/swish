@@ -36,6 +36,7 @@ Everything you need to understand, extend, and contribute to Swish.
 | [CLEANUP_2026-09-29.md](CLEANUP_2026-09-29.md) | What the deep clean removed, moved, unified and verified, plus behaviour changes, a correction about warning flags, the same-day follow-ups (pass registry, dynamic rendering, validation clean) and items still waiting on the owner |
 | [utils-component-design.md](utils-component-design.md) | The 2026-09-29 plan behind the topic-organised `src/utils/` (inventory, conventions, `Units.h` design, move table); historical rationale, restored from the local archive |
 | [DESIGN_PATTERNS.md](DESIGN_PATTERNS.md) | class vs struct audit (applied), factory / builder / registry / tag-dispatch decisions with **done** / not-done status, DRY hotspots, rules for new code |
+| [audit/README.md](audit/README.md) | Full 2026-11-25 codebase audit (`/ponytail`, rounds 1-4, 177 findings) split across 11 topic READMEs: Vulkan/GPU sync, shaders/lighting/weather, vehicle physics/GLB/camera, corridor/world, debug UI/tests, build/packaging/tooling, core loop/input/timing, Queens network, car controls/assist, renderer tools/lab, and utils math |
 | [changelog/](changelog/) | Monthly changelog files `YYYY-MM.md`; `CHANGELOG.md` at the root is a generated index (`python3 scripts/changelog_index.py`) |
 
 Local-only: `archive/local/review_2026-09-29/` (the audit and plan documents behind the clean-up) is gitignored and exists only on the

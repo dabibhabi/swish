@@ -56,6 +56,7 @@ classic (non-dynamic-rendering) path, and keep first-party warnings at 0 (`-DSWI
   build, **window-only** screenshot (`screencapture -R <window bounds>`, never the full display), judge,
   **revert the temp force**, repeat. Test rain at **both extremes (0 and 1.0)**. Suspect **structural**
   bugs (a computed-but-unused term, a constant normal) before retuning constants.
+- **Comments:** short, one line, brief; the user is trimming long ones, so do not re-add them. Pending comment pass: [`tasks/claude-todo.md`](tasks/claude-todo.md).
 - **Code style:** clang-format (`make format`) after editing C++; `#pragma once`; all code in `namespace swish`
   (utils in `swish::util::<topic>`, Vulkan glue in `swish::vkx`); one class per `Name/Name.{h,cpp}` pair.
   **Includes are rooted at `src/`** (`#include "utils/math/Smoothing.h"`); same-directory includes use the bare

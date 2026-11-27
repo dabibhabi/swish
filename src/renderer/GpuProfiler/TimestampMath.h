@@ -1,42 +1,19 @@
 #pragma once
 
-// ── TimestampMath.h ──────────────────────────────────────────────────
-// Purpose   : the Vulkan-free arithmetic behind the GPU timestamp profiler (GpuProfiler.h): tick masking and
-//             wraparound, ticks -> milliseconds, query-slot indexing for the per-frame ring, the readback latency,
-//             per-pass time extraction and smoothing. Header-only so it is unit-tested without a GPU.
-// Units     : timestamps are raw GPU ticks; `periodNs` is VkPhysicalDeviceLimits::timestampPeriod (nanoseconds
-//             PER TICK); results are milliseconds. Smoothing rate k is 1/seconds, dt seconds.
-// Layout    : BOUNDARY scheme, N passes -> N+1 timestamps per frame. Boundary i is written just before pass i runs
-//             (boundary 0 = frame start) and boundary N after the last pass. Pass i costs ts[i+1] - ts[i]; the
-//             total is ts[N] - ts[0] and equals the sum of the passes exactly (no gaps). A pass that records
-//             nothing yields ~0 ms for free. Cost: N+1 queries instead of 2N, and no per-pass begin/end pair.
-//             Caveat: GPU work from adjacent passes may overlap, so a time is "attributed to the pass whose
-//             boundaries bracket it", not an isolated cost.
-// Ring      : the profiler keeps one slice of N+1 queries per frame in flight (ring size = MAX_FRAMES_IN_FLIGHT).
-//             Slot s = frame % ring. The CPU waits on that slot's fence at the top of drawFrame, so by then the
-//             slot's previous frame (frame - ring, i.e. N-2 with 2 frames in flight) has finished and its results
-//             are read just before the slot is reset and re-recorded. Latency is therefore exactly `ring` frames.
-// Precision : tick deltas are exact in u64; conversion is done in double and narrowed to float at the end.
-// See also  : GpuProfiler.h, utils/math/Smoothing.h
-// Test      : tests/utils/test_renderer_TimestampMath.cpp
-
 #include "utils/math/Smoothing.h"
 #include "utils/types/StdTypes.h"
 
+#include <algorithm>
 #include <vector>
 
 namespace swish::gpuprof {
 
-// Mask selecting the valid low bits of a timestamp (VkQueueFamilyProperties::timestampValidBits, 0 = unsupported).
-// 64 or more bits means every bit is valid.
 constexpr u64 valid_mask(u32 validBits) {
     if (validBits == 0) return 0;
     if (validBits >= 64) return ~u64{0};
     return (u64{1} << validBits) - 1;
 }
 
-// Elapsed ticks between two timestamps of a counter that is only `validBits` wide. The counter wraps, so the
-// difference is taken modulo 2^validBits: a begin near the top and an end after the wrap still gives the true span.
 constexpr u64 elapsed_ticks(u64 begin, u64 end, u32 validBits) {
     const u64 m = valid_mask(validBits);
     return ((end & m) - (begin & m)) & m;
@@ -45,6 +22,14 @@ constexpr u64 elapsed_ticks(u64 begin, u64 end, u32 validBits) {
 // Ticks -> milliseconds. periodNs is nanoseconds per tick (timestampPeriod).
 constexpr double ticks_to_ms(u64 ticks, float periodNs) {
     return static_cast<double>(ticks) * static_cast<double>(periodNs) * 1.0e-6;
+}
+
+// q in [0,1]: 0.5 = median, 0.95 = p95. Takes a copy because nth_element reorders. Empty input gives 0.
+inline float quantile_ms(std::vector<float> samples, float q) {
+    if (samples.empty()) return 0.0f;
+    const usize k = std::min(samples.size() - 1, static_cast<usize>(q * static_cast<float>(samples.size())));
+    std::nth_element(samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(k), samples.end());
+    return samples[k];
 }
 
 // ── slot indexing ─────────────────────────────────────────────────────

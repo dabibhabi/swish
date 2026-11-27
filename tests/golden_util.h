@@ -22,6 +22,14 @@ inline bool update_mode() {
 
 inline std::string path(const std::string& file) { return std::string(GOLDEN_DIR) + file; }
 
+// The float goldens were recorded with optimised clang on arm64, where a*b+c fuses into one fmadd. x86_64 (no
+// baseline FMA), GCC and -O0 round differently, so their bit-exact / tight-tolerance comparisons are skipped.
+#if defined(__clang__) && defined(NDEBUG) && defined(__aarch64__)
+inline constexpr bool kFloatGoldensComparable = true;
+#else
+inline constexpr bool kFloatGoldensComparable = false;
+#endif
+
 // FNV-1a 64-bit.
 struct Fnv {
     uint64_t h = 1469598103934665603ull;

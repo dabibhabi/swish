@@ -79,4 +79,4 @@ if(ENABLE_SANITIZERS)
     target_link_options(swish_utils_tests PRIVATE -fsanitize=address,undefined)
 endif()
 
-catch_discover_tests(swish_utils_tests)
+catch_discover_tests(swish_utils_tests PROPERTIES SKIP_RETURN_CODE 4)  # SKIP is a skip, not a fail

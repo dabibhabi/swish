@@ -74,7 +74,8 @@ endif()
 add_dependencies(swish_tests bake_configs)
 
 include(Catch)
-catch_discover_tests(swish_tests)
+# Catch2 exits 4 when every test it ran was SKIPped; without this ctest reports that as a failure.
+catch_discover_tests(swish_tests PROPERTIES SKIP_RETURN_CODE 4)
 
 # Pure utils tests (src/utils/**), GLFW-free: tests/utils/CMakeLists.txt -> swish_utils_tests.
 add_subdirectory(utils)
@@ -96,5 +97,5 @@ if(SWISH_DEBUG_UI)
         SWISH_DEBUG_UI
         CONFIG_DIR="${CMAKE_BINARY_DIR}/config/"
     )
-    catch_discover_tests(swish_debug_tests)
+    catch_discover_tests(swish_debug_tests PROPERTIES SKIP_RETURN_CODE 4)
 endif()

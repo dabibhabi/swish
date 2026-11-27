@@ -6,6 +6,7 @@
 #include "utils/vulkan/Check.h"
 
 #include <iostream>
+#include <cstdio>
 
 namespace swish {
 
@@ -86,6 +87,16 @@ void GpuProfiler::on_pass_recorded(VkCommandBuffer cmd, u32 frameIndex, usize pa
     write_boundary(cmd, gpuprof::ring_slot(frameIndex, MAX_FRAMES_IN_FLIGHT), static_cast<u32>(passIndex) + 1);
 }
 
+void GpuProfiler::finish_capture() const {
+    std::printf("| Pass | median ms | p95 ms |\n|---|---|---|\n");
+    for (u32 i = 0; i <= m_passCount; ++i) {
+        const char* name = i < m_passCount ? m_snap.names[i].c_str() : "Total";
+        std::printf("| %s | %.3f | %.3f |\n", name, gpuprof::quantile_ms(m_cap[i], 0.5f),
+                    gpuprof::quantile_ms(m_cap[i], 0.95f));
+    }
+    std::fflush(stdout);
+}
+
 void GpuProfiler::collect(u32 frameSlot, float dt) {
     if (m_pool == VK_NULL_HANDLE) return;
     const u32 slot = gpuprof::ring_slot(frameSlot, MAX_FRAMES_IN_FLIGHT);
@@ -95,7 +106,7 @@ void GpuProfiler::collect(u32 frameSlot, float dt) {
     // No VK_QUERY_RESULT_WAIT_BIT: the slot's fence is already signalled, so this normally succeeds; if the driver
     // still reports NOT_READY we skip this read-back instead of stalling and try again next time.
     const VkResult r = vkGetQueryPoolResults(m_device, m_pool, gpuprof::slot_base(slot, m_passCount), count,
-                                             count * sizeof(u64), m_raw.data(), sizeof(u64), VK_QUERY_RESULT_64_BIT);
+                                             count * sizeof(u64), m_raw.data(), sizeof(u64), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
     if (r == VK_NOT_READY) return;
     VK_CHECK(r);
     m_pending[slot] = false;
@@ -107,7 +118,12 @@ void GpuProfiler::collect(u32 frameSlot, float dt) {
         m_snap.smoothedMs[i] = gpuprof::smooth_ms(m_snap.smoothedMs[i], ms[i], first, kSmoothRate, dt);
         m_snap.ms[i]         = ms[i];
     }
-    m_snap.totalMs         = static_cast<float>(total);
+    m_snap.totalMs = static_cast<float>(total);
+    if (m_capLeft > 0) {
+        for (u32 i = 0; i < m_passCount; ++i) m_cap[i].push_back(ms[i]);
+        m_cap[m_passCount].push_back(m_snap.totalMs);
+        if (--m_capLeft == 0) finish_capture();
+    }
     m_snap.smoothedTotalMs = gpuprof::smooth_ms(m_snap.smoothedTotalMs, m_snap.totalMs, first, kSmoothRate, dt);
     ++m_snap.frames;
 }

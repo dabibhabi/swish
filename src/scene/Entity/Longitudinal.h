@@ -112,21 +112,11 @@ inline float longitudinal_accel(float v, float throttle, float brake, int gear, 
 
     // Resistances oppose motion: quadratic aero + (near-)constant rolling.
     const float fDrag = 0.5f * p.airDensity * p.dragCoeff * p.frontalArea * vAbs * vAbs;
-    const float fRoll = (vAbs > 0.05f) ? p.rollResist * p.mass * p.gravity : 0.0f;
+    const float fRoll = p.rollResist * p.mass * p.gravity * std::min(vAbs / 0.05f, 1.0f);
 
     const float fNet = fDrive - dir * (fBrake + fDrag + fRoll);
 
     if (split) {
-        // CONTACT-PATCH forces only. Aerodynamic drag is deliberately EXCLUDED:
-        // it acts on the body shell, not through the tires, so it does not
-        // consume any of the friction circle. Charging it to the tires is not a
-        // rounding error — at 45 m/s drag is ~1.0 kN while a hydroplaning axle's
-        // whole circle is ~0.5 kN, so including it zeroed the lateral capacity
-        // outright and the car went rigidly straight. Rolling resistance IS a
-        // contact-patch force and is kept (~0.2 kN, load-proportional).
-        //
-        // Consequence for callers: split.front + split.rear is the tire force,
-        // which is m*a_x PLUS the aero drag, not m*a_x. A test pins that.
         const AxleLoad load   = axle_loads_long(p, t, fNet / p.mass);
         const float    total  = load.front + load.rear;
         const float    fShare = (total > 1.0f) ? load.front / total : 0.5f;

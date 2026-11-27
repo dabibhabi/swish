@@ -61,6 +61,7 @@ struct RenderToolsView {
     const std::vector<std::string>*      declWarnings = nullptr;
     std::function<void(bool hdr)>        requestCapture;
     std::function<void(bool enabled)>    setHotReloadEnabled;
+    std::function<void()> startGpuCapture;
 };
 
 class DebugUI {

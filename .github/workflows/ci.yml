@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build-and-test:
     name: Build tests + shaders, run ctest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # LunarG publishes an apt list for noble; ubuntu-latest (26.04) has none
     env:
       # clang Release: the golden mesh hashes are bound to Clang + optimisation
       # (tests/test_golden_mesh.cpp skips the hash comparison elsewhere).
@@ -100,7 +100,7 @@ jobs:
   # sources only (SWISH_WERROR); third-party headers are SYSTEM includes.
   build-swish:
     name: Build swish (${{ matrix.name }}) + ctest
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # LunarG publishes an apt list for noble; ubuntu-latest (26.04) has none
     strategy:
       fail-fast: false
       matrix:

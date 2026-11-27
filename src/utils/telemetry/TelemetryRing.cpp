@@ -1,5 +1,7 @@
 #include "TelemetryRing.h"
 
+#include "utils/io/AppPaths.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -117,8 +119,10 @@ bool read_csv(std::istream& is, TelemetryRing& out) {
     return true;
 }
 
-std::filesystem::path telemetry_default_dir() { return std::filesystem::path("build-debug") / "telemetry"; }
-
+std::filesystem::path telemetry_default_dir() {
+    if (const char* env = std::getenv("SWISH_TELEMETRY_DIR"); env && *env) return env;
+    return std::filesystem::path(util::paths::user_cache_dir()) / "telemetry";
+}
 std::filesystem::path make_timestamped_csv_path() {
     const std::filesystem::path dir = telemetry_default_dir();
     std::error_code             ec;

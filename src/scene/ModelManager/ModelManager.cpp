@@ -436,9 +436,9 @@ std::unique_ptr<CarEntity> ModelManager::load_car(const std::string& path) {
         glm::vec3 center{0.f};
         glm::mat4 frame{1.f};  // captured from a SPINNING piece: proper rotation
                                // (left calipers carry a mirror scale — never used)
-        bool  frame_from_wheel = false;
-        int   wheel_pieces = 0, caliper_pieces = 0;
-        float max_spread = 0.f;
+        bool      frame_from_wheel = false;
+        int       wheel_pieces = 0, caliper_pieces = 0;
+        float     max_spread = 0.f;
     };
     CornerAccum wheel_corners[4];  // 0 FL · 1 FR · 2 BL · 3 BR
     bool        wheels_ok = true;

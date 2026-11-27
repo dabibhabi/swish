@@ -9,6 +9,38 @@
 > shipped: `git log` and [`CHANGELOG.md`](../CHANGELOG.md). Current user goal:
 > [`docs/user-goals/CURRENT.md`](../docs/user-goals/CURRENT.md).
 
+## Audit round 4: deep bug hunt (planned 2026-11-25, grilling session; plan drafted by AI)
+
+Decisions:
+- Scope: 5 new areas (core loop/input/timing, Queens network 94b9a8b, car assist + pedal ramps 99d5fc7,
+  renderer tools: FrameCapture/GpuProfiler/ShaderHotReload/LightingLab/TextureManager, `src/utils` math)
+  + re-dig the 6 audited areas for missed bugs. Skip anything already in the 153 findings.
+- Types: correctness (crash, UB, race, NaN/Inf, wrong formula/unit/sign, off-by-one) + perf bugs caused by
+  a coding mistake. No dead-code, file-split or hygiene items.
+- Proof: exact quoted lines + math checked by a scratchpad script or standalone C++ repro. Nothing added to
+  the repo; agents never launch the app.
+- Layout: one new `docs/audit/<area>/README.md` per new area (new ID prefixes); re-dig finds appended to the
+  matching old README with the next ID (e.g. `VK-32`). Same format as rounds 1-3, neon TikZ palette.
+- Audit only: fix snippets in the README, no `src/` / `shaders/` edits.
+- Agents: 8 read-only research agents in parallel (5 new areas + 3 re-dig), then main session verifies.
+- Index: add 5 rows, update counts and overview diagram, re-rank Top 20 across old + new.
+
+- [x] Run 8 research agents
+- [x] Verify Must Fix findings against code (RT-01, VK-32, SH-38, QN-02/03 read in source; QN-01 rests on the agent's asset repro)
+- [x] Write/append READMEs, compile every TikZ block (28/28 compile, neon palette only)
+- [x] Update `docs/audit/README.md` index + Top 20
+
+Review (2026-11-25): 24 new findings (5 Must, 12 Should, 7 Nice), total 177. New: CL-01/03, QN-01..03,
+CA-01..03, RT-01..03, UM-01, VK-32..34, SH-38..41, VP-24, WC-26, DT-20/21, BP-19. CL-02 withdrawn
+(duplicate of BP-06). Repro programs live only in the session scratchpad. Not seen in the running app;
+owner checks pending, especially WC-26 (fix is medium confidence).
+Linux check (2026-11-25, Arch x86_64): all repros reproduce (`scratch/audit-round4-repro/run_repros.sh`); suite is
+558/560 (GCC debug), 533/535 (clang Release), 558/560 (clang debug), failing only the arm64-bound goldens -> filed
+BP-20 (also: CI dies at the LunarG step on ubuntu-26.04 and never runs ctest). Linux `build/` cache points at
+`/home/arch/home/swish`, so `make test` there needs `rm -rf build` first.
+- [x] BP-20 fixed (2026-11-25, uncommitted): arm64-only float goldens, ctest SKIP_RETURN_CODE 4, CI Vulkan jobs on
+  ubuntu-24.04. Green on Mac (535/560, goldens compared) and Arch (560/535/560, goldens skipped). CI unverified until pushed.
+
 ## Perf: cut invisible GPU/CPU work (planned 2026-11-21, grilling session; plan drafted by AI)
 
 Full write-up with code, math and alternatives: [`perf-todo.md`](perf-todo.md). Trigger: the fan runs loud under `make debug`. Two static audits were done; nothing was built or profiled.

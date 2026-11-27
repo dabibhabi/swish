@@ -8,7 +8,8 @@
 // inputs through `swish::CarEntityTestAccess`, a friend declared in CarEntity.h
 // and defined only in this file (no code or layout change in the app).
 //
-// Toolchain-bound: values were generated with Apple clang + libm on arm64.
+// Toolchain-bound: values were generated with Apple clang + libm on arm64; off that path (x86_64, GCC, -O0) only
+// rows, steps and gears are compared and the test is then skipped (golden::kFloatGoldensComparable).
 // Tolerance is a relative/absolute 1e-3 so benign libm ulp changes pass while
 // any real physics change (gear logic, tire model, wet grip) fails. Regenerate
 // deliberately with SWISH_UPDATE_GOLDENS=1 and review the diff.
@@ -133,13 +134,16 @@ TEST_CASE("Golden trajectory: real CarEntity::update", "[golden][car]") {
         REQUIRE(a.size() == e.size());
         CHECK(a[0] == e[0]);
         CHECK(a[1] == e[1]);
-        CHECK(a[9] == e[9]);  // gear must match exactly
+        CHECK(a[9] == e[9]);                             // gear must match exactly
+        if (!golden::kFloatGoldensComparable) continue;  // other FPU paths drift past 1e-3 over a 30 s turn
         for (size_t c = 2; c < a.size(); ++c) {
             if (c == 9) continue;
             const double av = std::stod(a[c]), ev = std::stod(e[c]);
             CHECK(std::abs(av - ev) <= 1e-3 + 1e-3 * std::abs(ev));
         }
     }
+    if (!golden::kFloatGoldensComparable)
+        SKIP("trajectory values are bound to optimised clang on arm64; only rows, steps and gears were compared");
 }
 
 TEST_CASE("Golden trajectory: sanity invariants of the real update()", "[golden][car]") {

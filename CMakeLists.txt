@@ -91,14 +91,10 @@ if(SWISH_DEBUG_UI)
         GIT_TAG        v1.91.5
     )
     FetchContent_MakeAvailable(imgui)
-
-    # ImGuizmo (transform gizmos) — populated without its own CMakeLists (which
-    # would try to build against an `imgui` target of its own); we compile its one
-    # .cpp into our imgui lib so it shares the same ImGui headers.
     FetchContent_Declare(
         imguizmo
         GIT_REPOSITORY https://github.com/CedricGuillemet/ImGuizmo.git
-        GIT_TAG        master
+        GIT_TAG        5b473bc30438dc128520b90b688745bca85c4a91  # pinned: master 2026-11 (#437), builds with imgui v1.91.5
     )
     FetchContent_MakeAvailable(imguizmo)
     # ImGuizmo ships a CMakeLists that builds a standalone `imguizmo` target with no

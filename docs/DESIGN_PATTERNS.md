@@ -19,7 +19,8 @@ FullscreenPass) and `vulkan-dispatch-and-utils.md` (vkx layer). As built: [../sr
   (`make_color_pass`), descriptor layouts / pools (`Descriptors.h`), samplers and image views. No fluent chains.
 - **Factories (done):** **factory functions** (`make_*`), not class hierarchies. The registry is `PassRegistry` built from an
   ordered X-macro list (`Passes/PassList.def`), not static registrars. `SwapchainPolicy` (not done) is a data table, not an
-  abstract factory.
+  abstract factory. **One decided exception: logging** (section 3.3, workbook task 01a) is a real family of log kinds, so it
+  gets an abstract factory and a `LogManager`.
 - **Tag dispatch (done for Tunable kinds):** cheap, closed-set overloads in one header, `src/utils/meta/Tags.h`; `tunables::visit`
   replaced 4 ladders. Image aspect and length-space tags are still proposals.
 - **DRY (done):** per-pass render-pass / sampler / descriptor / image-view boilerplate, per-type TOML/ImGui branches, the
@@ -246,6 +247,26 @@ service: `Renderer` owns the built pass list.
   vectors. Apple must stay byte-identical (`R16G16B16A16_SFLOAT` first, MAILBOX-if-offered).
 - Revisit an abstract factory only if a third backend adds *several* interchangeable objects (surface + input + paths).
 
+#### 3.3.1 Exception: the family of logs (decided 2026-11-27, not built yet)
+
+**Decision:** logging uses an abstract factory. Unlike the swapchain case this *is* a family, because the app will log many
+kinds of things (camera, GPU, corridor, render, weather, config) and we need to know from each line which kind it is.
+
+- **The family:** the kinds of log. Each kind has a channel name, a color, a default level and, later, its own fields
+  (a GPU line carries a pass name and milliseconds, a camera line carries a mode). Every kind must be produced in the
+  same style for a given output, so one factory per output makes all of them: console with colors, file with the same
+  colors, plain file. Adding an output means one new factory class; adding a kind means one new table row.
+- **Two axes, kept apart:** *what* (the kind, a data table: `LogChannel.h`) and *where* (the output, a factory). A
+  factory makes the matching formatter and sink for its output, so a file never has to ask whether it is a terminal.
+- **Manager, not a singleton:** `LogManager` owns the outputs and filters by level per kind. `App` owns it and hands
+  subsystems a small `Logger` handle (a `struct`). This respects the "no parallel global singletons" rule.
+- **Trigger to grow it:** while kinds differ only by name and color they stay table rows. When a kind needs its own fields
+  or formatting, it becomes a real class (`GpuLog`, `CameraLog`) created by the factory. Do not add those classes before then.
+- **Cost, stated honestly:** for colors on screen plus one file, a single logger class would also work. We accept the extra
+  files because the kinds will multiply and we want one place that guarantees consistent style.
+- **Plan:** [workbook task 01a](../workbook/01a-patterns-colored-logs/README.md). Rules still apply: `utils/` depends only on std,
+  the formatter is a pure function with a unit test, and `NO_COLOR` / not-a-terminal turn colors off.
+
 ### 3.4 Prototype / Object pool / Singleton (honest answers)
 
 - **Singleton: don't.** CLAUDE.md forbids parallel global singletons; `RendererServices` is the one service locator and is
@@ -350,7 +371,8 @@ vs baseline (window-only screenshot, rain 0 and 1.0); **V** = Debug build with v
 | Flyweight: roadside prop instances | `RoadScene_Furniture.cpp` | later | L | medium | B2, `test_golden_mesh` (will change: deliberate) | not done |
 | Object pool: traffic cars | traffic work | later | M | low | with traffic | not done |
 | RAII spread (`DeviceHandle`) | all managers | incremental | L | medium | B2, V (teardown + resize) | not done |
-| Abstract factory, Bridge, Prototype, Singleton, Proxy | - | **don't** | - | - | - | - |
+| Abstract factory + `LogManager`: family of log kinds (camera, GPU, corridor...) | `src/utils/log/`, `App` | later (task 01a) | M | low | B2, `[log]` unit tests, look at terminal and `less -R` file, `NO_COLOR` | decided, not built (see 3.3.1) |
+| Bridge, Prototype, Singleton, Proxy; abstract factory for anything else (e.g. swapchain) | - | **don't** | - | - | - | - |
 
 ---
 
@@ -426,7 +448,7 @@ graph LR
    `Scene`, `Pipeline`, `ResourceManager`, `MeshData`). No behaviour change; both configs built and hashes diffed.
 6. **With the Arch reconciliation:** `SwapchainPolicy` (Apple list identical to today's behaviour).
 7. **After R3:** `InputState` adapter (B4/S8), then `core/` owns all GLFW.
-8. **Later, each its own plan:** data-driven weather presets, `load_car` split, length-space tags at the
+8. **Later, each its own plan:** the family of logs (3.3.1, workbook task 01a), data-driven weather presets, `load_car` split, length-space tags at the
    `CarEntity`/`Treadmill` boundary, prop flyweight/instancing, traffic pool.
 
 ---

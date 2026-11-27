@@ -103,7 +103,7 @@ Verification: debug target built, all 415 CTest cases passed, and the updated lo
 
 Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest month first.
 
-### 2026-11 (61 entries)
+### 2026-11 (63 entries)
 
 - 2026-11-14 — [Added the lighting plan, stub headers, hidden tests and a chapter per phase](docs/changelog/2026-11.md#2026-11-14--added-the-lighting-plan-stub-headers-hidden-tests-and-a-chapter-per-phase)
 - 2026-11-15 — [Clearcoat energy, one BRDF LUT, and wetness intent (L0.3–L0.5)](docs/changelog/2026-11.md#2026-11-15--clearcoat-energy-one-brdf-lut-and-wetness-intent-l03l05)
@@ -166,6 +166,8 @@ Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest mon
 - 2026-11-22 — [Gave each Queens network road its own roadside look and laid one continuous ground under the network (N7)](docs/changelog/2026-11.md#2026-11-22--gave-each-queens-network-road-its-own-roadside-look-and-laid-one-continuous-ground-under-the-network-n7)
 - 2026-11-22 — [Built the Queens network landmarks: gas station, CIP stone arch, Astoria and Jamaica underpasses, LaGuardia, Citi Field, Kew Gardens steel and the Throgs Neck (N8)](docs/changelog/2026-11.md#2026-11-22--built-the-queens-network-landmarks-gas-station-cip-stone-arch-astoria-and-jamaica-underpasses-laguardia-citi-field-kew-gardens-steel-and-the-throgs-neck-n8)
 - 2026-11-22 — [Made the HUD and minimap follow the car onto every Queens network road (N9)](docs/changelog/2026-11.md#2026-11-22--made-the-hud-and-minimap-follow-the-car-onto-every-queens-network-road-n9)
+- 2026-11-25 — [Made the test suite pass on Linux x86_64 and pointed CI at an Ubuntu release LunarG supports (BP-20)](docs/changelog/2026-11.md#2026-11-25--made-the-test-suite-pass-on-linux-x86_64-and-pointed-ci-at-an-ubuntu-release-lunarg-supports-bp-20)
+- 2026-11-25 — [Pinned ImGuizmo to a commit that exists, fixing the debug-UI CMake build on Linux (BP-04)](docs/changelog/2026-11.md#2026-11-25--pinned-imguizmo-to-a-commit-that-exists-fixing-the-debug-ui-cmake-build-on-linux-bp-04)
 
 ### 2026-10 (21 entries)
 
