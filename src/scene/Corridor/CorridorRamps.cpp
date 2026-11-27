@@ -76,7 +76,7 @@ PathPoint corridor_path_at(const CorridorAlignment& al, const CorridorPath& p, d
     // level on the plane's high edge: grass never pokes through
     const float plane = al.surface_y(s, pt.lat) + std::abs(sm.bank) * p.halfWidth;
     const float g     = p.g0 + (p.g1 - p.g0) * eh;
-    pt.y              = plane + (al.ground_y(s) - plane) * g + p.dy0 + (p.dy1 - p.dy0) * eh;
+    pt.y = plane + (al.terrain_y(s) - plane) * g + p.dy0 + (p.dy1 - p.dy0) * eh;  // FV-12/13: at grade by a structure
     return pt;
 }
 

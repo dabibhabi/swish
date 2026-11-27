@@ -1,7 +1,5 @@
 #include "SceneParamsUniform.h"
 
-#ifdef SWISH_DEBUG_UI
-
 #include "utils/vulkan/Check.h"
 
 #include <algorithm>
@@ -35,7 +33,7 @@ void SceneParamsUniform::cleanup(VkDevice device) {
 
 void SceneParamsUniform::update(uint32_t frameIndex, const DebugParams& p) {
     SceneParamsUBO ubo{};
-    ubo.skyHorizonOvercast = glm::vec4(p.skyHorizonOvercast, 0.0f);
+    ubo.skyHorizonOvercast = glm::vec4(p.skyHorizonOvercast, p.shadowMinBlur);  // w = PCSS min blur, texels (FV-08)
     ubo.skyHorizonClear    = glm::vec4(p.skyHorizonClear, 0.0f);
     ubo.skyZenithOvercast  = glm::vec4(p.skyZenithOvercast, 0.0f);
     ubo.skyZenithClear     = glm::vec4(p.skyZenithClear, 0.0f);
@@ -53,7 +51,7 @@ void SceneParamsUniform::update(uint32_t frameIndex, const DebugParams& p) {
                                  p.rippleEnabled ? p.rippleStrength * std::min(p.rainIntensity * 2.0f, 1.0f) : 0.0f,
                                  p.rippleCell);  // z = ripple strength x rain, w = ripple cell (WU) (rain P4)
     ubo.paintParams =
-        glm::vec4(p.clearcoatRoughness, p.flakeRoughness, p.rutRoughness, 0.0f);  // z = rut water roughness (rain P3)
+        glm::vec4(p.clearcoatRoughness, p.flakeRoughness, p.rutRoughness, p.carAo);  // z = rut roughness, w = car AO
     const int roofs = std::clamp(p.labRoofCount, 0, util::light::kMaxRoofVolumes);
     for (int i = 0; i < roofs; ++i) {
         const util::light::RoofVolume& v = p.labRoofs[static_cast<size_t>(i)];
@@ -132,5 +130,3 @@ void SceneParamsUniform::createDescriptors(VkDevice device) {
 }
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

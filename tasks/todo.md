@@ -9,6 +9,163 @@
 > shipped: `git log` and [`CHANGELOG.md`](../CHANGELOG.md). Current user goal:
 > [`docs/user-goals/CURRENT.md`](../docs/user-goals/CURRENT.md).
 
+## Workbook: interview nuggets, fundamentals, readability, Arch sync (decided 2026-11-27, grilling session; plan drafted by AI)
+
+Decisions:
+- Audit: one "Interview nuggets" callout at the end of each of the 12 `docs/audit/<topic>/README.md` (outside the generated nav).
+- Nuggets name companies with an NYC base that hire for low-level work: HFT (Jane Street, HRT, Citadel Securities, Jump, Tower, Optiver, DRW), GPU (NVIDIA, AMD), low-level DB/storage (Bloomberg, KX, Cockroach Labs, Materialize, MongoDB, Datadog), plus Anthropic and Google. No game companies. Company facts only with a source; otherwise phrased as "the kind of question a <team> would probe".
+- Per task: 2-3 one-line `[!question]` nuggets scattered (Think about it first; end of Hint 3 / Solution; Pitfalls).
+- Readability: `[!todo] Start here` box at the top of each task; README gets a first-session walkthrough and a weekly rhythm.
+- Links: `workbook/FUNDAMENTALS.md` (study list, exact URLs, DevDocs) and a "Fundamentals" line per task's Resources. Every link checked (browser for bot-blocked sites).
+- `workbook/INTERVIEWS.md`: sourced company facts (AI policies, interview emphasis) and why over-reliance on AI fails these interviews.
+- AI rule: first-reply nudge on a workbook task adds a one-line interview nugget (CLAUDE.md + memory).
+- Arch sync: `scripts/arch/sync_workbook.sh push|pull [-n]`, rsync `--update` (newer wins), `workbook/` + the 12 audit topic READMEs into `arch@archnyc:~/Current_Projects/swish`; run push once.
+
+- [x] INTERVIEWS.md + FUNDAMENTALS.md
+- [x] 29 task pages: Start here box, 2-3 nuggets, Fundamentals links
+- [x] README first-session + rhythm; TEMPLATE updated
+- [x] 12 audit topic nuggets
+- [x] CLAUDE.md + memory rule
+- [x] sync script + first push
+- [x] links verified, changelog
+
+## NPC traffic AI (planned 2026-11-26, grilling session; plan drafted by AI)
+
+Idea doc: [docs/nice-to-have/npc-traffic-ai/README.md](../docs/nice-to-have/npc-traffic-ai/README.md). Showcase (sketch of the behaviour): https://claude.ai/artifact/D4rBLmmjaSbjbQVrknWVEE (private).
+Decisions:
+- Build order: NPC traffic first, then NFS-realistic police (heat, radar + line of sight, box-in, rolling roadblock, PIT, spikes, helicopter, no rubber-banding), then open world.
+- Physics: hybrid. Kinematic on lane splines far away; switch to full 6-DOF within ~60 m of the player or on contact.
+- Personalities: realistic NYC mix (mostly calm; some aggressive: tailgate, weave, brake-check; slow trucks; distracted). Reactions to the player: yield / move right, flash, honk.
+- Models: owner sources Sketchfab models; every model gets a credit (author, licence, URL) in a CREDITS file next to the asset; check each licence allows use (CC-BY needs attribution; no NC models if the project is ever shared commercially).
+- Density follows time of day (rush hour heavy, midnight sparse) with a slider; tied to the T key.
+
+- [ ] **T1** First slice: 20-40 kinematic cars on the LIE mainline, IDM following + MOBIL lane change, Porsche as placeholder model; spawn/despawn around the player on the treadmill; tests for IDM and lane-change safety.
+- [ ] **T2** Personalities + reactions to the player.
+- [ ] **T3** Hybrid physics hand-off near the player / on contact.
+- [ ] **T4** Sketchfab car models + credits pipeline (owner picks the models).
+- [ ] **T5** Density by time of day + slider.
+
+Research (docs/research/traffic-ai/, started 2026-11-26):
+- [ ] **R1** Read the games survey (GTA IV/V/VI, NFS, CARLA-style lessons): pick what to copy for spawning, driving styles and wanted/heat.
+- [ ] **R2** Read the foundations (IDM, MOBIL, bicycle model, pure pursuit / Stanley, proportional navigation, pursuit-evasion, behaviour trees): settle the equations and parameter ranges for T1-T2.
+- [ ] **R3** Read the simulators survey (CARLA Traffic Manager, SUMO, highway-env, datasets): decide reimplement vs embed, and which dataset calibrates the personalities.
+- [ ] **R4** Calibrate IDM/MOBIL parameter distributions per personality from highD / NGSIM.
+
+Police pursuit (after traffic):
+- [ ] **P1** Heat meter (leaky integrator) + one cruiser with interception steering.
+- [ ] **P2** Line of sight / radar detection, search area and cooldown.
+- [ ] **P3** Tactics: box-in, rolling roadblock, PIT, spike strips, helicopter.
+
+Open world (after police):
+- [ ] **W1** Local street grid from OSM around LIE exits, streamed with the treadmill.
+- [ ] **W2** Districts by day and night, pedestrians (light), missions / free roam.
+
+### Traffic research round 2 + docs (decisions from the 2026-11-26 grilling session; plan drafted by AI)
+
+Decisions:
+- Scope: run the `HANDOFF_FABLE.md` research and also write the richer READMEs, roadmap and cinematic guide.
+- Cinematic covers four parts: traffic as choreography, cameras and replay, look and lens, sound and pacing.
+- Artifact: extend the existing Swish Traffic Brain page (same URL), with two new live demos: blind spots with reaction delay, and player-path prediction for interception. Other new sections are text, diagrams and tables.
+- Layout: everything under `docs/research/traffic-ai/`. New folders `community/`, `autonomy/`, `brainstorm/`, `roadmap/`, `cinematic/`. The index README is rewritten; `games/`, `foundations/` and `simulators/` get a plain-words opener only.
+- Roadmap: ordered milestones that each end in an on-screen demo, with effort in days. New items land here as unchecked proposals.
+- Rules kept from the handoff: verify every link, label fact / community observation / reasoning, no engine code, no commits.
+
+- [x] **D1** `community/README.md`: GTA VI and GTA V player evidence and mods.
+- [x] **D2** `autonomy/README.md`: Tesla and Waymo detection and prediction, and what transfers to a game.
+- [x] **D3** `brainstorm/README.md`: ranked ideas with deep dives, cost, risks and a 1-2 day first step.
+- [x] **D4** `roadmap/README.md`: milestones with demos; proposals added to this file.
+- [x] **D5** `cinematic/README.md`: the four-part cinematic guide.
+- [x] **D6** Index README rewrite + plain-words openers on the three existing surveys.
+- [x] **D7** Extend the Swish Traffic Brain artifact (new sections + two demos).
+- [x] **D8** Changelog entry + index refresh.
+
+Review (2026-11-26): D1-D7 done; the artifact was republished at the same URL (version 2). Limits: Reddit and
+GTAForums could not be read, so the GTA VI traffic evidence is one forum plus reviews; Tesla talk videos were read
+only through write-ups; the two new demos were checked in a browser once at one width; nothing was run in Swish.
+Open conflict for the owner: [community/](../docs/research/traffic-ai/community/README.md) recommends knowledge
+icons where [games/](../docs/research/traffic-ai/games/README.md) recommends vision cones.
+
+Proposals from the roadmap ([docs/research/traffic-ai/roadmap/README.md](../docs/research/traffic-ai/roadmap/README.md));
+not approved, effort is an estimate:
+- [ ] **A0** Groundwork before T1 (2-3 days): lane index and lateral offset on `CorridorNetwork::place()`, per-lane sorted NPC arrays, many draw entries from the one Porsche mesh, a traffic update that runs with no renderer.
+- [ ] **A1+** Inside T1: brake lamps from IDM acceleration; a stuck-car watchdog; a headless 10-minute run with hard gates (no collisions, no negative speed).
+- [ ] **A2+** Inside T2, in this order: turn signals (new light fields) with signal-wait-recheck; the player forecast drawn as a ghost; view cones and the delayed-state buffer; anger number in the debug view. Brake checks stay off.
+- [ ] **A8** Drama director: log the tension value first, decide after seeing the plot.
+- [ ] **B1** Photo mode (1-2 days): pause, free camera around the car, PNG capture. Needs no traffic.
+- [ ] **B2** Film look (2-4 days): motion-blur preset, vignette, grain, letterbox, spring-follow chase camera.
+- [ ] **B3** Pose replay (3-5 days; NPC part needs T1). **B4** Offline render to frames (2-3 days). **B5** Camera director (3-5 days).
+- [ ] **C1** Audio library choice + engine and road sound (4-6 days). **C2** Pass-bys and horns (needs T1/T2). **C3** Sirens and radio (needs P1).
+- [ ] **R5** Realism score histograms against NGSIM, then highD, once R4 has reference data.
+
+## Workbook: rain + renderer redo, by hand (decided 2026-11-26, grilling session; plan drafted by AI)
+
+**The checklist lives in [workbook/README.md](../workbook/README.md).** Tick boxes there, not here.
+
+Decisions:
+- Scope: rain steps RN1-RN12 plus a renderer foundations redo (tools, frame correctness, resource plumbing, patterns and managers, deep redo). 29 tasks.
+- The owner implements every task by hand. READMEs only: no stubs, no hidden tests.
+- Location: `workbook/` at the repo root (allowlisted in `scripts/check_root.sh`), one folder and README per task.
+- Each task: goal, why, measure first, done-check, four collapsed help levels (where to look, approach, snippet, full solution), alternatives with trade-offs, the pattern in play, links. Solutions are written from reading the code and are not compiled.
+- AI rule (in `CLAUDE.md`): never refuse; first remind that hints, solution and links exist and give the next hint; full answer on a second ask.
+- Code goes into the real renderer, one piece at a time, on a branch. Order: one interleaved path, rain leads.
+- Design patterns are a thread through the tasks: builder (20), factory and strategy (21), entity manager (22), plus RAII, single source of truth and state machines where they apply.
+
+Review (2026-11-27): all 29 task pages are written and pass a structure check (template sections in order, four help levels, labels, no dead links). No solution was compiled or run. The writers found places where the code disagrees with the plan and with the audit; they are listed in the workbook index under "What the code said back". New unlisted bug: reversed-edge `smoothstep` near `shaders/lighting.frag:476` (page 23).
+
+## Rain next: RN1-RN12 (proposed 2026-11-26; plan drafted by AI, not approved)
+
+Owner priority: "it's called Swish for a reason". Guide: [docs/rain/guide/README.md](../docs/rain/guide/README.md)
+and the 36-page PDF beside it. Effort is an estimate. Check every step at rain 0 and 1.0, day and night, on Arch.
+Stale note: the "Rain round 3 ... not started" heading further down is out of date; P1-P4 shipped.
+
+- [ ] **RN0** Fill the per-pass GPU table at rain 0 and rain 1 (the baseline for everything below).
+- [ ] **RN1** Night rain sky (scale the overcast HDRI by time of day); fog tied to rain rate, not road wetness. 1-2 days.
+- [ ] **RN2** Lit streaks: ambient cube + 4-8 nearest lights per vertex with a forward-scattering phase function. 1-2 days.
+- [ ] **RN3** Roof map (bake from the corridor first): no rain, wetness, ripples or windshield drops under decks and in the tunnel. 2-4 days.
+- [ ] **RN4** Depth-aware rain glow in the bloom combine; headlight cone meshes. 1-2 days.
+- [ ] **RN5** Height-field puddles (crown, ruts, patches) feeding the shared mask for shading, SSR and `WetGrip.h`. 2-3 days.
+- [ ] **RN6** Splashes in release: true road height, lit, roof-gated; wheel-in-puddle burst. 2-3 days.
+- [ ] **RN7** Lit soft spray; four wheel emitters in release. 1-2 days.
+- [ ] **RN8** Windshield: skip when dry, true ping-pong, mip blur behind water, wiper film and streaks. 3-4 days.
+- [ ] **RN9** Side glass; moving beads and runs on paint. 3-5 days.
+- [ ] **RN10** Varying rain rate; cross-fade the IBL with the sky; lightning. 2-3 days.
+- [ ] **RN11** Rain sound (needs C1 audio). 3-5 days.
+- [ ] **RN12** Traffic coupling: NPC plumes, spray on the player's glass, headlights in rain (needs T1). 3-5 days.
+- [ ] **RN-docs** Bring `docs/rain/README.md`, `Tunables.def` comments and the `SpraySystem.cpp` comment in line with the code (list in the guide README, section 2).
+
+Replay and drone camera (proposed 2026-11-26; refines B3-B5; [docs/research/traffic-ai/replay/README.md](../docs/research/traffic-ai/replay/README.md)):
+- [ ] **RP1** Camera rig model (target, place, aim, lens as data); spring follow on Chase. 2-3 days.
+- [ ] **RP2** Pose ring at 30 Hz (5 min, about 19 MB) and instant replay with scrub. 3-4 days.
+- [ ] **RP3** Trackside cameras auto-placed on gantries, overpasses and lamps. 3-4 days.
+- [ ] **RP4** Drone: assisted follow / orbit / flyby, manual flight in replay, leash, push-out. 3-4 days.
+- [ ] **RP5** NPCs and police in the recording; target cycling (needs T1; police part needs P1). 3-5 days.
+- [ ] **RP6** Timeline with markers and a sidecar edit file. 4-6 days.
+- [ ] **RP7** Frame export for ffmpeg. 2-3 days.
+- [ ] **RP8** Follow-me director (safe shot set while driving, full set in replay). 4-6 days.
+
+## Realism pass (planned 2026-11-26, grilling session after the Linux visual pass; plan drafted by AI)
+
+Findings: [docs/audit/visual-realism/README.md](../docs/audit/visual-realism/README.md) (`VR-01`-`VR-12`). Linux debug build: 565/565 tests pass.
+Decisions: promote proven debug features to release (each one an intended golden update + changelog); quality over fps; release starts on the procedural sky at golden hour. Order: artifacts first, then world content, then the car look, then image quality (except mips + aniso, which go into batch 1).
+
+- [x] **Batch 1 (artifacts)** — done 2026-11-26, Arch 565/539 green, write-up [docs/audit/fixes/README.md](../docs/audit/fixes/README.md). VR-03/VR-05 real cause = composite contrast crush; VR-07 = ozone spectrum (MS term dropped). Mac goldens still to refresh (intended).
+  Original scope: B1-B3 items above; `VR-01` lamps emissive; `VR-02` bloom extract cap; `VR-03` normal-offset bias per cascade; `VR-04` linear-space mips in all builds + 16x anisotropic; `VR-05` ground bounce + ground albedo for the lower sky (no floor); `VR-06` 4000 K LED lamps; `VR-07` twilight multiple scattering; `VR-08` SSR gated to road/wet in all builds (car uses IBL).
+- [x] **Batch 2 (world)** — done 2026-11-26 (Arch 570/544 green; fixes 12-15 in docs/audit/fixes/README.md; debug-gated, release promotion in batch 4): `QN-05` LIC viaduct + cut; `VR-10` procedural city blocks by district; `VR-11` low-poly tree meshes + card far LOD; `VR-12` shader window grid for glass + CC0 facade textures for brick/concrete.
+- [x] **Batch 3 (car)** — done 2026-11-26 (fixes 16-18: metallic paint + full clearcoat, smooth shadow edge + analytic contact AO, sky multi-scatter lift x2 + S-curve contrast, 15 deg brake cone; mostly debug-gated): glossy showroom: clearcoat + IBL, flakes on, lit red tails/brake, soft contact shadow under the car.
+- [x] **Batch 4 (release promotion / image quality, `VR-09`):** done 2026-11-26 (fixes 19-20; Arch 571/545 green): procedural sky + TOD (golden hour) in release, SSAO, PCSS + cascade blend, TAA (on in both builds), wet-road sheen, lamps, wide bloom, the full world (LIE bake, Queens network, city, trees, facades, street lamps). Open: re-test SSAA scale with TAA on (`FV` row), SSR swap (`FV-34`).
+- [ ] Gates per item: Linux `snap.sh` before/after shots at the same spawn/TOD, `make test-debug`, changelog, finding marked fixed + `make audit-nav`.
+
+## Owner visual bugs B1-B3 (planned 2026-11-26, grilling session; plan drafted by AI)
+
+Source: [docs/audit/Add more to Audit.md](../docs/audit/Add%20more%20to%20Audit.md). Order: cheap first. Code agents one at a time; owner does the in-app checks after each.
+
+- [x] **CL-04** choppy turning: drop the 60 Hz `sleep_until` in [App.cpp](../src/core/App/App.cpp) under FIFO; vsync paces the loop (owner display 144 Hz: today frames alternate 13.9 / 20.8 ms). Owner then A/Bs `carKeyAssist = 0`; move the assist into physics substeps only if turns still judder.
+- [x] **VP-07** lamps detached: all of it. Glass, windshield, spot-light beams, wiper rain frame and steering gizmo use the body matrix (`get_model_matrix() * m_body_attitude`).
+- [x] **VP-25** lamp smear (screenshot was `make debug`): after VP-07, owner re-checks with TAA + motion blur on; if the smear remains, draw lens glass into the velocity pass and set `emissiveNits` on glass draw calls.
+- [x] **QN-04** tunnel grass: lift the ground over the tube (pavement band ~1.5 m above the ceiling) instead of skipping tube stations in [CorridorGround.cpp:74](../src/scene/Corridor/CorridorGround.cpp).
+- [x] **QN-05** LIE profile (done 2026-11-26: profile rows + re-bake; walls/piers deferred as FV-12/FV-13): LIC viaduct 21st St to Van Dam St (c 1.09-1.53 mi) at ~9 m deck (toml value, measure later); hold the cut level from Greenpoint Ave to the BQE (c 1.55-1.80 mi) with retaining walls like ref E2; LIE stays under the BQE. Re-bake LIE + network; intended golden update + changelog.
+- [ ] Gates per item: `make test-debug`, release goldens untouched unless intended (QN-05), changelog entry, mark the finding fixed in its audit README, `make audit-nav`.
+
 ## Audit round 4: deep bug hunt (planned 2026-11-25, grilling session; plan drafted by AI)
 
 Decisions:

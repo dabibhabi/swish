@@ -1,6 +1,7 @@
 // App startup: init() and its named steps (window/renderer, textures, scene, car).
 #include "App.h"
 #include "core/Window/Window.h"
+#include "renderer/MaterialDescriptors/MaterialDescriptors.h"
 #include "renderer/Renderer/Renderer.h"
 #include "renderer/TextureManager/TextureManager.h"
 #include "scene/Camera/Camera.h"
@@ -23,6 +24,7 @@
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -113,12 +115,12 @@ void App::init_window_and_renderer() {
 void App::init_textures() {
     m_textureManager = std::make_unique<TextureManager>(m_renderer->services());
 
-    m_textureManager->load_directory(util::paths::texture_dir());
-#ifdef SWISH_DEBUG_UI
-    m_textureManager->load_directory(util::paths::asset_dir() + "signs");       // D3 sign atlases (debug first)
-    m_textureManager->load_directory(util::paths::asset_dir() + "structures");  // D4 bridge stone (debug first)
+    // BP-09: only the textures the material table binds; stray files in textures/ are not uploaded.
+    const auto wanted = MaterialDescriptors::texture_names();
+    m_textureManager->load_directory(util::paths::texture_dir(), &wanted);
+    m_textureManager->load_directory(util::paths::asset_dir() + "signs");       // D3 sign atlases
+    m_textureManager->load_directory(util::paths::asset_dir() + "structures");  // D4 bridge stone
     m_textureManager->load_directory(util::paths::asset_dir() + "dressing");    // D5 trees, facades, skyline
-#endif
 
     // Register default textures (1x1 pixels for flat-colored surfaces)
     m_textureManager->register_from_pixels("default", {255, 255, 255, 255}, 1, 1);
@@ -145,11 +147,8 @@ void App::build_road_scene(Renderer& renderer) {
     // A missing or stale asset throws rather than silently falling back to
     // the retired fictional road — shipping a fake corridor while claiming
     // it is the real LIE is the one outcome worse than not booting.
-    // Debug-first (tasks/todo.md "LIE full route"): the debug build drives the
-    // 30 mi tunnel-to-Riverhead bake with elevation; release keeps the shipped
-    // 18 mi flat asset until the owner signs the route off.
-    m_corridor_alignment.load(util::paths::asset_dir() +
-                              (kDebugBuild ? "corridor/lie_corridor_full.bin" : "corridor/lie_corridor.bin"));
+    // Both builds drive the 30 mi tunnel-to-Riverhead bake with elevation (batch 4B, VR-09).
+    m_corridor_alignment.load(util::paths::asset_dir() + "corridor/lie_corridor_full.bin");
     m_corridor.set_alignment(&m_corridor_alignment);
 
     const CorridorHeader& ch = m_corridor_alignment.header();
@@ -162,27 +161,28 @@ void App::build_road_scene(Renderer& renderer) {
     // CorridorScene for why the subdivision exists (vertex precision and
     // arc-length UV range, not the 2 m quantisation the design note feared).
     std::vector<CorridorPath> paths;
-#ifdef SWISH_DEBUG_UI
-    const bool withLamps = true;  // lighting L6.1 (debug first): street lamps on the median
+    const bool                withLamps = true;  // lighting L6.1: street lamps on the median
     // C2b: a diamond per exit number; the mainline dips under each crossroad. Sliders in the "Corridor" panel.
     const DebugParams& dp = renderer.debug_params();
-    m_corridorKey         = {dp.corridorDiamonds ? 1.0f : 0.0f,
-                             dp.corridorDipDepthM,
-                             dp.corridorDipHalfM,
-                             dp.corridorSrStripM,
-                             dp.corridorStubM,
-                             dp.edgeWideMedianM,
-                             dp.edgeWallHM,
-                             dp.edgeDitchM,
-                             dp.corridorSigns ? 1.0f : 0.0f,
-                             dp.signSheen,
-                             dp.corridorBridges ? 1.0f : 0.0f,
-                             dp.bridgeClearFt,
-                             dp.corridorDressing ? 1.0f : 0.0f,
-                             dp.dressDensity,
-                             dp.dressFarM,
-                             dp.corridorLandmarks ? 1.0f : 0.0f,
-                             dp.landmarkGraves};
+#ifdef SWISH_DEBUG_UI
+    m_corridorKey = {dp.corridorDiamonds ? 1.0f : 0.0f,
+                     dp.corridorDipDepthM,
+                     dp.corridorDipHalfM,
+                     dp.corridorSrStripM,
+                     dp.corridorStubM,
+                     dp.edgeWideMedianM,
+                     dp.edgeWallHM,
+                     dp.edgeDitchM,
+                     dp.corridorSigns ? 1.0f : 0.0f,
+                     dp.signSheen,
+                     dp.corridorBridges ? 1.0f : 0.0f,
+                     dp.bridgeClearFt,
+                     dp.corridorDressing ? 1.0f : 0.0f,
+                     dp.dressDensity,
+                     dp.dressFarM,
+                     dp.corridorLandmarks ? 1.0f : 0.0f,
+                     dp.landmarkGraves};
+#endif
     m_corridor_alignment.set_ends(corridor_ends(m_corridor_alignment));  // C4: tunnel + plaza west, roundabout east
     using util::units::m;
     // D2: the wide median goes in first (crossroads and paths follow its edges); walls and rails then clear the ramps
@@ -247,26 +247,17 @@ void App::build_road_scene(Renderer& renderer) {
         e.ground = &net.ground(), e.netRoad = 0;
         m_corridor_alignment.set_edges(std::move(e));
     }
-    std::vector<CorridorSegment> segments = build_corridor_segments(m_corridor_alignment, withLamps, paths, &signs);
-#else
-    const bool                   withLamps = false;
-    std::vector<CorridorSegment> segments  = build_corridor_segments(m_corridor_alignment, withLamps, paths);
-#endif
+    std::vector<CorridorSegment>   segments = build_corridor_segments(m_corridor_alignment, withLamps, paths, &signs);
     std::vector<CorridorPlacement> places;
     places.reserve(segments.size());
     size_t corridorDraws = 0;
-#ifdef SWISH_DEBUG_UI
     m_signalLenses.clear();
-#endif
     for (const CorridorSegment& s : segments) {
-#ifdef SWISH_DEBUG_UI
         for (const SignalLens& l : s.signals) m_signalLenses.push_back({places.size(), l});  // index = upload order
-#endif
         renderer.add_corridor_segment(s.mesh, s.draws);
         places.push_back(placement_of(s));
         corridorDraws += s.draws.size();
     }
-#ifdef SWISH_DEBUG_UI
     {  // D5: the skyline card is its own segment; the driver places it each frame
         CorridorSegment sky = skyline_segment(m_corridor_alignment);
         if (!sky.mesh.empty()) {
@@ -303,9 +294,8 @@ void App::build_road_scene(Renderer& renderer) {
                   << " ramps, " << ns.size() << " segments, " << nd << " draw calls (N2b work zones " << wzd << ")"
                   << std::endl;
     }
-#endif
     m_corridor.set_segments(std::move(places));
-    m_corridor.set_paths(std::move(paths));  // C3: drivable; empty in release
+    m_corridor.set_paths(std::move(paths));  // C3: drivable diamonds, ramps and service roads
     std::cout << "[corridor] " << segments.size() << " segments, " << corridorDraws << " draw calls" << std::endl;
 
     // Setup POV camera on the eastbound LIE
@@ -485,8 +475,8 @@ void App::load_car() {
     {
         // Position/heading/lane come from the corridor's west end rather than
         // a hardcoded pose. Corridor bounds own the lateral clamp.
-        m_corridor.place_at_start(*m_car);  // debug: SWISH_SPAWN moves it (CorridorDriver::spawn_from_env)
-#ifdef SWISH_DEBUG_UI
+        m_corridor.place_at_start(*m_car);  // SWISH_SPAWN moves it (CorridorDriver::spawn_from_env)
+        // Screenshot hooks, both builds: release shots need the same views as debug (batch 4B).
         if (const char* cam = std::getenv("SWISH_CAMERA"))  // screenshots: "chase", "hood", "helicopter", ...
             for (CameraMode m = CameraMode::Cockpit; m != CameraMode::Count;
                  m            = static_cast<CameraMode>(static_cast<int>(m) + 1))
@@ -494,13 +484,14 @@ void App::load_car() {
         if (const char* h = std::getenv("SWISH_HELI")) {  // screenshots: "radius_m,yaw_deg,pitch_deg" (overheads)
             float r = 55.0f, yaw = 0.0f, pitch = 0.0f;
             std::sscanf(h, "%f,%f,%f", &r, &yaw, &pitch);
-            m_camera_ctl.set_heli(util::units::m(r), yaw, pitch);
+            if (!std::isfinite(r) || !std::isfinite(yaw) || !std::isfinite(pitch)) r = 55.0f, yaw = pitch = 0.0f;
+            m_camera_ctl.set_heli(util::units::m(r), yaw, pitch);  // set_heli clamps radius and pitch
         }
         if (const char* tod = std::getenv("SWISH_TOD")) {  // screenshots: TimeOfDay index (4 = Evening / dusk)
             m_renderer->debug_params().skyProcedural = true;
-            m_renderer->debug_params().timeOfDay     = std::atoi(tod);
+            constexpr int kMaxTod                    = static_cast<int>(TimeOfDay::Count) - 1;
+            m_renderer->debug_params().timeOfDay     = std::clamp(std::atoi(tod), 0, kMaxTod);
         }
-#endif
     }
 
     // Rebuild material descriptors to include the car's textures.

@@ -66,19 +66,22 @@ sed 's|"library_path": ".*"|"library_path": "../../../Frameworks/libMoltenVK.dyl
 echo "==> making the binary self-contained (dylibs -> Frameworks, @rpath references)"
 # LC_RPATH entries of the binary (the SDK lib dir and /opt/homebrew/lib on this machine). @rpath names are resolved
 # against them while copying, and then the entries are removed so nothing points outside the bundle.
-rpaths="$(otool -l "$bin" | awk '/cmd LC_RPATH/{f=1} f && /path /{print $2; f=0}')"
+# Read whole lines (`path <p> (offset N)`) so an rpath containing spaces stays one entry; bash 3.2 has no mapfile.
+rpaths=()
+while IFS= read -r line; do rpaths+=("$line"); done < <(
+    otool -l "$bin" | sed -En '/cmd LC_RPATH/{n;n;s/^[[:space:]]*path (.*) \(offset [0-9]+\)$/\1/p;}')
 resolve() {  # on-disk file for an install name
     local dep="$1" dir
     case "$dep" in
         @rpath/*)
-            for dir in $rpaths; do
+            for dir in ${rpaths[@]+"${rpaths[@]}"}; do
                 [ -f "$dir/${dep#@rpath/}" ] && { echo "$dir/${dep#@rpath/}"; return; }
             done
             echo "cannot resolve $dep" >&2; exit 1 ;;
         *) echo "$dep" ;;
     esac
 }
-for r in $rpaths; do install_name_tool -delete_rpath "$r" "$bin"; done
+for r in ${rpaths[@]+"${rpaths[@]}"}; do install_name_tool -delete_rpath "$r" "$bin"; done
 install_name_tool -add_rpath "@executable_path/../Frameworks" "$bin"
 
 # Walk the binary and every bundled dylib until no outside reference is left (each copied dylib may pull more).
@@ -104,7 +107,7 @@ while [ "$changed" = 1 ]; do
                 install_name_tool -change "$dep" "@rpath/$base" "$f"
                 changed=1
             fi
-        done < <(otool -arch arm64 -L "$f" | tail -n +2 | awk '{print $1}')
+        done < <(otool -arch arm64 -L "$f" | tail -n +2 | sed -E 's/^[[:space:]]+(.*) \(compatibility version .*$/\1/')
     done
 done
 

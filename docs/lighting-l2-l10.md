@@ -139,3 +139,139 @@ The spot-light loop, `SpotLightData` and the upload are still wholly debug-only,
 7. Headlights at midnight: light on the road with a cutoff above; lane markings brighten ahead of the car and fade to the sides.
 8. Rain at 0 and 1 in at least noon and midnight; tick "Rain wets the car's exterior" and judge it.
 9. The lab (`SWISH_LAB=1 make debug`) still works, now with the six presets.
+
+## Tuning notes: glossy car paint (VR-13, 2026-11-26)
+
+The car read as grey clay at noon. Measured on the side door (pre-exposed HDR, debug build): the specular terms were
+0.017 against 0.043 for everything else, and the mirror environment there was a soft blue-grey gradient. The cause is the
+asset's paint: `rsVehicle_Exterior_mm_ext1` has `metallicFactor` 0.315, `roughnessFactor` 0.157 and a 0.46 grey base
+colour, so 68% of it is Lambert diffuse, which looks the same from every angle. The clear coat was 0.35 strength,
+on every car material.
+
+| Knob | Where | Debug | Release | Range | What it does |
+|---|---|---|---|---|---|
+| Paint finish | Car showcase panel (`paintFinish`) | 2 Metallic | 0 (looks not applied) | 0-5 | Metallic: metalness 0.7, roughness x1.8, flakes 0.45 |
+| Paint clearcoat | "Lighting L3-L10", Materials (`paintClearcoat`) | 1.0 | 0.35 | 0-1 | Coat strength on body paint only; gloss finishes take it too |
+| Clearcoat mul | "Clearcoat / Flake" (`clearcoatMul`) | 1.0 | 1.0 | 0-2 | Multiplies every coat, paint included |
+| Clearcoat roughness | same (`clearcoatRoughness`) | 0.045 | 0.045 | 0.01-0.3 | Coat lobe and env mip; keep below 0.08 or the coat goes satin |
+
+Base layer split, for metalness $m$ and base colour $\rho$:
+$$F_0 = 0.04\,(1-m) + \rho\,m,\qquad L_\text{diffuse} = (1-m)\,(1-F)\,\frac{\rho}{\pi}\,E$$
+At $m = 0.315$, $\rho = 0.46$: diffuse weight 0.685, $F_0 = 0.17$. At $m = 0.7$: diffuse weight 0.30, $F_0 = 0.33$, so
+most of the light now follows the view (silver metallic).
+
+Coat on top (strength $s$, roughness 0.045, dielectric $F_0 = 0.04$):
+$$L = (1 - F_c)\,L_\text{base} + s\,L_\text{env}(R)\,(0.04\,A + B),\qquad F_c = s\,\big(0.04 + 0.96\,(1 - N\cdot V)^5\big)$$
+$A, B$ are the split-sum LUT terms. A real coat is a whole layer, so $s = 1$; at 0.35 the grazing reflection could
+never pass 35%.
+
+What to look at: noon side view (lower body darker than the shoulder, sky blue on the upper panels, flake glints
+on the front wing), golden hour and dusk (warm sky in the roof and deck, no white blow-out). Measured spec share on
+the door: 28% before, 67% after. The car's IBL holds only the sky, so trees and rails never appear in the paint;
+that needs a local probe (`FV-28`).
+
+Sources: Pharr, Jakob and Humphreys, *Physically Based Rendering*, 4th ed., ch. 9.5 (layered BSDFs);
+Burley, "Physically Based Shading at Disney", SIGGRAPH 2012 course notes; Google Filament, "Clear coat model"
+(Kelemen-style coat over a base lobe); Günther et al., "Effective Acquisition of Car Paint", Univ. Bonn / MPI, VMV 2005.
+
+## Tuning notes: car contact shadow and clean shadow edge (FV-08, VR-14, 2026-11-26)
+
+The car's sun shadow had a stair-stepped, dithered edge, and the old 8-ray box occlusion under the car made
+faceted, lopsided bands up to 3 m out. Both are debug-only paths (PCSS and the car box), so release is unchanged.
+
+| Knob | Where | Debug | Range | What it does |
+|---|---|---|---|---|
+| Sun shadow min blur | "Shadows" header (`shadowMinBlur`, TOML `[car_shadow] min_blur`) | 1.5 texels | 0.5-4 | Smallest PCSS filter radius. Below 1 the texel grid shows; 2+ looks out of focus |
+| Car contact AO | same (`carAo`, `[car_shadow] car_ao`) | 0.8 | 0-1 | How dark the sky the car's box hides is. 0 = off; 1 = the blocked sky goes fully black |
+| Grounding shadow | Car showcase (`groundingShadow`) | on | on/off | Turns the car box off (this AO and the area-light grounding) |
+| Light size (PCSS) | "Shadows" (`shadowLightSize`) | 2.0 | 0-20 | Blocker-search radius (x4 texels); 0 = no sun shadow filtering in debug |
+
+**Bilinear PCF tap.** Each of the 16 Poisson taps compares the 2x2 texels around it (one `textureGather`) and blends the
+four results with the tap's sub-texel position $f$:
+$$v = \operatorname{lerp}\big(\operatorname{lerp}(c_{00}, c_{10}, f_x),\ \operatorname{lerp}(c_{01}, c_{11}, f_x),\ f_y\big),\qquad c = [z - b \le d]$$
+A binary tap jumps by 1/16 when it crosses a texel edge, which draws the texel grid. The blended tap changes
+continuously, so the edge becomes a ramp about $2r$ texels wide.
+
+**Car contact AO.** The share of the sky's cosine-weighted irradiance the car's box hides from a road point is the box's
+form factor. For a point below the box bottom it is the sum over the faces the point sees (bottom, plus the end and the side
+it is outside of), each by Lambert's polygon formula:
+$$F = \frac{1}{2\pi}\sum_{\text{faces}}\Big|\sum_{i} \gamma_i\,\big(\mathbf n\cdot\hat{\mathbf c}_i\big)\Big|,\qquad \gamma_i = \arccos(\mathbf v_i\cdot\mathbf v_{i+1}),\quad \hat{\mathbf c}_i = \frac{\mathbf v_i\times\mathbf v_{i+1}}{|\mathbf v_i\times\mathbf v_{i+1}|}$$
+The sky term then keeps $V = 1 - k\,F$ with $k$ = `carAo`. Under the middle of the car $F \to 1$ (box bottom at 0.12 m), at the
+sill $F \approx 0.5$, and it falls to about 0.2 at 1 m out. Combined with SSAO by $\min(\text{ssao}, V)$, not a product, because
+both see the same body.
+
+What to look at: noon chase (the shadow edge is a smooth ramp with no stair-steps or speckle); golden hour and dusk side and
+chase (a dark band right under the sill and bumper, fading out over about 1 m). **Known limit:** at noon the inside of any
+sun shadow on near asphalt is still black. That is not the car: with the car AO and SSAO both off it is still black. The sky
+fill is about 6-8% of direct sun, about 0.005 after exposure, and the composite contrast clamps display luma below 0.054 to
+zero (`FV-31`).
+
+Sources: Baum, Rushmeier and Winget, "Improving Radiosity Solutions Through the Use of Analytically Determined Form-Factors",
+SIGGRAPH 1989 (Cornell); J. R. Howell, *A Catalog of Radiation Heat Transfer Configuration Factors*, Univ. of Texas at Austin
+(polygon and parallel-rectangle factors); Reeves, Salesin and Cook, "Rendering Antialiased Shadows with Depth Maps",
+SIGGRAPH 1987 (PCF); R. Fernando, "Percentage-Closer Soft Shadows", NVIDIA, SIGGRAPH 2005 sketch.
+
+## Tuning notes: noon shadow fill and brake-lamp glow (FV-31, FV-19, 2026-11-26)
+
+**Shadow fill.** At noon every sun shadow on near asphalt was pure black. Three causes stacked, found by experiment
+(debug colours from `lighting.frag` on the Arch box, noon chase `lie,12000`):
+1. **The contrast grade clipped.** Contrast pivots on display luma $d$ at 0.5, and the linear stretch $(d - 0.5)\,c + 0.5$ is
+   zero for $d < 0.5 - 0.5/c = 0.054$. AgX maps an exposed 0.005 to $d = 0.055$, so every shadow under about 0.005 went to 0.
+   With contrast 1.0 the shadow came back, but only to (1, 2, 4) of 255: the grade was not the whole story.
+2. **The sky was half as bright as a real clear sky.** With the sun off (`sunShadow = 0`) the open road was lit by the sky alone.
+   The single-scatter model with a 1.2 multiple-scattering lift gives 6,500 lux of diffuse light on the ground at 60 degrees;
+   the IES clear-sky formula gives 15,200 lux, and the zenith (1,560 nits) was half the CIE clear-sky value (about 3,200 nits).
+3. **The car hides the sky.** Most of the dark patch behind the car in the chase view is road *under* the rear overhang:
+   the camera looks under the bumper, where the car's box form factor is near 1. That part is meant to be dark.
+
+| Knob | Where | Value | Range | What it does |
+|---|---|---|---|---|
+| Multiple-scattering lift | `ATM_MS_LIFT` (`shaders/common/atmosphere.glsl`) = `kAtmMultiScatter` (`src/utils/light/Atmosphere.h`) | 2.4 (was 1.2) | 1.5-3 | Scales all scattered skylight. Keep the GLSL and C++ values equal; the test pins the result to the IES formula ±30 % |
+| Contrast | "Grade" (`contrast`) | 1.12 | 0-2 | Slope at display mid-grey. Now an S-curve: the ends stay at 0 and 1, so nothing clips |
+| IBL diffuse | "Reflection" (`ibl_diffuse`) | 1.30 | 0-3 | Unchanged. With the corrected sky, 1.0 is the physical value; 1.3 gives about 20 % fill at noon |
+
+Clear-sky diffuse illuminance on a horizontal surface (IES Lighting Handbook, daylight availability), sun elevation $\alpha$:
+$$E_{kh} = 0.8 + 15.5\,\sqrt{\sin\alpha}\ \text{klx},\qquad E_{dn} = 127.5\,e^{-0.21/\sin\alpha}\ \text{klx (direct normal)}$$
+At $\alpha = 60^\circ$: $E_{kh} = 15.2$ klx against $E_{dn}\sin\alpha = 86.8$ klx, a fill of 17.5 %. The model now gives:
+
+| Sun elevation | Model, lift 1.2 | Model, lift 2.4 | IES clear sky |
+|---|---|---|---|
+| 6° | 3,300 lux | 6,600 lux | 5,800 lux |
+| 30° | 5,800 lux | 11,700 lux | 11,800 lux |
+| 60° | 6,500 lux | 13,000 lux | 15,200 lux |
+
+The contrast S-curve, with $d$ the display-encoded luma and $c$ the contrast:
+$$s = \tfrac12\,\big(2\min(d,\,1-d)\big)^{c},\qquad d' = \begin{cases} s & d < 0.5\\ 1 - s & d \ge 0.5\end{cases}$$
+It has slope $c$ at $d = 0.5$ (mid-tones look as before), keeps $d' = 0$ only at $d = 0$, and $c = 1$ is the identity.
+
+What to look at: noon side (the car's shadow on the road is dark grey with the asphalt grain visible), noon chase (distant
+overpass shadows have detail; directly under the bumper stays darkest), dawn and dusk (no wash-out; the exposure absorbs the
+brighter sky). **Known limit:** the shadow fill is very blue (sRGB about (3, 8, 15) in the noon side shadow). A grey lift
+keeps the deep blue of single Rayleigh scattering; a real sky is paler because of multiple scattering and light bounced off
+the ground (`FV-33`).
+
+**Brake-lamp glow.** At night under braking the road went red several metres behind the car, and so did the median wall.
+
+| Knob | Where | Debug | Range | What it does |
+|---|---|---|---|---|
+| Tail/brake cone | "Car lights" (`carTailOuterDeg`, TOML `[car_lights] tail_outer_deg`) | 15° (was 70°, the asset's cone) | 5-90° | Outer half-angle of the tail and brake spot lights; the inner edge is half of it |
+| Brake flux | same (`carBrakeLumens`) | 300 lm | 0-1000 | Unchanged: $I = \Phi/\pi = 95$ cd per lamp, inside SAE J586 (80-300 cd) and ECE R7 S1 (60-185 cd) |
+| Brake lens luminance | `lensNitsBrake` (`DebugParams.h`) | 12,000 | — | Unchanged; see the check below |
+
+- **Cause: the cone.** A stop lamp's photometric field is $\pm 10^\circ$ vertical and $\pm 20^\circ$ horizontal (SAE J586, ECE R7);
+  the lens optics throw almost nothing at the road. The spot light had a 70° outer cone and a 35° inner one, so the road 1-2 m
+  behind got the full on-axis intensity. With the lamp at height $h = 0.59$ m, a road point at distance $d$ gets
+  $$E(d) = \frac{I\,\cos\theta_i}{r^2} = \frac{I\,h}{(d^2 + h^2)^{3/2}}$$
+  which is 12 lux at 2 m for the two brake lamps, about as much as the street lighting. With a 15° cone the road nearer than
+  $h/\tan 15^\circ = 2.2$ m gets nothing, and the peak is about 3 lux at 3.4 m, masked by the street lamps.
+- **Not the cause: the lens brightness.** The brake emitter is $0.133 \times 0.083$ m (projected area $A \approx 0.005$-$0.011$ m²),
+  and the red tint gives luminance $Y = 12{,}000 \times 0.26 = 3{,}100$ cd/m². So $I = Y A \approx 16$-$34$ cd, under the 60-80 cd
+  minimum. Lowering it would make the lamp too weak by regulation.
+- **Not changed: the white core and red halo.** At the night exposure the bar is hundreds of times display white, so AgX takes
+  it to white (as a camera sensor clips) and the bloom (capped at 16 per pixel, fix 5) spreads about 1-9 % of it. That is the
+  look of a camera at that exposure, not a bug.
+
+Sources: IES Lighting Handbook, 10th ed., ch. "Daylighting" (clear-sky availability formulas); CIE S 011/E:2003, *Spatial
+distribution of daylight: CIE standard general sky*; Hillaire, "A Scalable and Production Ready Sky and Atmosphere Rendering
+Technique", EGSR 2020 (why single scattering underestimates the sky); SAE J586 (stop lamps) and J585 (tail lamps); UNECE
+Regulation No. 7 (position, stop and end-outline lamps), photometric tables in Annex 4.

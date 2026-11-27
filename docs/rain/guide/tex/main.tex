@@ -1,0 +1,89 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,decorations.pathmorphing,fit,shapes.multipart,shapes.geometric,matrix,backgrounds,patterns,angles,quotes}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\definecolor{codebg}{RGB}{247,247,250}
+\definecolor{codekw}{RGB}{0,70,150}
+\definecolor{codestr}{RGB}{140,20,20}
+\definecolor{codecm}{RGB}{100,100,100}
+\definecolor{wet}{RGB}{40,110,170}
+\definecolor{asph}{RGB}{70,72,78}
+\definecolor{lamp}{RGB}{230,150,40}
+\lstdefinelanguage{GLSL}{
+  morekeywords={void,float,int,uint,bool,vec2,vec3,vec4,ivec2,mat3,mat4,sampler2D,uniform,in,out,inout,const,return,if,else,for,layout,struct,discard,highp},
+  morekeywords=[2]{mix,clamp,smoothstep,texture,textureLod,dot,normalize,length,max,min,pow,exp,sqrt,abs,fract,floor,step,reflect,refract,sin,cos,saturate,texelFetch,cross},
+  sensitive=true, morecomment=[l]{//}, morecomment=[s]{/*}{*/}, morestring=[b]"
+}
+\lstdefinestyle{sw}{
+    backgroundcolor=\color{codebg}, basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{codekw}\bfseries, keywordstyle=[2]\color{wet},
+    stringstyle=\color{codestr}, commentstyle=\color{codecm}\itshape,
+    numbers=left, numberstyle=\tiny\color{gray}, numbersep=8pt,
+    frame=single, rulecolor=\color{gray!40}, breaklines=true,
+    showstringspaces=false, tabsize=2, xleftmargin=1.2em, framexleftmargin=1.2em,
+    columns=fullflexible, keepspaces=true
+}
+\lstset{style=sw}
+\usepackage[most]{tcolorbox}
+\newtcolorbox{layman}{colback=yellow!8, colframe=yellow!55!black, title={In plain words}, fonttitle=\bfseries, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt}
+\newtcolorbox{remark}{colback=gray!6, colframe=gray!55!black, title={Remark}, fonttitle=\bfseries, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt}
+\newtcolorbox{swish}{colback=green!5, colframe=green!40!black, title={In Swish today}, fonttitle=\bfseries, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt}
+\newtcolorbox{decision}{colback=blue!4, colframe=blue!45!black, title={Engineering decision}, fonttitle=\bfseries, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt}
+\newtcolorbox{step}[1]{colback=orange!6, colframe=orange!70!black, title={#1}, fonttitle=\bfseries, boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt}
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{cleveref}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\itshape Swish: Making It Rain}
+\fancyhead[R]{\small\itshape \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\setlength{\headheight}{14pt}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\unit}[1]{\,\mathrm{#1}}
+\newcommand{\file}[1]{\texttt{\small #1}}
+\newcommand{\lab}[1]{\textsc{[#1]}}
+\title{\vspace{-1.5cm}\textbf{Swish: Making It Rain}\\[4pt]
+\large A working guide to realistic real-time rain on a night highway:\\ physics, rendering, what is built, and what to build next}
+\author{Largely AI-generated (Claude); owner review pending}
+\date{26 November 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent Swish is named for the sound of tyres on a wet road, so rain is the project's signature. This guide explains, from first principles, what makes rain look real from the driver's seat and how to get there on Swish's renderer (Vulkan 1.3, deferred shading, image-based lighting plus screen-space reflections, no hardware ray tracing). Each chapter has four layers: a plain-words explanation, the physics or rendering mathematics with derivations, what Swish already does (checked against the source on 26 November 2026), and example code with an achievable next step. The mathematics covers the raindrop size distribution and fall speed, streak geometry seen from a moving car, extinction and glow in rain, why wet asphalt darkens and turns into a mirror at grazing angles, why lamp reflections stretch into streaks, ripples and splashes, drops on glass, and tyre spray. The guide ends with twelve ordered build steps, each with a demo you can see, and a table of engineering decisions. Statements are labelled: \lab{fact} is backed by a cited source, \lab{practice} is a widely used technique, \lab{reasoning} is this guide's own argument or derivation and is untested in Swish. Code listings are illustrations to adapt. They are not in the repository and have not been compiled.
+\end{abstract}
+\tableofcontents
+\newpage
+\input{s1}
+\input{s2}
+\input{s3}
+\input{s4}
+\input{s5}
+\input{s6}
+\input{s7}
+\input{s8}
+\input{s9}
+\input{bib}
+\end{document}

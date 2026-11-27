@@ -16,7 +16,7 @@ using swish::util::units::m;
 namespace {
 
 const CorridorNetwork& net() {
-    static const CorridorAlignment lie = [] {
+    static CorridorAlignment lie = [] {  // the network sets its verge holes (FV-12/13)
         CorridorAlignment a;
         a.load(ASSET_DIR "corridor/lie_corridor_full.bin");
         return a;

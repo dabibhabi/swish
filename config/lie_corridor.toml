@@ -181,6 +181,11 @@ smooth_m = 300.0             # low-pass window (despikes bridges and cuttings)
 max_grade = 0.05             # AASHTO Green Book: 3-5 % for freeways in rolling terrain
 design_speed_mps = 31.3      # 70 mph
 max_vertical_accel = 0.6     # m/s^2, about 0.06 g: felt, never airborne
+# QN-05 hand profile, real lon ranges (the DEM is ground, the LIE is not): [lo, hi, kind, h_m].
+# "viaduct" = ground + h (LIC viaduct, 21st St to Van Dam St; 9 m deck is a guess, measure later);
+# "cut" = level, linear between the ground at the row ends (Greenpoint Ave to the BQE: keeps the
+# Calvary Cemetery hill, DEM 29 m, from lifting the LIE into the BQE); h unused.
+profile = [[-73.9515, -73.9350, "viaduct", 9.0], [-73.9340, -73.9128, "cut", 0.0]]
 # Superelevation: e = clamp(bank_fraction * v^2 / (g R), +/- max_bank).
 bank_fraction = 0.4          # share of lateral acceleration carried by the cross slope
 max_bank = 0.06              # AASHTO e_max for a snow-and-ice state

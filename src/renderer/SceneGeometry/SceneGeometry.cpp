@@ -75,6 +75,9 @@ bool isCulled(const DrawCall& dc, const CullParams& cull, const Vec3& originOffs
     const Vec3  c = Vec3(dc.model * Vec4(dc.boundsCenter, 1.0f)) + originOffset;
     const float d = glm::length(c - cull.cameraPos);
     if (d - r > cull.maxDistance) return true;
+    // VR-11: a tree mesh batch wholly past its switch band, or a card batch wholly inside it, is the other LOD's job
+    const float lod = dc.treeLod.x, band = dc.treeLod.y;
+    if ((lod > 0.0f && d - r > lod + band) || (lod < 0.0f && d + r < -lod - band)) return true;
 
     // Planes point inward; the sphere is outside when its signed distance is < -r.
     return cull.useFrustum && util::geometry::sphere_outside_frustum(cull.planes, c, r);
@@ -155,7 +158,8 @@ void SceneGeometry::record_draws(VkCommandBuffer cmd, const ScenePipeline& pipel
         // the global debug multiplier, unless a per-slot override is enabled.
         // paint.zw (flake cell scale/jitter) are shared across every draw — not
         // per-material — so they're broadcast in from the caller's `paint` args.
-        float clearcoat = default_clearcoat_strength(dc.material) * paint.clearcoatMul;
+        float clearcoat =
+            (dc.isPaint ? paint.paintClearcoat : default_clearcoat_strength(dc.material)) * paint.clearcoatMul;
         float flake =
             (dc.isPaint ? paint.paintFlakeDensity : default_flake_density(dc.material)) * paint.flakeDensityMul;
 
@@ -174,10 +178,16 @@ void SceneGeometry::record_draws(VkCommandBuffer cmd, const ScenePipeline& pipel
         pushData.paint = Vec4(clearcoat, flake, flakeScale, flakeJitter);
         pushData.extra = Vec4(dc.emissiveNits * (dc.selfLit ? selfLitScale : emissiveScale), dc.retro, dc.surfaceWet,
                               road || dc.surface != 0 ? paint.rutUvTile : 0.0f);
-#ifdef SWISH_DEBUG_UI
         pushData.pave  = Vec4(dc.surface, dc.arc0, paint.jointSpacing, paint.reflectorSpacing);
         pushData.pave2 = Vec4(paint.polish, paint.wear, paint.sealant, paint.rumble);
-#endif
+        if (dc.treeLod.x != 0.0f) {  // VR-11: pave.x = -2 tags tree LOD for gbuffer.frag; pave2 = camera, leaf transmit
+            pushData.pave  = Vec4(-2.0f, dc.treeLod.x, dc.treeLod.y, 0.0f);
+            pushData.pave2 = Vec4(cull.cameraPos, dc.treeLod.z);
+        }
+        if (dc.facade.x > 0.0f) {  // VR-12: facades reuse the pavement slots; pave.x = -1 tags them for gbuffer.frag
+            pushData.pave  = Vec4(-1.0f, paint.facadeGrid, paint.facadeLit, dc.facadeTile);
+            pushData.pave2 = dc.facade;
+        }
 
         vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                            sizeof(PushConstantData), &pushData);

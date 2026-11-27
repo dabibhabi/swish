@@ -1,0 +1,13 @@
+# VR-11 roadside tree meshes (debug build: src/scene/Corridor/CorridorTreeModels.cpp, docs/audit/fixes/README.md
+# section 15). Runtime TOML copied next to road.bin by CMake. Trees within `range` of the camera are low-poly meshes
+# (assets/trees/trees.glb, Quaternius CC0); beyond it the D5 crossed cards stay as the far LOD.
+
+[trees]
+enabled      = true
+range        = 250.0               # m: mesh inside, card beyond (camera to fragment distance)
+fade         = 20.0                # m: dithered crossfade over range +- fade (no pop, no overlap)
+lateral      = 100.0               # m: only trees this near the centreline get a mesh (the rest stay cards)
+transmission = 0.5                 # leaf transmission [0, 1]: sunlight through to a leaf's unlit side
+bark_tint    = [0.42, 0.42, 0.46]   # x bark texture (grey-brown, not the stylised orange-brown)
+leaf_tint    = [0.62, 0.68, 0.5]   # x leaf texture: summer oak / maple green, less saturated than the kit
+pine_tint    = [0.55, 0.62, 0.5]   # x needle texture: pitch pine

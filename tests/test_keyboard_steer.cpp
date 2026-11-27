@@ -237,3 +237,26 @@ TEST_CASE("keyboard frame: ramped throttle builds, and DOWN drops the throttle a
     CHECK(f.throttle == 0.f);
     CHECK(f.brake == Approx(5.f * kDt));
 }
+
+// CA-03: the bicycle model's front slip is linear (alpha_f = x - delta), so the assist must invert x, not atan(x).
+TEST_CASE("keyboard assist: small-angle travel zeroes the bicycle front force even at a 30 deg slide",
+          "[input][keyboard][assist]") {
+    KeyboardSteerParams p;
+    p.assist = 1.f;
+    const CarParams  car;
+    const TireParams tire;
+    const float      vx = 30.f, vl = -vx * std::tan(30.f * util::units::kPi / 180.f), r = 0.f;
+    const float      capF        = car.tireMu * car.mass * car.gravity * tire.b / (tire.a + tire.b);
+    const auto       front_force = [&](float deg) {
+        return axle_lateral_forces(vx, vl, r, deg * util::units::kPi / 180.f, car, tire).front;
+    };
+    // lock 45 deg: the small-angle command (-33.1 deg) is larger than the 30 deg slide and must not be clamped.
+    const float exact = keyboard_steer_deg(0.f, vx, vl, r, tire.a, 2.f, 45.f, p);                       // atan (old)
+    const float small = keyboard_steer_deg(0.f, vx, vl, r, tire.a, 2.f, 45.f, p, /*smallAngle=*/true);  // new
+    CHECK(small < exact);                               // the linear angle is the larger one: tan(b) > b
+    CHECK(std::abs(front_force(small)) < 1.f);          // newtons: slip is exactly cancelled
+    CHECK(std::abs(front_force(exact)) > 0.7f * capF);  // the old angle left ~75 % of the peak front force
+    // the flag is off by default and changes nothing below ~10 deg of slide
+    CHECK(keyboard_steer_deg(0.f, 30.f, -5.3f, -0.35f, tire.a, 2.f, 30.f, p) ==
+          keyboard_steer_deg(0.f, 30.f, -5.3f, -0.35f, tire.a, 2.f, 30.f, p, false));
+}

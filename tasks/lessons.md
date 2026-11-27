@@ -102,3 +102,6 @@ defaults to one `AskUserQuestion` per question (`~/.claude/skills/grilling/SKILL
 
 **Rule for myself:** every worktree-agent prompt starts with "FIRST run `git checkout -b <name> <base-branch>` and
 verify HEAD", and names the branch to merge in the report.
+
+## 2026-11-26 — If a fix doesn't change the screenshot, the cause was wrong: revert it
+Three code-read causes in the realism pass were wrong (dawn block "shadow acne", navy slopes "blue lower sky", magenta dusk "missing multi-scatter"). The real causes (composite contrast crushing linear luma < 5.4 %, ozone coefficients at the wrong wavelengths) were found only by writing single terms to the screen as debug colours in an isolated copy. Rule: after a visual fix, compare the same SWISH_SPAWN/TOD shot; unchanged = revert and diagnose by experiment, never stack a second guess. Suspect the LAST stage of the frame (grade/tonemap) when several unrelated surfaces fail the same way.

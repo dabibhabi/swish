@@ -51,7 +51,7 @@ void sweep(MeshBuilder& b, const std::vector<SweepFrame>& f, float sg, float ry,
 
 std::vector<RoadStructure> road_structures(const CorridorAlignment& al) {
     std::vector<RoadStructure> out;
-    if (!al.has_terrain()) return out;
+    if (!al.has_dem()) return out;
     const double sp    = static_cast<double>(al.header().stationSpacing);
     int          cur   = 0;
     double       a     = 0.0;
@@ -59,7 +59,7 @@ std::vector<RoadStructure> road_structures(const CorridorAlignment& al) {
         if (cur != 0 && z - a >= static_cast<double>(m(nw::kMinSpan))) out.push_back({a, z, cur < 0});
     };
     for (double s = 0.0; s <= al.total_length(); s += sp) {
-        const float h = al.surface_y(s, 0.0f) - al.terrain_y(s);
+        const float h = al.surface_y(s, 0.0f) + al.dip(s) - al.terrain_y(s);  // a crossroad dip is a cut slope (C2b)
         const int   k = h > m(nw::kViaductMinH) ? 1 : h < -m(nw::kTrenchMinD) ? -1 : 0;
         if (k == cur) continue;
         close(s);

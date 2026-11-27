@@ -452,21 +452,21 @@ CorridorBridge make_bridge(const CorridorAlignment& al, const std::vector<Corrid
     b.railUnder   = x.railUnder != 0;
     b.lanes       = x.lanes;
     b.halfA       = 0.5f * x.width / std::cos(b.skew);
-    const float k = std::tan(b.skew), E = al.outer_edge(al.sample(b.s)), g = al.ground_y(b.s);
+    const float k = std::tan(b.skew), E = al.outer_edge(al.sample(b.s)), g = al.terrain_y(b.s);  // FV-12/13: DEM
     if (b.kind == CrossingKind::LieOver) {
         float lo = 1e30f;
         for (const float a : {-b.halfA, b.halfA})
             for (const float t : {-E, 0.0f, E}) lo = std::min(lo, al.surface_y(b.s + a + t * k, t));
         const float depth = b.style == BridgeStyle::Stone ? m(rb::kSpandrel) + arch_rise(2.0f * b.halfA)
                                                           : girder_depth() + m(rb::kLieCover);
-        b.yLow            = lo - depth - ft(rb::kUnderClearFt);
+        b.yLow            = std::min(lo - depth - ft(rb::kUnderClearFt), g);  // FV-13: at grade under a viaduct
         const float end   = E + m(0.5f + rb::kLieFlat) + (b.railUnder ? m(40.0f) : m(rb::kLieClimb));
         b.reach[0] = b.reach[1] = end;
     } else {
-        float hi = g;
+        float hi = al.ground_y(b.s);
         for (const float a : {-b.halfA, 0.0f, b.halfA})
             for (const float t : {-E, 0.0f, E}) hi = std::max(hi, al.surface_y(b.s + a + t * k, t));
-        b.yLow           = hi + ft(clearFt);
+        b.yLow           = std::max(hi + ft(clearFt), g);  // FV-12: over a cut, at the ground on top
         const float seat = b.yLow - m(rb::kBearingH + rb::kCapH) - g;
         for (const int i : {0, 1}) {
             const float o   = sr_outer(al, paths, b.s, i ? +1 : -1);
@@ -566,7 +566,7 @@ void emit_bridge(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorAli
     const auto            sm = al.sample(br.s);
     const Vec3            O(static_cast<float>(sm.x - ox), 0.0f, static_cast<float>(sm.z - oz));
     const Vec3            f(sm.tx, 0.0f, sm.tz), r(-sm.tz, 0.0f, sm.tx);
-    const float           k = std::tan(br.skew), E = al.outer_edge(sm), g = al.ground_y(br.s);
+    const float           k = std::tan(br.skew), E = al.outer_edge(sm), g = al.terrain_y(br.s);  // FV-12/13: DEM
     const float           T = E + h.grassExtent, A = br.halfA, hw = 0.5f * m(rb::kCapW);
     const bool            stone = br.style == BridgeStyle::Stone;
     const double          sp    = static_cast<double>(h.stationSpacing);
@@ -662,27 +662,29 @@ void emit_bridge(MeshBuilder& b, std::vector<DrawCall>& draws, const CorridorAli
             const float v    = std::abs(a) <= T ? corridor_verge_y(al, paths, side, br.s + a * k + tw, std::abs(a)) : g;
             return v + m(0.3f);
         };
-        batch(b, draws, stone ? kStone : look.concrete, stone ? MAT_STONE : MAT_CONCRETE, -1.0f, [&] {
-            for (const float sg : {-1.0f, 1.0f}) {
-                const float t0 = sg * A, t1 = sg * (A + wt);
-                for (size_t i = 0; i + 1 < ka.size(); ++i) {
-                    const float         a0 = ka[i], a1 = ka[i + 1], am = 0.5f * (a0 + a1);
-                    const float         d = deck_at(am) > -1e29f ? gt * sg * A : 0.0f;  // seat follows the deck's grade
-                    const float         y0 = std::max(top_at(am, sg * A) + d, yu(std::abs(am)) + m(0.3f));
-                    std::array<Vec3, 8> q;
-                    for (int c = 0; c < 8; ++c) {
-                        const float a = c & 1 ? a1 : a0;
-                        q[c] = Fu.P(a, c & 2 ? t1 : t0, c & 4 ? y0 : (br.net ? br.yLow : yu(std::abs(a))) - m(0.6f));
-                    }
-                    hexa(b, q, stone ? m(rb::kStoneTile) : 4000.0f);
-                }
-            }
-            if (br.railUnder)  // end walls close the cut
+        if (br.yLow < g)  // FV-13: no pit to retain where the street passes under a viaduct at grade
+            batch(b, draws, stone ? kStone : look.concrete, stone ? MAT_STONE : MAT_CONCRETE, -1.0f, [&] {
                 for (const float sg : {-1.0f, 1.0f}) {
-                    const float a0 = sg * roadEnd, a1 = sg * (roadEnd + wt);
-                    box(b, Fu, std::min(a0, a1), std::max(a0, a1), -A - wt, A + wt, br.yLow - m(0.6f), g + m(0.3f));
+                    const float t0 = sg * A, t1 = sg * (A + wt);
+                    for (size_t i = 0; i + 1 < ka.size(); ++i) {
+                        const float a0 = ka[i], a1 = ka[i + 1], am = 0.5f * (a0 + a1);
+                        const float d  = deck_at(am) > -1e29f ? gt * sg * A : 0.0f;  // seat follows the deck's grade
+                        const float y0 = std::max(top_at(am, sg * A) + d, yu(std::abs(am)) + m(0.3f));
+                        std::array<Vec3, 8> q;
+                        for (int c = 0; c < 8; ++c) {
+                            const float a = c & 1 ? a1 : a0;
+                            q[c] =
+                                Fu.P(a, c & 2 ? t1 : t0, c & 4 ? y0 : (br.net ? br.yLow : yu(std::abs(a))) - m(0.6f));
+                        }
+                        hexa(b, q, stone ? m(rb::kStoneTile) : 4000.0f);
+                    }
                 }
-        });
+                if (br.railUnder)  // end walls close the cut
+                    for (const float sg : {-1.0f, 1.0f}) {
+                        const float a0 = sg * roadEnd, a1 = sg * (roadEnd + wt);
+                        box(b, Fu, std::min(a0, a1), std::max(a0, a1), -A - wt, A + wt, br.yLow - m(0.6f), g + m(0.3f));
+                    }
+            });
 
         // under-road (or track bed)
         const auto ku = knots(-dEnd, dEnd, m(2.5f));

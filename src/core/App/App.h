@@ -89,7 +89,8 @@ private:
     CameraController m_camera_ctl;
 
     // Rain (R key cycles off → light → heavy → off)
-    int m_rain_level = 0;
+    int  m_rain_level         = 0;
+    bool m_paint_look_applied = false;  // the paint finish wrote the body-paint overrides (both builds)
 
     // Windshield wipers (V cycles Off -> Intermittent -> Low -> High; scene/Entity/Wiper.h). The params
     // come from config/car.toml [wipers] at load_car; debug builds tune them live (Tunables "wiper").
@@ -108,7 +109,6 @@ private:
     bool                                 m_labMode = false;
     std::vector<LightDesc>               m_labLights;
     std::vector<util::light::RoofVolume> m_labRoofs;
-    bool                                 m_paint_look_applied = false;  // the showcase wrote the paint overrides
     KeyboardKeys                         m_controlsKeyboard{};
 
     // Driving tools (AppDrivingTools.cpp): lazily created on first use; with the panel at its
@@ -127,10 +127,10 @@ private:
     // C1 demo ramp sliders as last seen (on, ahead m, dy m) and seconds they have been still (<0 = built).
     std::array<float, 17> m_corridorKey{};
     float                 m_corridorIdle = -1.0f;
+#endif
     // C3a: signal lens draws as (corridor segment, lens) and the clock that cycles them.
     std::vector<std::pair<size_t, SignalLens>> m_signalLenses;
     double                                     m_signalClock = 0.0;
-#endif
 
     // Key table (Esc, C, R, V, G, and backtick under SWISH_DEBUG_UI), polled in order.
     std::vector<KeyBinding> m_key_bindings;
@@ -149,18 +149,19 @@ private:
     void init_key_bindings();
 
     // ── Per-frame stages, in call order (run() step 2: loop) ────────────
-    float frame_delta(float& last_frame_time) const;  // wall-clock dt, capped at 1/15 s
-    bool  debug_edit_mode() const;                    // always false in release
-    void  poll_events();                              // pollEvents + consume the resize flag
-    void  process_key_bindings();                     // walks m_key_bindings
-    void  update_car(float dt, bool debug_edit);      // drive, Y-snap, corridor, wheel visuals, wiper, renderer push
-    void  update_camera(float dt, bool debug_edit);   // CameraController::update
-    void  shutdown();                                 // reverse-order GPU cleanup
+    float frame_delta(double& last_frame_time) const;  // wall-clock dt, clamped to [0, 1/15] s
+    bool  debug_edit_mode() const;                     // always false in release
+    void  poll_events();                               // pollEvents + consume the resize flag
+    void  process_key_bindings();                      // walks m_key_bindings
+    void  update_car(float dt, bool debug_edit);       // drive, Y-snap, corridor, wheel visuals, wiper, renderer push
+    void  update_camera(float dt, bool debug_edit);    // CameraController::update
+    void  shutdown();                                  // reverse-order GPU cleanup
 
     // update_car() sub-steps
     void step_car_simulation(float dt, bool debug_edit);
     void update_wiper(float dt);  // step the wiper model; the one angle goes to the car and the renderer
     void push_car_to_renderer();
+    void step_signals(float dt);  // C3a: span-wire signal lenses cycle (props only)
 #ifdef SWISH_DEBUG_UI
     void sync_car_with_debug_panel(bool debug_edit);
     // Driving tools. step_driving_tools returns true when it drove the car this frame (gamepad
@@ -178,9 +179,9 @@ private:
     void on_cycle_rain();
     void on_cycle_wiper();
     void on_cycle_weather();
+    void on_cycle_time_of_day();  // T: next time-of-day preset (procedural sky; both builds since batch 4A)
 #ifdef SWISH_DEBUG_UI
     void on_toggle_debug_edit();
-    void on_cycle_time_of_day();     // T: next time-of-day preset (procedural sky)
     void on_cycle_render_scale();    // F3: SSAA render scale 1.0 -> 1.5 -> 2.0 (applied next frame)
     void on_toggle_hud();            // H: in-game HUD strip + minimap (C3b)
     void sync_hud(DebugParams& dp);  // C3b: speed, district, next exit, road piece, minimap route (AppHud.cpp)

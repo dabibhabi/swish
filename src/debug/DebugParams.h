@@ -43,8 +43,8 @@ constexpr T build_default(T def, std::optional<T> rel) {
 // under -DSWISH_DEBUG_UI, but the struct itself is header-only and harmless
 // to include unconditionally (it pulls in no ImGui/Vulkan symbols).
 // ══════════════════════════════════════════════════════════════════════
-// True in the debug build. Lighting L2 to L10 are "debug first": their defaults are on here and off in release,
-// so `make run` keeps its look until each item is promoted (tasks/todo.md).
+// True in the debug build. Debug-first items default on here and off in release until promoted (tasks/todo.md);
+// batches 4A/4B promoted the look and the world, so only the start time of day still keys on it.
 #ifdef SWISH_DEBUG_UI
 inline constexpr bool kDebugBuild = true;
 #else
@@ -57,6 +57,8 @@ struct DebugParams {
     float bloomThreshold =
         2.74f;  // exposed-space luminance above which bloom extracts (L1.6); 2.74 = old raw 1.77 x 1.55
     float bloomIntensity = 0.45f;  // retuned 2026-08-15 (lie preset had 1.097) — matches the release literal
+    float bloomMax =
+        16.0f;  // VR-02: exposed-luminance cap per extracted pixel (a lamp head stops blooming into a disc)
 
     // ── Auto-exposure (eye adaptation) ────────────────────────────────
     // On (the shipped default, release too): the composite exposure follows the smoothed scene luminance,
@@ -83,8 +85,8 @@ struct DebugParams {
     glm::vec3 skyZenithOvercast{0.76f, 0.79f, 0.83f};  // overcast: slightly darker grey (subtle gradient)
     glm::vec3 skyZenithClear{0.5f, 0.8f, 1.35f};       // lie preset (was 0.28,0.52,1.50) — deep azure
     float     clarity = 0.242f;                        // lie preset (was 0.0) — 0 = overcast, 1 = clear
-#ifdef SWISH_DEBUG_UI
-    int environmentHdri = 0;  // index into renderer/IBLManager/HdriCatalog.h
+    int       environmentHdri =
+        0;  // index into renderer/IBLManager/HdriCatalog.h  // index into renderer/IBLManager/HdriCatalog.h
     // Sky while it rains (any rain level): an overcast HDRI, coupled to the rain (no sun, clarity 0, EV shift).
     // 9 = Misty Morning (owner decision, rain round 3). Overrides the weather preset's HDRI and the procedural sky.
     int   rainEnvironmentHdri = 9;
@@ -96,12 +98,11 @@ struct DebugParams {
     // Rain onset: the visible sky fades from the procedural sky to the rain HDRI over this many seconds (clouds
     // rolling in). Only the background fades; the IBL light swaps at once. Clearing is smooth through the latch.
     float rainSkyFadeSeconds = 20.0f;
-    float rainSkyBlend       = 1.0f;  // runtime 0..1 (0 = procedural sky shown), written by WeatherController
-#endif
-    float sunDiscExpMin = 32.0f;   // disc sharpness at overcast
-    float sunDiscExpMax = 220.0f;  // disc sharpness at clear
-    float sunDiscStrMin = 0.242f;  // lie preset (was 0.3) — disc strength at overcast
-    float sunDiscStrMax = 0.9f;    // disc strength at clear
+    float rainSkyBlend       = 1.0f;    // runtime 0..1 (0 = procedural sky shown), written by WeatherController
+    float sunDiscExpMin      = 32.0f;   // disc sharpness at overcast
+    float sunDiscExpMax      = 220.0f;  // disc sharpness at clear
+    float sunDiscStrMin      = 0.242f;  // lie preset (was 0.3) — disc strength at overcast
+    float sunDiscStrMax      = 0.9f;    // disc strength at clear
 
     // ── Sun / directional light ───────────────────────────────────────
     glm::vec3 sunColor{1.0f, 0.95f, 0.85f};
@@ -154,9 +155,8 @@ struct DebugParams {
     float ssaoIntensity = 1.0f;     // occlusion strength multiplier
 
     // ── Shadows (single sun shadow map + depth bias) ──────────────────
-    float shadowBias = 0.0018f;  // restored 2026-08-15 — required once shadows are live (acne)
-    float shadowFloor =
-        kDebugBuild ? 0.0f : 0.25f;      // restored 2026-08-15 (lie preset 1.0 disabled shadow darkening entirely)
+    float shadowBias       = 0.0018f;    // restored 2026-08-15 — required once shadows are live (acne)
+    float shadowFloor      = 0.0f;       // no fake floor: the sky fill lights shadows (fix 18); batch 4A in release
     float shadowHalfExtent = 45000.0f;   // (legacy single-map; unused by CSM)
     float shadowDepthRange = 200000.0f;  // (legacy single-map; unused by CSM)
     float depthBiasConst   = 4.0f;       // vkCmdSetDepthBias constant factor
@@ -261,11 +261,10 @@ struct DebugParams {
     float ssaaScale          = 2.0f;   // lie preset (was 1.5) — internal supersample factor (matches kRenderScale)
     bool  ssaaApplyRequested = false;  // set by the UI "Apply" button; Renderer consumes + clears it
 
-    // ── TAA + motion blur (W9 — debug-only alternative to SSAA) ────────
-    // Reprojection TAA with per-frame sub-pixel jitter + neighborhood clamp. Off by
-    // default → the frame is identical to today until toggled. SSAA remains the
-    // shipped release AA; flip taaEnabled (+ drop SSAA scale to 1.0) to trial TAA.
-    bool  taaEnabled        = false;
+    // ── TAA + motion blur (W9) ─────────────────────────────────────────
+    // Reprojection TAA with per-frame sub-pixel jitter + neighborhood clamp, on top of SSAA.
+    // On in both builds since batch 4B: no ghosting on the car or lane paint while driving (VR-09).
+    bool  taaEnabled        = true;
     float taaHistoryBlend   = 0.9f;  // reprojected-history weight [0, 1]
     bool  motionBlurEnabled = false;
     float motionBlurScale   = 1.0f;  // velocity smear strength
@@ -341,7 +340,7 @@ struct DebugParams {
     float drvExpo            = GamepadConfig{}.steer_expo;
     bool  drvRecord          = false;  // rising edge starts a fresh clip
     bool  drvReplay          = false;  // rising edge replays the ring's recorded inputs
-    bool  drvExportRequested = false;  // one-shot: App writes build-debug/telemetry/*.csv, then clears
+    bool  drvExportRequested = false;  // one-shot: App writes <user cache>/telemetry/*.csv, then clears
     // Readouts (written by App).
     bool  drvGamepadConnected = false;
     char  drvGamepadName[64]  = "";
@@ -371,34 +370,35 @@ struct DebugParams {
     TelemetryWheel telemetryWheel[4];
     TelemetryLens  telemetryLens[4];
 
-    // ── Lighting L2 to L10 (docs/lighting-l2-l10.md). Debug first: on in `make debug`, off in `make run`. ──
-    // L2: procedural sky + time of day. Off = the HDRI weather presets, exactly as before.
-    bool  skyProcedural = kDebugBuild;
-    int   timeOfDay     = 2;     // TimeOfDay index (Noon). T key or the panel; applying it fills the fields below
-    float turbidity     = 2.5f;  // haze: 2 = very clear, 10 = hazy
-    float cloudCover    = 0.3f;  // 0 clear .. 1 overcast. The weather preset (G key) sets it
-    float moonLux       = 0.0f;  // moonlight at the ground; a full moon is about 0.2
-    bool  skyStars      = true;
-    bool  lampsOn       = false;  // street lamps and car lights (set by the time of day)
-    util::light::SkyParams sky;   // what the sky shader gets; filled by WeatherController each frame
+    // ── Lighting L2 to L10 (docs/lighting-l2-l10.md). The look items are on in both builds since batch 4A. ──
+    // L2: procedural sky + time of day. Off = the HDRI weather presets.
+    bool skyProcedural = true;
+    int  timeOfDay = kDebugBuild ? 2 : 3;  // TimeOfDay index; release starts at golden hour (owner). T key or the panel
+    float                  turbidity  = 2.5f;  // haze: 2 = very clear, 10 = hazy
+    float                  cloudCover = 0.3f;  // 0 clear .. 1 overcast. The weather preset (G key) sets it
+    float                  moonLux    = 0.0f;  // moonlight at the ground; a full moon is about 0.2
+    bool                   skyStars   = true;
+    bool                   lampsOn    = false;  // street lamps and car lights (set by the time of day)
+    util::light::SkyParams sky;                 // what the sky shader gets; filled by WeatherController each frame
     // L3: sun shadows.
-    bool  shadowStableFit  = kDebugBuild;                 // stable light up vector + texel snapping of the cascades
-    float cascadeBlend     = kDebugBuild ? 0.12f : 0.0f;  // fraction of a cascade blended into the next (0 = hard pick)
-    float sunAngularRadius = 0.00465f;                    // radians (0.27 degrees); PCSS penumbra width
+    bool  shadowStableFit  = true;      // stable light up vector + texel snapping of the cascades
+    float cascadeBlend     = 0.12f;     // fraction of a cascade blended into the next (0 = hard pick)
+    float sunAngularRadius = 0.00465f;  // radians (0.27 degrees); PCSS penumbra width
     // L4: materials.
-    bool  energyCompensation = kDebugBuild;                // multiscatter GGX energy compensation
-    float paintFlakeDensity  = kDebugBuild ? 0.3f : 0.0f;  // metallic flakes in the body paint (L4.3); 0 = off
+    bool  energyCompensation = true;  // multiscatter GGX energy compensation
+    float paintFlakeDensity  = 0.3f;  // metallic flakes in the body paint (L4.3); 0 = off
+    float paintClearcoat     = 1.0f;  // body-paint coat, a whole layer (VR-13)
     // L5 / L6 / L8: emissive, lamps, retroreflection.
     float lensNitsHead    = 60000.0f;  // headlight lens luminance when on, cd/m²
     float lensNitsTail    = 1500.0f;
     float lensNitsBrake   = 12000.0f;
-    float lampHeadNits    = 20000.0f;     // a street-lamp head
-    bool  corridorLamps   = kDebugBuild;  // street lamps on the LIE corridor
+    float lampHeadNits    = 20000.0f;  // a street-lamp head
+    bool  corridorLamps   = true;      // street lamps on the LIE corridor
     float lampLumens      = 16000.0f;
-    float retroGain       = kDebugBuild ? 8.0f : 0.0f;  // lane-marking retroreflection strength (0 = off)
-    bool  headlightCutoff = kDebugBuild;                // low-beam horizontal cutoff
-    int   spotsUploaded   = 0;                          // read-out: spot lights sent this frame
-    int   spotsTotal      = 0;                          //           of this many in the world
+    float retroGain       = 8.0f;  // lane-marking retroreflection strength (0 = off)
+    bool  headlightCutoff = true;  // low-beam horizontal cutoff
+    int   spotsUploaded   = 0;     // read-out: spot lights sent this frame
+    int   spotsTotal      = 0;     //           of this many in the world
     // L10: wet.
     bool carWettable = false;  // let rain wet the car's exterior (the whole car is tagged dry by default)
 
@@ -410,12 +410,13 @@ struct DebugParams {
     float turntableAngle  = 0.0f;   // state
     bool  groundingShadow = true;   // the car's body blocks area light on the ground around it
     int   carLightsMode   = 0;      // 0 follow the time of day, 1 off, 2 parking (tail only), 3 low beam, 4 brake held
-    int   paintFinish     = 0;      // 0 as the asset, 1 solid gloss, 2 metallic, 3 pearl, 4 satin, 5 matte
-    int   paintColour     = 0;      // 0 as the asset, 1 black, 2 white, 3 silver, 4 red, 5 deep blue, 6 yellow
-    int   carSurface      = 0;      // 0 clean, 1 wet (beaded drops), 2 dusty
-    bool  materialFixes   = true;   // sensible metal / roughness for rubber, glass, chrome, plastic and leather
-    bool  bloomPyramid    = true;   // wide multi-level bloom (L4.4)
-    int   rectsTotal      = 0;      // read-out: area lights in the world
+    // VR-13: debug starts on Metallic; the asset's 31%-metal paint is mostly Lambert and reads as clay.
+    int  paintFinish   = 2;     // 0 as the asset, 1 solid gloss, 2 metallic, 3 pearl, 4 satin, 5 matte
+    int  paintColour   = 0;     // 0 as the asset, 1 black, 2 white, 3 silver, 4 red, 5 deep blue, 6 yellow
+    int  carSurface    = 0;     // 0 clean, 1 wet (beaded drops), 2 dusty
+    bool materialFixes = true;  // sensible metal / roughness for rubber, glass, chrome, plastic and leather
+    bool bloomPyramid  = true;  // wide multi-level bloom (L4.4)
+    int  rectsTotal    = 0;     // read-out: area lights in the world
 
     // ── Lighting lab (tasks/todo.md "Lighting lab"; docs/lighting-lab.md) ──
     // Sun illuminance (lux) and the sky scale (cd/m² per cube unit). WeatherController mirrors the preset's
@@ -423,9 +424,9 @@ struct DebugParams {
     float sunLux  = util::light::kLegacyUnitLux;
     float skyNits = util::light::kLegacyUnitLux;
     // Pre-exposure follows the exposure instead of the fixed 1e-5. Needed for dusk and night (a fixed value puts a
-    // dark road near the half-float floor). On in the debug build (the night presets need it), off in release.
+    // dark road near the half-float floor). On in both builds (the T-key night presets need it).
     // Known cost: TAA history is one frame behind in brightness while the exposure is moving.
-    bool adaptivePreExposure = kDebugBuild;
+    bool adaptivePreExposure = true;
     int  labViewMode         = 0;  // composite view: 0 normal, 1 false colour (exposed value), 2 bloom mask
     // Set by App::build_lab_scene (SWISH_LAB=1). The roof volumes go to lighting.frag as sky-visibility boxes.
     bool                                                              labActive    = false;
@@ -450,10 +451,8 @@ struct DebugParams {
     bool showPanel = true;   // master visibility toggle for the debug window
 };
 
-#ifdef SWISH_DEBUG_UI
 // The procedural sky is drawn only when it is ticked AND the rain sky is off (rain round 3: any rain, and the
 // still-wet road after it, use the rain HDRI). One rule for the weather controller and the shader flag.
 inline bool procedural_sky_active(const DebugParams& p) { return p.skyProcedural && !p.rainSkyActive; }
-#endif
 
 }  // namespace swish

@@ -6,8 +6,11 @@
 #include <stb_image.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <iostream>
 #include <stdexcept>
 
 namespace swish {
@@ -18,6 +21,7 @@ namespace swish {
 
 TextureManager::TextureManager(const RendererServices& services)
     : m_device(services.device),
+      m_physicalDevice(services.physicalDevice),
       m_commandPool(services.commandPool),
       m_graphicsQueue(services.graphicsQueue),
       m_allocator(services.allocator) {
@@ -30,11 +34,12 @@ TextureManager::~TextureManager() { cleanup(); }
 // load_directory — Scan a directory and load all image files.
 // ══════════════════════════════════════════════════════════════════════
 
-void TextureManager::load_directory(const std::string& dir) {
+void TextureManager::load_directory(const std::string& dir, const std::unordered_set<std::string>* only) {
     namespace fs = std::filesystem;
 
     if (!fs::exists(dir)) { throw std::runtime_error("TextureManager: directory not found: " + dir); }
 
+    size_t skipped = 0;
     for (const auto& entry : fs::directory_iterator(dir)) {
         if (!entry.is_regular_file()) continue;
 
@@ -43,6 +48,10 @@ void TextureManager::load_directory(const std::string& dir) {
 
         std::string name = entry.path().stem().string();
         std::string path = entry.path().string();
+        if (only && !only->count(name)) {
+            ++skipped;
+            continue;
+        }
 
         int            w, h, channels;
         unsigned char* data = stbi_load(path.c_str(), &w, &h, &channels, 4);
@@ -56,6 +65,7 @@ void TextureManager::load_directory(const std::string& dir) {
         VkFormat fmt = is_linear_data(name) ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8G8B8A8_SRGB;
         upload_texture(name, pixels, static_cast<uint32_t>(w), static_cast<uint32_t>(h), fmt);
     }
+    if (skipped > 0) std::cout << "[Texture] " << dir << ": skipped " << skipped << " unreferenced file(s)\n";
 }
 
 bool TextureManager::is_linear_data(const std::string& name) {
@@ -115,11 +125,23 @@ void TextureManager::upload_texture(const std::string& name, const std::vector<u
     tex.width  = static_cast<int>(w);
     tex.height = static_cast<int>(h);
 
-    uint32_t                    levels = 1;
-    const std::vector<uint8_t>* chain  = &pixels;
-#ifdef SWISH_DEBUG_UI
-    // D2: box-filtered mip chain; without it a 1 m brick tile (and every road texture) aliases into moire at range.
-    std::vector<uint8_t> mips = pixels;
+    // VR-04 (was D2, debug-only): a mip chain in every build, else a 3 m road tile aliases into moire at range.
+    // sRGB texels are averaged in linear light (a raw byte average darkens the distance); alpha and UNORM data raw.
+    static const std::array<float, 256> kToLin = [] {
+        std::array<float, 256> t{};
+        for (int i = 0; i < 256; ++i) {
+            const float c             = static_cast<float>(i) / 255.0f;
+            t[static_cast<size_t>(i)] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+        return t;
+    }();
+    const auto to_srgb = [](float l) {
+        const float c = l <= 0.0031308f ? l * 12.92f : 1.055f * std::pow(l, 1.0f / 2.4f) - 0.055f;
+        return static_cast<uint8_t>(std::clamp(c * 255.0f + 0.5f, 0.0f, 255.0f));
+    };
+    const bool           srgb   = format == VK_FORMAT_R8G8B8A8_SRGB;
+    uint32_t             levels = 1;
+    std::vector<uint8_t> mips   = pixels;
     for (uint32_t lw = w, lh = h; lw > 1 || lh > 1; ++levels) {
         const uint32_t nw = std::max(1u, lw / 2), nh = std::max(1u, lh / 2);
         const size_t   src = mips.size() - size_t{lw} * lh * 4;
@@ -129,16 +151,16 @@ void TextureManager::upload_texture(const std::string& name, const std::vector<u
                     const auto px = [&](uint32_t i, uint32_t j) {
                         return mips[src + (size_t{std::min(j, lh - 1)} * lw + std::min(i, lw - 1)) * 4 + c];
                     };
-                    mips.push_back(static_cast<uint8_t>((px(2 * x, 2 * y) + px(2 * x + 1, 2 * y) +
-                                                         px(2 * x, 2 * y + 1) + px(2 * x + 1, 2 * y + 1) + 2) /
-                                                        4));
+                    const uint8_t a = px(2 * x, 2 * y), b = px(2 * x + 1, 2 * y), d = px(2 * x, 2 * y + 1),
+                                  e = px(2 * x + 1, 2 * y + 1);
+                    mips.push_back(srgb && c < 3 ? to_srgb(0.25f * (kToLin[a] + kToLin[b] + kToLin[d] + kToLin[e]))
+                                                 : static_cast<uint8_t>((a + b + d + e + 2) / 4));
                 }
         lw = nw;
         lh = nh;
     }
-    chain = &mips;
-#endif
-    VkDeviceSize imageSize = chain->size();
+    const std::vector<uint8_t>* chain     = &mips;
+    VkDeviceSize                imageSize = chain->size();
 
     // Staging buffer (host-visible, persistently mapped; freed by RAII at scope end).
     GpuBuffer staging = gpu::hostVisibleBuffer(m_allocator, imageSize, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
@@ -182,21 +204,23 @@ void TextureManager::upload_texture(const std::string& name, const std::vector<u
 
 void TextureManager::create_sampler() {
     VkSamplerCreateInfo samplerInfo{};
-    samplerInfo.sType                   = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
-    samplerInfo.magFilter               = VK_FILTER_LINEAR;
-    samplerInfo.minFilter               = VK_FILTER_LINEAR;
-    samplerInfo.addressModeU            = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeV            = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.addressModeW            = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    samplerInfo.anisotropyEnable        = VK_FALSE;
-    samplerInfo.maxAnisotropy           = 1.0f;
-    samplerInfo.borderColor             = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
+    samplerInfo.sType        = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    samplerInfo.magFilter    = VK_FILTER_LINEAR;
+    samplerInfo.minFilter    = VK_FILTER_LINEAR;
+    samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    VkPhysicalDeviceFeatures   feats{};
+    VkPhysicalDeviceProperties props{};
+    vkGetPhysicalDeviceFeatures(m_physicalDevice, &feats);  // Device enables samplerAnisotropy exactly when supported
+    vkGetPhysicalDeviceProperties(m_physicalDevice, &props);
+    samplerInfo.anisotropyEnable = feats.samplerAnisotropy;  // VR-04
+    samplerInfo.maxAnisotropy    = feats.samplerAnisotropy ? std::min(16.0f, props.limits.maxSamplerAnisotropy) : 1.0f;
+    samplerInfo.borderColor      = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
     samplerInfo.unnormalizedCoordinates = VK_FALSE;
     samplerInfo.compareEnable           = VK_FALSE;
     samplerInfo.mipmapMode              = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-#ifdef SWISH_DEBUG_UI
-    samplerInfo.maxLod = VK_LOD_CLAMP_NONE;  // D2: sample the mip chain (release keeps level 0 only)
-#endif
+    samplerInfo.maxLod                  = VK_LOD_CLAMP_NONE;  // VR-04: sample the whole mip chain
 
     VK_CHECK(vkCreateSampler(m_device, &samplerInfo, nullptr, &m_sampler));
 }

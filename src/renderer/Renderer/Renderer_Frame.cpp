@@ -126,8 +126,8 @@ void Renderer::drawFrame(float deltaTime) {
     // Build the debug panel (mutates m_debugParams) and push the edits into the
     // live uniforms BEFORE the camera UBO is written below — so drags update now.
     m_debugUI.begin_frame(m_debugParams, m_camera->get_view_matrix(), m_camera->get_projection_matrix());
-    apply_debug_params();
 #endif
+    apply_debug_params();  // both builds: time of day / procedural sky / rain sky (WeatherController)
 
     // The active preset's EV100 clamps feed auto-exposure (HdrFinalizePass reads them from the blackboard).
     m_frameState.evMin = m_weather.ev_min();
@@ -152,10 +152,8 @@ void Renderer::drawFrame(float deltaTime) {
 #ifdef SWISH_DEBUG_UI
     m_debugParams.spotsUploaded = static_cast<int>(m_cameraUniforms->spots_uploaded());
     m_debugParams.spotsTotal    = static_cast<int>(m_cameraUniforms->spots_total());
-    // Push the live "look" tunables into set 4 for this frame (identity to the
-    // shipped constants at defaults, so nothing changes until a slider moves).
-    m_sceneParams.update(m_currentFrame, m_debugParams);
 #endif
+    m_sceneParams.update(m_currentFrame, m_debugParams);  // the live "look" tunables into set 4 (both builds)
 
     // Registry passes' per-frame CPU work after the camera UBO is written (windshield rain: wiper + flow + UBO).
     m_passes.update(frameUpdate);

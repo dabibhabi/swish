@@ -252,7 +252,7 @@ struct SceneData {
 </details>
 
 <details>
-<summary><strong>SceneParamsUBO</strong> — <code>src/debug/SceneParamsUniform.h</code> (set 4, binding 0; debug builds only)</summary>
+<summary><strong>SceneParamsUBO</strong> — <code>src/debug/SceneParamsUniform.h</code> (set 4, binding 0; both builds since batch 4A)</summary>
 
 Eleven `vec4` rows, `static_assert(sizeof(SceneParamsUBO) == 11 * 16)` = **176 B**. Mirrored by the `SceneParamsUBO` block in
 `shaders/lighting.frag` (the only reader). Set/binding numbers come from `shaders/common/bindings.glsl`.

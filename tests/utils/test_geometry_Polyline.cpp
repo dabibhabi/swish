@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
 #include <vector>
 
 namespace ug = swish::util::geometry;
@@ -45,4 +46,19 @@ TEST_CASE("polyline_sample clamps at both ends and handles degenerate inputs", "
     const std::vector<glm::vec3> one{{7.0f, 8.0f, 9.0f}};
     ug::polyline_sample(one, 1.0f, pos, tan);
     CHECK(pos == glm::vec3(7.0f, 8.0f, 9.0f));
+}
+
+TEST_CASE("polyline_sample gives a finite tangent over duplicate points", "[polyline]") {
+    const auto      finite = [](glm::vec3 v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); };
+    const glm::vec3 a{1.0f, 2.0f, 3.0f};
+    const std::vector<glm::vec3> dup{a, a, {1.0f, 2.0f, -7.0f}};
+    glm::vec3                    pos, tan;
+    ug::polyline_sample(dup, 0.0f, pos, tan);  // first segment has zero length
+    CHECK(finite(pos));
+    CHECK(finite(tan));
+    CHECK(tan == glm::vec3(0.0f, 0.0f, -1.0f));
+    const std::vector<glm::vec3> allsame{a, a};  // last segment is also zero length
+    ug::polyline_sample(allsame, 5.0f, pos, tan);
+    CHECK(finite(tan));
+    CHECK(pos == a);
 }

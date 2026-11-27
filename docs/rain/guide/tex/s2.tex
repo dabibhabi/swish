@@ -1,0 +1,141 @@
+\section{The physics of rain in four numbers}\label{sec:physics}
+
+Before drawing anything, fix what rain \emph{is}: how many drops, how big, how fast, and at what angle they appear from a moving car. Four results cover it.
+
+\subsection{Rain rate}
+
+\begin{definition}[Rain rate]
+The rain rate $R$ is the depth of water that would collect on a flat, sealed surface per unit time, in mm/h.
+\end{definition}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}llll@{}}\toprule
+\textbf{Name} & $R$ (mm/h) & \textbf{What you see} & \textbf{Swish intensity}\\\midrule
+Drizzle & under 1 & fine mist, road only damp & 0.04\\
+Light rain & 1--2.5 & separate drops, wet road, little spray & 0.1\\
+Moderate rain & 2.5--10 & steady streaks, puddles start & 0.35 (8.75)\\
+Heavy rain & 10--50 & dense streaks, heavy spray, standing water & 1.0 (25)\\
+Downpour & over 50 & grey wall, visibility under 200\,m & not reachable\\\bottomrule
+\end{tabular}
+\caption{Rain rates. The bands follow common meteorological usage \lab{practice}; exact thresholds differ between weather services. Swish maps intensity 1 to 25\,mm/h.}\label{tab:rates}
+\end{table}
+
+\subsection{How many drops, and how big}
+
+\begin{layman}
+Rain is mostly tiny drops, with a few big ones. Think of a jar of mixed gravel: for every pebble there are hundreds of grains of sand. Heavier rain does not mean every drop is bigger. It means the mix shifts so that big drops become less rare.
+\end{layman}
+
+\begin{definition}[Marshall--Palmer distribution \cite{marshall1948}]
+The number of drops per cubic metre with diameter between $D$ and $D + \dd D$ (in mm) is $N(D)\dd D$ with
+\begin{equation}
+N(D) = N_0\, e^{-\Lambda D},\qquad N_0 = 8000\unit{m^{-3}\,mm^{-1}},\qquad \Lambda = 4.1\, R^{-0.21}\unit{mm^{-1}}. \label{eq:mp}
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Counts and sizes]\label{prop:counts}
+Under \cref{eq:mp}: (a) the total number of drops per m$^3$ is $N_0/\Lambda$; (b) the mean diameter is $1/\Lambda$; (c) the number of drops larger than $D_0$ is $(N_0/\Lambda)\,e^{-\Lambda D_0}$; (d) the liquid water content is $W = \pi \rho_w N_0 / \Lambda^4$, which is $25.1/\Lambda^4\unit{g/m^3}$ with $\Lambda$ in mm$^{-1}$.
+\end{proposition}
+\begin{proof}
+(a) and (c): $\int_{D_0}^{\infty} N_0 e^{-\Lambda D}\dd D = (N_0/\Lambda) e^{-\Lambda D_0}$; put $D_0 = 0$ for (a). (b): $\int_0^\infty D\, N_0 e^{-\Lambda D} \dd D = N_0/\Lambda^2$, divided by (a). (d): one drop has mass $\rho_w \pi D^3/6$, and $\int_0^\infty D^3 e^{-\Lambda D}\dd D = 3!/\Lambda^4$, so $W = \rho_w (\pi/6)\, N_0 \cdot 6/\Lambda^4$. With $D$ in mm a drop of $D^3 = 1\unit{mm^3}$ weighs $(\pi/6)\times 10^{-3}\unit{g}$, which gives the constant $\pi \times 10^{-3} \times 8000 = 25.1$.
+\end{proof}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}rrrrrr@{}}\toprule
+$R$ (mm/h) & $\Lambda$ (mm$^{-1}$) & drops/m$^3$ & mean $D$ (mm) & drops/m$^3$ over 1\,mm & water (g/m$^3$)\\\midrule
+2.5 & 3.38 & 2365 & 0.30 & 80 & 0.19\\
+25 & 2.09 & 3836 & 0.48 & 477 & 1.33\\
+100 & 1.56 & 5132 & 0.64 & 1079 & 4.25\\\bottomrule
+\end{tabular}
+\caption{\Cref{prop:counts} evaluated. Ten times the rain rate gives only 1.6 times as many drops in total, but six times as many drops over 1\,mm. The big drops are the ones you see.}\label{tab:mp}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[width=0.62\textwidth,height=5.6cm,xlabel={drop diameter $D$ (mm)},ylabel={$N(D)$ (m$^{-3}$ mm$^{-1}$)},
+ xmin=0,xmax=5,ymin=1,ymax=10000,grid=both,grid style={gray!25},legend style={font=\footnotesize,at={(0.97,0.97)},anchor=north east},domain=0:5,samples=60]
+\addplot[thick,wet!50] {8000*exp(-3.383*x)}; \addlegendentry{2.5 mm/h}
+\addplot[thick,wet] {8000*exp(-2.085*x)}; \addlegendentry{25 mm/h}
+\addplot[thick,wet!60!black,dashed] {8000*exp(-1.559*x)}; \addlegendentry{100 mm/h}
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{The Marshall--Palmer distribution on a log scale. Every curve starts at the same $N_0$; heavier rain tilts the line up, adding large drops.}\label{fig:mp}
+\end{figure}
+
+\subsection{How fast drops fall}
+
+A falling drop speeds up until air drag balances its weight. Small drops are slowed more, because drag grows with area and weight with volume.
+
+\begin{definition}[Terminal speed fit \cite{atlas1973,gunn1949}]
+For $D$ in mm, a widely used fit to the measurements of Gunn and Kinzer is
+\begin{equation}
+v_t(D) = 9.65 - 10.3\, e^{-0.6 D}\unit{m/s}. \label{eq:vt}
+\end{equation}
+\end{definition}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth,height=5.2cm,xlabel={drop diameter $D$ (mm)},ylabel={$v_t$ (m/s)},xmin=0,xmax=6,ymin=0,ymax=10,grid=both,grid style={gray!25},domain=0.12:6,samples=60]
+\addplot[very thick,wet] {9.65-10.3*exp(-0.6*x)};
+\addplot[only marks,mark=*,mark size=1.6pt] coordinates {(0.5,2.02) (1,4.0) (2,6.55) (3,7.95) (5,9.14)};
+\node[font=\footnotesize,anchor=west] at (axis cs:2.1,6.0) {2 mm: 6.5 m/s};
+\node[font=\footnotesize,anchor=west] at (axis cs:1.1,3.5) {1 mm: 4.0 m/s};
+\end{axis}
+\end{tikzpicture}
+\caption{\Cref{eq:vt}. A typical visible drop of 1--3\,mm falls at 4--8\,m/s. The curve flattens near 9\,m/s because large drops flatten and then break up.}\label{fig:vt}
+\end{figure}
+
+\begin{remark}
+Drops are not tear-shaped. Small ones are spheres held by surface tension; above about 1\,mm they flatten underneath into a bun shape, and above roughly 5--6\,mm they break apart. For rendering this matters once: a real streak flickers along its length because the drop wobbles as it falls, which Garg and Nayar measured and modelled \cite{garg2006}. Swish's \file{rain.frag} already averages seven samples of that wobble.
+\end{remark}
+
+\subsection{What the car does to the angle}
+
+\begin{layman}
+Walk through rain and it seems to slant toward you. Drive through it at speed and it comes almost straight at the glass. The rain did not change. You did. The streak you see points along the drop's velocity \emph{relative to you}.
+\end{layman}
+
+\begin{proposition}[Apparent rain direction and streak length]\label{prop:angle}
+Let a drop fall at $v_t$ with horizontal wind $\bm{u}$, seen from a camera moving at $\bm{v}_c$. The streak points along $\bm{v}_\text{rel} = \bm{u} - v_t\,\hat{\bm{y}} - \bm{v}_c$. With no wind and a car at speed $v_c$, the angle from the vertical is $\theta = \arctan(v_c / v_t)$. During an exposure time $t_e$ the streak has world length $L = |\bm{v}_\text{rel}|\, t_e$.
+\end{proposition}
+\begin{proof}
+Velocities subtract when changing to the camera's frame, so the drop moves at $\bm{v}_\text{rel}$ in that frame. Its horizontal component has size $v_c$ and its vertical component $v_t$, which gives $\tan\theta = v_c/v_t$. The drop travels $|\bm{v}_\text{rel}|\,t_e$ while the shutter is open.
+\end{proof}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={font=\footnotesize}]
+\draw[-{Stealth},very thick,wet] (0,0) -- (0,-1.3) node[midway,left] {$v_t = 6.5$};
+\draw[-{Stealth},very thick,asph] (0,-1.3) -- (-6,-1.3) node[midway,below] {$-v_c = 30$ m/s (the car's speed, reversed)};
+\draw[-{Stealth},very thick,red!70!black] (0,0) -- (-6,-1.3) node[midway,above,sloped] {$v_\text{rel} = 30.7$ m/s};
+\draw (0,-0.55) arc (-90:-167.8:0.55); \node at (-0.62,-0.42) {$\theta$};
+\node[anchor=west] at (0.4,-0.3) {$\theta = \arctan(30/6.5) = 78^\circ$};
+\node[anchor=west] at (0.4,-0.8) {at 1/60 s: $L = 0.51$ m};
+\node[anchor=west] at (0.4,-1.3) {parked: $L = 0.11$ m, vertical};
+\end{tikzpicture}
+\caption{The velocity triangle for a 2\,mm drop seen from a car at 30\,m/s (108\,km/h). The rain appears to fly at the windshield 78$^\circ$ from vertical, in streaks five times longer than when parked.}\label{fig:tri}
+\end{figure}
+
+\begin{swish}
+\file{RainSystem.cpp} already subtracts the car's velocity from the wind and caps the sideways drift. \file{rain.vert} draws sizes from \cref{eq:mp} and speeds from \cref{eq:vt}. This chapter's physics is done. What is missing is light, and a roof.
+\end{swish}
+
+\subsection{How much of this can you even see?}
+
+\begin{proposition}[Pixel footprint of a drop]\label{prop:pixel}
+A camera with vertical field of view $\phi$ and $H$ pixels of height sees an object of size $D$ at distance $z$ as $D\,f/z$ pixels, where $f = H / (2\tan(\phi/2))$.
+\end{proposition}
+\begin{proof}
+Pinhole projection: an object of size $D$ at distance $z$ subtends $D/z$ radians for $D \ll z$, and the screen maps $2\tan(\phi/2)$ of tangent to $H$ pixels.
+\end{proof}
+
+With $H = 1080$ and $\phi = 60^\circ$, $f = 935$ pixels per radian. A 2\,mm drop is one pixel wide at 1.9\,m and a fifth of a pixel at 10\,m. So:
+
+\begin{decision}
+Rain is three different things by distance, and each wants a different technique \lab{reasoning}.
+\begin{itemize}[itemsep=0pt]
+\item \textbf{Within about 3\,m}: individual drops with visible width. Draw as streak quads, lit.
+\item \textbf{3 to 30\,m}: sub-pixel streaks. Only their summed brightness matters. Quads with width clamped to one pixel and brightness scaled down by the lost area, or scrolling streak textures on a few depth layers, as in the ToyShop demo \cite{tatarchuk2006}.
+\item \textbf{Beyond 30\,m}: no streaks at all. Rain is fog and glow (\cref{sec:air}).
+\end{itemize}
+Swish's two-layer quad system covers the first two bands. The lesson is where \emph{not} to spend: more particles far away buy nothing.
+\end{decision}

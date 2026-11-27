@@ -544,6 +544,9 @@ std::unique_ptr<CarEntity> ModelManager::load_car(const std::string& path) {
                 sm.lens = node.name.rfind("Headlight", 0) == 0    ? 1
                           : node.name.rfind("BrakeLight", 0) == 0 ? 3
                                                                   : 2;  // TailLight_*, RearLightBar_*
+            // VR-01: glowing lamp parts (emitters, red tail/brake lenses) go to the G-buffer, which carries emissive;
+            // only the clear headlight lens stays glass over its lit emitter.
+            if (sm.lens != 0 && !(sm.lens == 1 && node.name.find("_Lens") != std::string::npos)) sm.is_glass = false;
             sm.is_windshield     = isWindshield;
             sm.is_interior       = isInterior;
             sm.is_steering_wheel = !isGlass && found_sw_pivot &&
@@ -632,7 +635,13 @@ std::unique_ptr<CarEntity> ModelManager::load_car(const std::string& path) {
                 sm.color    = Vec4(1.f, 1.f, 1.f, 1.f);
             }
 
-            if (isGlass)
+            if (isGlass && !sm.is_glass) {  // a lamp moved to the G-buffer draws solid
+                sm.color.a = 1.0f;
+                // Tail/brake glow in their albedo: the GLB's white emitter and light_glass atlas lit up white (993:
+                // red).
+                if (sm.lens >= 2) sm.color *= Vec4(1.0f, 0.06f, 0.04f, 1.0f);
+            }
+            if (sm.is_glass)
                 glassSubmeshes.push_back(sm);
             else
                 submeshes.push_back(sm);

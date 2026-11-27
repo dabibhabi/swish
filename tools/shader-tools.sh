@@ -43,7 +43,7 @@ compile_vk_file() {
     rel=${file#"$ROOT/"}
     out="$ROOT/build/spirv/${rel}.spv"
     mkdir -p "$(dirname -- "$out")"
-    glslc --target-env=vulkan1.2 -I"$ROOT/shaders" -I"$ROOT/shaders/common" "$file" -o "$out" || return $?
+    glslc --target-env=vulkan1.3 -I"$ROOT/shaders" -I"$ROOT/shaders/common" "$file" -o "$out" || return $?
     echo "Wrote $out"
 }
 
@@ -72,15 +72,16 @@ EOF_FILES
         [ -n "$FILE" ] || { echo 'Open a shader file first.' >&2; exit 2; }
         rel=${FILE#"$ROOT/"}; binary="$ROOT/build/spirv/${rel}.spv"
         [ -f "$binary" ] || { echo "Missing $binary; run Compile current Vulkan GLSL first." >&2; exit 1; }
-        spirv-val --target-env vulkan1.2 "$binary" ;;
+        spirv-val --target-env vulkan1.3 "$binary" ;;
     validate-spirv-project)
         found=0
-        find "$ROOT/build/spirv" -type f -name '*.spv' -print | while IFS= read -r binary; do
-            spirv-val --target-env vulkan1.2 "$binary" || exit
-            echo "$binary"
-        done > "$ROOT/build/spirv/.validated-list"
-        found=$(wc -l < "$ROOT/build/spirv/.validated-list" | tr -d ' ')
-        rm -f "$ROOT/build/spirv/.validated-list"
+        # No pipe into the loop: a piped `while` runs in a subshell, so its `exit` would not fail the script.
+        list=$(mktemp); trap 'rm -f "$list"' EXIT
+        find "$ROOT/build/spirv" -type f -name '*.spv' -print > "$list"
+        while IFS= read -r binary; do
+            spirv-val --target-env vulkan1.3 "$binary" || exit 1
+            found=$((found + 1))
+        done < "$list"
         [ "$found" -gt 0 ] || { echo 'No generated SPIR-V files found; compile project shaders first.' >&2; exit 1; }
         echo "Validated $found SPIR-V module(s)." ;;
     *) echo "Unknown mode: $MODE" >&2; exit 2 ;;

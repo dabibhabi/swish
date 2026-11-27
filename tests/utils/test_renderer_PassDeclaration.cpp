@@ -96,7 +96,11 @@ TEST_CASE("the shipped release chain is warning-free; a reorder is caught", "[re
     // Mirror of the declarations in the passes, in PassList.def release order (see each pass's declare()).
     const std::vector<NamedDeclaration> chain = {
         nd("Geometry", {}, {Img::GbAlbedo, Img::GbNormal, Img::GbMaterial, Img::GbClearcoat, Img::HdrDepth}),
-        nd("Lighting", {Img::GbAlbedo, Img::GbNormal, Img::GbMaterial, Img::GbClearcoat, Img::HdrDepth}, {Img::Hdr}),
+        nd("Ssao", {Img::HdrDepth}, {Img::Ao}),  // batch 4B: SSAO, velocity and TAA are release passes too
+        nd("AoBlur", {Img::Ao}, {Img::AoBlur}),
+        nd("Lighting", {Img::GbAlbedo, Img::GbNormal, Img::GbMaterial, Img::GbClearcoat, Img::HdrDepth, Img::AoBlur},
+           {Img::Hdr}),
+        nd("Velocity", {Img::HdrDepth}, {Img::Velocity}),
         nd("Ssr", {Img::GbAlbedo, Img::GbNormal, Img::GbMaterial, Img::GbClearcoat, Img::HdrDepth, Img::Hdr},
            {Img::Ssr}),
         nd("GodRays", {Img::HdrDepth, Img::Hdr}, {Img::Godrays}),
@@ -105,10 +109,12 @@ TEST_CASE("the shipped release chain is warning-free; a reorder is caught", "[re
         nd("SprayDraw", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}),
         nd("Glass", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}),
         nd("WindshieldRain", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}),
+        nd("Taa", {Img::Hdr, Img::HdrDepth, Img::Velocity}, {Img::Hdr}),
         nd("HdrFinalize", {Img::Hdr}, {}),
         nd("BloomExtract", {Img::Hdr}, {Img::BloomExtract}),
         nd("BloomBlurH", {Img::BloomExtract}, {Img::BloomBlurH}),
         nd("BloomBlurV", {Img::BloomBlurH}, {Img::BloomBlurV}),
+        nd("BloomPyramid", {Img::BloomBlurV}, {Img::BloomBlurV}),
         nd("Composite", {Img::Hdr, Img::AoBlur, Img::BloomBlurV, Img::Ssr, Img::Godrays}, {}),
     };
     CHECK(validate_pass_declarations(chain).empty());
@@ -126,37 +132,19 @@ TEST_CASE("the shipped release chain is warning-free; a reorder is caught", "[re
     REQUIRE(std::size(kRelease) == chain.size());
     for (std::size_t i = 0; i < chain.size(); ++i) CHECK(chain[i].name == kRelease[i]);
 
-    // Debug list (PASS_DEBUG entries included): SSAO/AO blur/velocity after lighting, DoF after god-rays, TAA after
-    // the windshield and luminance pyramid in HdrFinalize. Controls render on their own swapchain.
-    const std::vector<NamedDeclaration> debugChain = {
-        chain[0],
-        chain[1],
-        nd("Ssao", {Img::HdrDepth}, {Img::Ao}),
-        nd("AoBlur", {Img::Ao}, {Img::AoBlur}),
-        nd("Velocity", {Img::HdrDepth}, {Img::Velocity}),
-        chain[2],
-        chain[3],
-        nd("Dof", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}),
-        chain[4],
-        chain[5],
-        chain[6],
-        chain[7],
-        chain[8],
-        nd("Taa", {Img::Hdr, Img::HdrDepth, Img::Velocity}, {Img::Hdr}),
-        nd("HdrFinalize", {Img::Hdr}, {Img::Lum}),
-        chain[10],
-        chain[11],
-        chain[12],
-        chain[13],
-    };
+    // Debug list (PASS_DEBUG entries included): DoF after god-rays and the luminance pyramid in HdrFinalize. Controls
+    // render on their own swapchain.
+    std::vector<NamedDeclaration> debugChain = chain;
+    debugChain.insert(debugChain.begin() + 7, nd("Dof", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}));
+    debugChain[14] = nd("HdrFinalize", {Img::Hdr}, {Img::Lum});
     CHECK(validate_pass_declarations(debugChain).empty());
     // Taa before the velocity pass would sample a never-written velocity image.
-    auto badDebug = debugChain;
-    std::swap(badDebug[4], badDebug[13]);
-    CHECK_FALSE(validate_pass_declarations(badDebug).empty());
+    auto badRelease = chain;
+    std::swap(badRelease[4], badRelease[12]);
+    CHECK_FALSE(validate_pass_declarations(badRelease).empty());
 
     // Moving the composite before the SSR pass reads a never-written SSR image.
     auto swapped = chain;
-    std::swap(swapped[2], swapped[13]);
+    std::swap(swapped[5], swapped[18]);
     CHECK_FALSE(validate_pass_declarations(swapped).empty());
 }

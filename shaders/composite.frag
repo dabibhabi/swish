@@ -101,13 +101,7 @@ vec3 AgX(vec3 c) {
 void main() {
     vec3 hdr  = texture(hdrScene, fragUV).rgb;
     vec3 bloom = texture(bloomTex, fragUV).rgb;
-#ifndef SWISH_DEBUG_UI
-    float ao  = texture(aoTex, fragUV).r;
-
-    // Apply ambient occlusion
-    hdr *= ao;
-#endif
-    // Debug builds apply SSAO inside lighting.frag, to the indirect terms only (not sun, lamps, SSR or fog).
+    // SSAO is applied inside lighting.frag, to the indirect terms only (not sun, lamps, SSR or fog); aoTex is unused.
 
     // Screen-space reflections: add the reflected radiance on top of the lit HDR
     // (already Fresnel/intensity-weighted in the SSR pass; zero on a miss, where
@@ -175,9 +169,16 @@ void main() {
     // amplification from happening, and leaves exactly one shared clamp at the end.
     float gLuma       = dot(mapped, LUMA_709);
     vec3  gChroma     = (mapped - gLuma) * params.saturation;       // saturation: chroma only
-    float gGradedLuma = (gLuma - 0.5) * params.contrast + 0.5;      // contrast: luma only, about mid-grey
+    // VR-03/VR-05: contrast pivots on display-encoded luma; about linear 0.5 it zeroed every luma under
+    // 0.5 - 0.5/c (5.4 % at 1.12): dawn asphalt went black and shadowed slopes kept only their navy sky tint.
+    // FV-31: an S-curve (slope c at mid-grey, ends pinned at 0 and 1); the linear stretch still zeroed display luma
+    // under 0.5 - 0.5/c, i.e. every noon sun shadow.
+    float gD          = pow(gLuma, 1.0 / 2.2);
+    float gS          = 0.5 * pow(max(2.0 * min(gD, 1.0 - gD), 1e-6), params.contrast);
+    float gGradedLuma = pow(gD < 0.5 ? gS : 1.0 - gS, 2.2);
     gGradedLuma += params.brightness;                                // brightness: luma only
-    mapped = clamp(gGradedLuma + gChroma, 0.0, 1.0);
+    // chroma scales with the luma it rides on, so a darkened pixel keeps its hue instead of going navy
+    mapped = clamp(gGradedLuma + gChroma * (gGradedLuma / max(gLuma, 1e-5)), 0.0, 1.0);
 
     outColor = vec4(mapped, 1.0);
 }

@@ -1,5 +1,6 @@
-// Deferred lighting: G-buffer + shadow atlas + IBL (+ live tunables in debug builds) -> HDR. A fullscreen draw
+// Deferred lighting: G-buffer + shadow atlas + IBL + live tunables (set 4) -> HDR. A fullscreen draw
 // through DeferredLightingPipeline (lighting.frag, five descriptor sets), which this pass owns.
+#include "debug/SceneParamsUniform.h"
 #include "renderer/CameraUniforms/CameraUniforms.h"
 #include "renderer/DeferredLightingPipeline/DeferredLightingPipeline.h"
 #include "renderer/IBLManager/IBLManager.h"
@@ -8,9 +9,6 @@
 #include "renderer/Renderer/RendererServices.h"
 #include "scene/Camera/Camera.h"
 #include "utils/vulkan/RenderScope.h"
-#ifdef SWISH_DEBUG_UI
-#include "debug/SceneParamsUniform.h"
-#endif
 
 #include <glm/glm.hpp>
 #include <memory>
@@ -25,26 +23,21 @@ public:
 
     void declare(PassDeclaration& d) const override {
         d.read({Img::GbAlbedo, Img::GbNormal, Img::GbMaterial, Img::GbClearcoat, Img::HdrDepth}).write({Img::Hdr});
-#ifdef SWISH_DEBUG_UI
         d.read({Img::AoBlur});  // SSAO (set 1 binding 5), applied to the indirect terms
-#endif
     }
 
     void init(const PassInitCtx& ctx) override {
         const PostProcessManager& pp = *ctx.res.pp;
-        // Named-field init (order-independent): the debug build appends an extra scene-params set layout, so
-        // positional aggregate init would shift.
+        // Named-field init (order-independent).
         DeferredLightingPipeline::Config cfg{};
-        cfg.cameraSetLayout    = ctx.cameraSetLayout;
-        cfg.gbufferSetLayout   = pp.get_lighting_tex_layout();
-        cfg.shadowSetLayout    = pp.get_shadow_tex_layout();
-        cfg.iblSetLayout       = ctx.res.ibl->get_set_layout();
-        cfg.lightingRenderPass = pp.get_lighting_render_pass();
-        cfg.extent             = ctx.renderExtent;
-        cfg.pipelineCache      = ctx.services.pipelineCache;
-#ifdef SWISH_DEBUG_UI
+        cfg.cameraSetLayout      = ctx.cameraSetLayout;
+        cfg.gbufferSetLayout     = pp.get_lighting_tex_layout();
+        cfg.shadowSetLayout      = pp.get_shadow_tex_layout();
+        cfg.iblSetLayout         = ctx.res.ibl->get_set_layout();
+        cfg.lightingRenderPass   = pp.get_lighting_render_pass();
+        cfg.extent               = ctx.renderExtent;
+        cfg.pipelineCache        = ctx.services.pipelineCache;
         cfg.sceneParamsSetLayout = ctx.res.sceneParams->get_layout();  // live-tunables UBO (set 4)
-#endif
         m_pipeline.init(ctx.services.device, cfg);
     }
 
@@ -65,11 +58,8 @@ public:
 
         m_pipeline.bind_and_record(c.cmd, c.res.cameraUniforms->get_set(c.frameIndex),
                                    pp.get_lighting_set(c.frameIndex), pp.get_shadow_set(c.frameIndex),
-                                   c.res.ibl->get_set(),
-#ifdef SWISH_DEBUG_UI
-                                   c.res.sceneParams->get_set(c.frameIndex),
-#endif
-                                   invView, invProj, c.renderExtent);
+                                   c.res.ibl->get_set(), c.res.sceneParams->get_set(c.frameIndex), invView, invProj,
+                                   c.renderExtent);
     }
 
     void cleanup(VkDevice device) override { m_pipeline.cleanup(device); }

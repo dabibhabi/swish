@@ -67,6 +67,11 @@ enum MaterialId : uint32_t {
     MAT_STONE         = 53,          // D4: ashlar facing on parkway bridges (assets/structures/stone*.jpg, debug only)
     MAT_DRESSING      = 54,  // D5: tree cards + facades atlas (assets/dressing/, tools/gen_dressing.py, debug only)
     MAT_SKYLINE       = 55,  // D5: Manhattan skyline card (assets/dressing/skyline.png, debug only)
+    MAT_FACADE_BRICK  = 56,  // VR-12: apartment brick (ambientCG Bricks101, assets/structures/facade_brick*.jpg, debug)
+    MAT_FACADE_CONCRETE = 57,  // VR-12: office precast (ambientCG Concrete046, assets/structures/facade_concrete*.jpg)
+    MAT_TREE_BARK       = 58,  // VR-11: tree mesh bark (Quaternius CC0, assets/dressing/tree_bark*.png, debug only)
+    MAT_TREE_LEAF       = 59,  // VR-11: broadleaf leaf cards, alpha-tested (assets/dressing/tree_leaf*.png)
+    MAT_TREE_PINE       = 60,  // VR-11: pine needle cards, alpha-tested (assets/dressing/tree_pine*.png)
     MAT_COUNT
 };
 
@@ -108,13 +113,15 @@ inline float default_flake_density(MaterialId mat) {
 struct PaintTuning {
     float clearcoatMul      = 1.0f;
     float flakeDensityMul   = 1.0f;
-    float paintFlakeDensity = 0.0f;  // flake density for body paint (Submesh::is_paint); 0 = off
-    // Rain P3 (debug): asphalt UV tile in WU, pushed as extra.w on asphalt draws so gbuffer.frag can recover the
-    // lateral position for wheel-track ruts (shaders/common/ruts.glsl). 0 = ruts off (release never sets it).
+    float paintFlakeDensity = 0.0f;                       // flake density for body paint (Submesh::is_paint); 0 = off
+    float paintClearcoat    = kDefaultClearcoatStrength;  // clearcoat strength for body paint (Submesh::is_paint)
+    // Rain P3: asphalt UV tile in WU, pushed as extra.w on asphalt draws so gbuffer.frag can recover the
+    // lateral position for wheel-track ruts (shaders/common/ruts.glsl). 0 = ruts off.
     float rutUvTile = 0.0f;
     // D1 (debug): pavement sliders, copied into PushConstantData::pave / pave2 (Tunables.def "corridor" group).
     float jointSpacing = 4572.0f, reflectorSpacing = 24384.0f;
     float polish = 0.0f, wear = 0.0f, sealant = 0.0f, rumble = 0.0f;
+    float facadeGrid = 1.0f, facadeLit = 0.25f;  // VR-12 (debug): window grid strength, lit-window fraction at night
 };
 
 // ── Point Light System (inspired by rind/Light.cpp) ──────────────────
@@ -125,10 +132,7 @@ struct PointLightData {
     Vec4 colorIntensity;  // rgb = color, a = intensity multiplier
 };
 
-#ifdef SWISH_DEBUG_UI
-// ── Car spot lights (headlights / tail / brake; tasks/todo.md "Car lights") ──
-// Debug-only for now: the release LightsUBO layout (and the release lighting.frag)
-// is unchanged until the feature is turned on for release as its own step.
+// ── Car spot lights (headlights / tail / brake; tasks/todo.md "Car lights") ── both builds since batch 4A
 static constexpr uint32_t MAX_SPOT_LIGHTS = 40;  // 7 car lights + the nearest street lamps (lighting L6.3)
 
 struct SpotLightData {
@@ -146,19 +150,16 @@ struct RectLightData {
     Vec4 upHalfH;      // xyz = unit up, w = half height (WU)
     Vec4 colorNits;    // rgb = colour, a = luminance (cd/m²)
 };
-#endif
 
 struct LightsUBO {
     PointLightData pointLights[MAX_POINT_LIGHTS];
     glm::uvec4     numPointLights;  // x = count, yzw = 0
-#ifdef SWISH_DEBUG_UI
-    SpotLightData spotLights[MAX_SPOT_LIGHTS];
-    glm::uvec4    numSpotLights;  // x = count, yzw = 0
-    RectLightData rectLights[MAX_RECT_LIGHTS];
-    glm::uvec4    numRectLights;  // x = count
-    Vec4          carBoxCenter;   // xyz = the car body's box centre (WU), w = yaw (radians)
-    Vec4          carBoxHalf;     // xyz = half extents along forward / up / right (WU), w = 1 when it occludes
-#endif
+    SpotLightData  spotLights[MAX_SPOT_LIGHTS];
+    glm::uvec4     numSpotLights;  // x = count, yzw = 0
+    RectLightData  rectLights[MAX_RECT_LIGHTS];
+    glm::uvec4     numRectLights;  // x = count
+    Vec4           carBoxCenter;   // xyz = the car body's box centre (WU), w = yaw (radians)
+    Vec4           carBoxHalf;     // xyz = half extents along forward / up / right (WU), w = 1 when it occludes
 };
 
 struct LightDesc {
@@ -300,7 +301,7 @@ struct DrawCall {
 
     float metalness = -1.0f;  // copied from Submesh::metalness; negative = use the per-material default
 
-    // Lighting L5 / L8 / L4.3. Read only by the debug-build shaders (see PushConstantData::extra).
+    // Lighting L5 / L8 / L4.3 (see PushConstantData::extra).
     float emissiveNits = 0.0f;   // surface luminance in cd/m² (a lamp lens, a street-lamp head); 0 = not emissive
     float retro        = 0.0f;   // 1 = retroreflective (lane markings)
     bool  selfLit      = false;  // C4: glows with the street lamps off too (tunnel luminaires)
@@ -311,6 +312,12 @@ struct DrawCall {
     uint8_t surface  = 0;
     float   arc0     = 0.0f;   // station of the draw's tile start (WU): global phase for joints and markers
     bool    noShadow = false;  // D5: alpha-tested cards; the depth-only shadow pass has no alpha test
+    // VR-12 (debug): window grid = bay, storey (WU), window width / height (cell fractions); x = 0 = no grid.
+    Vec4  facade     = Vec4(0.0f);
+    float facadeTile = 0.0f;  // world-mapped wall texture tile (WU); 0 = curtain-wall glass
+    // VR-11 (debug): tree LOD. x = switch distance (WU; > 0 mesh drawn inside, < 0 card drawn beyond, 0 = no LOD),
+    // y = dither crossfade band (WU), z = leaf transmission (-1 = bark: no foliage lighting).
+    Vec3 treeLod = Vec3(0.0f);
 };
 
 struct PushConstantData {
@@ -318,12 +325,10 @@ struct PushConstantData {
     Vec4 color;     // 16 B
     Vec4 material;  // 16 B — x = metalness, y = wettable mask, z = roughness mul, w = road tag
     Vec4 paint;
-    Vec4 extra;  // x = emissive strength, already pre-exposed; y = retroreflective (0/1); z = wet car surface (0..1).
-                 // Debug shaders only
-#ifdef SWISH_DEBUG_UI
+    Vec4 extra;  // x = emissive strength, already pre-exposed; y = retroreflective (0/1); z = wet car surface (0..1);
+                 // w = asphalt rut UV tile
     Vec4 pave;   // D1: x = DrawCall::surface, y = arc0 (WU), z = joint spacing (WU), w = reflector spacing (WU)
     Vec4 pave2;  // D1: x = wheel-path polish, y = wear, z = joint sealant strength, w = rumble depth
-#endif
 };
 static_assert(sizeof(PushConstantData) % 16 == 0, "PushConstantData: push-constant block must be a 16-byte multiple");
 

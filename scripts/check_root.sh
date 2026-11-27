@@ -29,6 +29,8 @@ src shaders tests tools scripts include config assets textures docs tasks archiv
 .github .claude .agents .codex .obsidian
 # owner own tracked notes / tools (allowlisted 2026-11-20 rather than moved: todo.md cites goals.md)
 goals.md .cursor shader-playground
+# owner hand-work workbook (READMEs only; allowlisted 2026-11-26 so it is one click from the root)
+workbook
 # --- git internals / generated / local-only (most are gitignored)
 .git .mcp.json .DS_Store imgui.ini .cache .conductor .dist .vscode .idea
 build build-* cmake-build-* scratch

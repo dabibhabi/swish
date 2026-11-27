@@ -39,7 +39,7 @@ struct PostProcessParams {
     float texel_x;          // 1.0/width for blur passes
     float texel_y;          // 1.0/height for blur passes
     float fog_density;      // atmospheric fog blend per rain_intensity unit — repurposed from _pad1
-    float _pad2;
+    float bloom_max;        // VR-02: bloom extract cap (exposed luminance) — repurposed from _pad2
     // Camera-app grade (debug UI). Defaults = identity so release output is unchanged
     // (recordCompositePass only overrides these under SWISH_DEBUG_UI).
     float brightness  = 0.0f;
@@ -325,15 +325,11 @@ private:
     VkFramebuffer m_bloomBlurVFB   = VK_NULL_HANDLE;
 
     // ── AO images (shared, 1/2 resolution) ───────────────────────
-#ifdef SWISH_DEBUG_UI
     // r = AO, g = scaled view depth for the depth-aware blur (ssao.frag / ao_blur.frag).
     static constexpr VkFormat kAoFormat = VK_FORMAT_R16G16_SFLOAT;
-#else
-    static constexpr VkFormat kAoFormat = VK_FORMAT_R8_UNORM;  // release: primed white only (no SSAO pass)
-#endif
-    GpuImage      m_aoImage;
-    VkImageView   m_aoView = VK_NULL_HANDLE;
-    VkFramebuffer m_aoFB   = VK_NULL_HANDLE;
+    GpuImage                  m_aoImage;
+    VkImageView               m_aoView = VK_NULL_HANDLE;
+    VkFramebuffer             m_aoFB   = VK_NULL_HANDLE;
 
     GpuImage      m_aoBlurImage;
     VkImageView   m_aoBlurView = VK_NULL_HANDLE;

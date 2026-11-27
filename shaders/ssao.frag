@@ -25,7 +25,6 @@ vec3 viewPosFromDepth(vec2 uv, float depth) {
 // Pseudo-random from UV (no noise texture needed)
 #include "hash.glsl"
 
-#ifdef SWISH_DEBUG_UI
 // g = view depth for ao_blur.frag's depth weight (R16G16_SFLOAT target). The blur only uses depth RATIOS, so the
 // scale is arbitrary; 1e-3 keeps the corridor's ~4.3e6 WU view distance inside the half-float range.
 const float kAoDepthScale = 1e-3;
@@ -35,24 +34,13 @@ const float kAoSkyDepth   = 60000.0;  // sky: beyond any surface, so the blur ne
 // reaches the kernel's reach, so AO fades out where it is invisible anyway.
 const float kAoBiasPerDepth = 0.003;
 #define AO_BIAS (params.aoBias + abs(fragPos.z) * kAoBiasPerDepth)
-#else
-#define AO_BIAS params.aoBias
-#endif
 
 void main() {
     float depth = texture(depthTex, fragUV).r;
 
     // Skip sky (reverse-Z: far/sky is depth 0.0)
-#ifdef SWISH_DEBUG_UI
     if (depth <= 0.0) {  // clear value only: geometry past 100 m is below 1e-4
-#else
-    if (depth < 0.0001) {
-#endif
-#ifdef SWISH_DEBUG_UI
         outColor = vec4(1.0, kAoSkyDepth, 0.0, 1.0);
-#else
-        outColor = vec4(1.0);
-#endif
         return;
     }
 
@@ -62,12 +50,10 @@ void main() {
     vec3 dPdx = dFdx(fragPos);
     vec3 dPdy = dFdy(fragPos);
     vec3 normal = normalize(cross(dPdx, dPdy));
-#ifdef SWISH_DEBUG_UI
     // Rain P2 (2026-11-20): the cross product's sign depends on the screen axes (Vulkan y-down, reverse-Z). On the
     // road it pointed INTO the surface, so the hemisphere flip below sent every tap under the asphalt and AO read
     // ~0: the open road went black once the sun was gone (overcast rain = ambient + reflections only). Face the camera.
     if (dot(normal, -fragPos) < 0.0) normal = -normal;
-#endif
 
     // Random rotation per pixel
     float angle = hash(fragUV * 1000.0) * 6.28318;
@@ -113,11 +99,7 @@ void main() {
         // along every silhouette against the sky, which shows up as edge speckle.
         if (sampleUV.x < 0.0 || sampleUV.x > 1.0 || sampleUV.y < 0.0 || sampleUV.y > 1.0) continue;
         float sampleDepth = texture(depthTex, sampleUV).r;
-#ifdef SWISH_DEBUG_UI
         if (sampleDepth <= 0.0) continue;  // reverse-Z sky: clear value only
-#else
-        if (sampleDepth < 0.0001) continue;  // reverse-Z sky (far = 0)
-#endif
         vec3 sampledPos = viewPosFromDepth(sampleUV, sampleDepth);
 
         // Range check + occlusion test
@@ -126,9 +108,5 @@ void main() {
     }
 
     float ao = 1.0 - (occlusion / float(SAMPLES)) * params.aoIntensity;
-#ifdef SWISH_DEBUG_UI
     outColor = vec4(clamp(ao, 0.0, 1.0), abs(fragPos.z) * kAoDepthScale, 0.0, 1.0);
-#else
-    outColor = vec4(vec3(clamp(ao, 0.0, 1.0)), 1.0);
-#endif
 }

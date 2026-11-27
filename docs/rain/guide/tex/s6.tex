@@ -1,0 +1,90 @@
+\section{Ripples and splashes}\label{sec:ripples}
+
+These are small, but they are what makes standing water look \emph{rained on} instead of merely wet. Lagarde's field notes make two observations that set the priorities: ripples show only where enough water has pooled, splashes happen everywhere, and both are far more visible at night when lit, most of all when lit from behind \cite{lagarde1} \lab{fact}.
+
+\subsection{How many drops hit the road}
+
+\begin{proposition}[Impact rate]\label{prop:flux}
+With size distribution \cref{eq:mp} and fall speed \cref{eq:vt}, the number of drops larger than $D_0$ striking a horizontal square metre per second is
+\begin{equation}
+\Phi(D_0) = N_0\left[\frac{9.65\,e^{-\Lambda D_0}}{\Lambda} - \frac{10.3\,e^{-(\Lambda + 0.6) D_0}}{\Lambda + 0.6}\right]. \label{eq:flux}
+\end{equation}
+\end{proposition}
+\begin{proof}
+The flux is $\int_{D_0}^\infty N(D)\,v_t(D)\dd D$. Substitute both definitions and integrate the two exponentials.
+\end{proof}
+
+At $R = 25$\,mm/h ($\Lambda = 2.085$): $\Phi(0) \approx 6300$ and $\Phi(1\unit{mm}) \approx 2500$ impacts per m$^2$ per second.
+
+\begin{remark}[A consistency check on the whole model]
+Rain rate is the volume flux: $R = \frac{\pi}{6}\int D^3 N(D) v_t(D)\dd D = \frac{\pi}{6} N_0 \left[\frac{9.65\cdot 6}{\Lambda^4} - \frac{10.3\cdot 6}{(\Lambda+0.6)^4}\right]$. For $\Lambda = 2.085$ this gives $7850\unit{mm^3\,m^{-2}\,s^{-1}}$, which is 28\,mm/h. We put in 25\,mm/h and got back 28. The two fits come from different measurements twenty-five years apart, so agreement within 12\% is a good sign that the numbers in Swish's rain shader describe one coherent rainfall \lab{reasoning}.
+\end{remark}
+
+\begin{layman}
+In heavy rain, every patch of road the size of your hand is hit by a visible drop about twenty-five times a second. No game draws that many. What the eye reads is a shimmer, plus a few clear rings and crowns close by. So draw a few close ones well, and let a moving normal-map pattern carry the rest.
+\end{layman}
+
+\subsection{How fast rings travel}
+
+\begin{theorem}[Capillary--gravity waves have a minimum speed]\label{thm:cap}
+Waves of wavelength $\lambda$ on deep water travel at phase speed
+\begin{equation}
+c(\lambda) = \sqrt{\frac{g\lambda}{2\pi} + \frac{2\pi\gamma}{\rho\lambda}}, \label{eq:disp}
+\end{equation}
+where $\gamma$ is surface tension and $\rho$ density. The speed has a minimum $c_\text{min} = (4 g \gamma/\rho)^{1/4}$ at $\lambda_m = 2\pi\sqrt{\gamma/(\rho g)}$. For water, $c_\text{min} = 0.23\unit{m/s}$ at $\lambda_m = 1.7\unit{cm}$.
+\end{theorem}
+\begin{proof}
+\Cref{eq:disp} is the standard deep-water dispersion relation with gravity and surface tension as restoring forces \cite{capwave}. Set $\dd(c^2)/\dd\lambda = g/(2\pi) - 2\pi\gamma/(\rho\lambda^2) = 0$ to get $\lambda_m$. At $\lambda_m$ the two terms are equal, each $\sqrt{g\gamma/\rho}$, so $c^2 = 2\sqrt{g\gamma/\rho}$. With $g = 9.81$, $\gamma = 0.0728\unit{N/m}$, $\rho = 1000\unit{kg/m^3}$: $\lambda_m = 2\pi\sqrt{7.42\times10^{-6}} = 0.0171\unit{m}$ and $c_\text{min} = (2.857\times 10^{-3})^{1/4} = 0.231\unit{m/s}$.
+\end{proof}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth,height=5.0cm,xlabel={wavelength $\lambda$ (cm)},ylabel={phase speed $c$ (m/s)},xmin=0.2,xmax=10,ymin=0,ymax=0.6,grid=both,grid style={gray!25},domain=0.2:10,samples=120]
+\addplot[very thick,wet] {sqrt(0.015613*x + 0.045742/x)};
+\addplot[only marks,mark=*] coordinates {(1.71,0.231)};
+\node[font=\footnotesize,anchor=south] at (axis cs:2.6,0.25) {minimum 0.23 m/s at 1.7 cm};
+\node[font=\footnotesize] at (axis cs:0.9,0.5) {surface tension};
+\node[font=\footnotesize] at (axis cs:8,0.3) {gravity};
+\end{axis}
+\end{tikzpicture}
+\caption{\Cref{eq:disp} for water. Raindrop rings are short waves near and left of the minimum.}\label{fig:disp}
+\end{figure}
+
+So no ring on water expands slower than 23\,cm/s, and drop rings (wavelengths of a few millimetres to a couple of centimetres) travel at roughly 0.25--0.5\,m/s. A ring that lives 0.75\,s reaches 20--35\,cm across. In a film only a millimetre deep, rings are damped almost at once, which is the physical reason to gate ripples on real pools.
+
+\begin{swish}
+\file{lighting.frag} generates ripple wave packets procedurally on a grid of cells (period 0.9\,s, life 0.75\,s, 70\% of cells firing, strength 0.6), only where standing water exceeds 0.02. That matches the physics above. Splashes exist but are debug-only, sit on a flat plane at the car's height, and are unlit.
+\end{swish}
+
+\subsection{Splashes}
+
+A drop that lands on a hard wet surface or a thin film throws up a short crown and a few secondary droplets. The ratio of the drop's inertia to surface tension is the Weber number $\mathit{We} = \rho v^2 D/\gamma$; for a 2\,mm drop at 6.5\,m/s it is about 1200, far into the regime where inertia wins and the drop breaks up on impact \lab{reasoning}. The crown lasts a few hundredths of a second, so at any instant only a small fraction of impacts show one.
+
+\begin{decision}
+\textbf{How to draw splashes.}
+\begin{itemize}[itemsep=0pt]
+\item \textbf{Sprites on the road} (what Swish has): a camera-facing quad with a short flip-book or procedural crown. ToyShop did this and lit the splashes from behind \cite{tatarchuk2006}. Cheap. Needs correct ground height and the roof map so splashes do not appear in the tunnel.
+\item \textbf{In the road shader}: a few bright sparkle points in the normal map. Free, reads at distance, no silhouette.
+\item \textbf{Count}: draw 1--3 per m$^2$ within about 15\,m of the camera, not thousands. Scale count with $\Phi$ from \cref{eq:flux} so heavy rain looks busier.
+\end{itemize}
+\textbf{Recommendation \lab{reasoning}:} promote the existing sprites to release, place them at the true road height from the corridor alignment, light them with the same function as the streaks (\cref{sec:falling}), and kill them under roofs. Lagarde reports the whole splash system cost 0.33\,ms on a PlayStation 3 \cite{lagarde2b}, so cost is not the concern.
+\end{decision}
+
+\begin{step}{Example code: one ripple ring as a normal offset (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// Ring from an impact at 'centre' that happened 'age' seconds ago.  Units: metres.
+vec2 rippleNormal(vec2 p, vec2 centre, float age) {
+    const float c = 0.35, life = 0.75, lambda = 0.012;      // speed, lifetime, wavelength
+    vec2  d = p - centre;  float r = length(d);
+    float front = c * age;                                   // ring radius grows at c
+    float x = (r - front) / lambda;                          // distance from the front, in wavelengths
+    float env = exp(-x * x) * (1.0 - age / life);            // one wave packet, fading out
+    float slope = -sin(6.2832 * x) * env / (1.0 + 8.0 * r);  // weaker as the ring spreads
+    return (r > 1e-4) ? slope * d / r : vec2(0.0);           // tilt the normal radially
+}
+\end{lstlisting}
+\end{step}
+
+\subsection{The wheel in the puddle}
+
+The most dramatic water event in a driving game is a wheel hitting standing water: a sheet thrown sideways and a burst of spray. It needs nothing new except a trigger. The wheel contact already samples the puddle mask for grip. When pool depth under a wheel crosses a threshold, emit a burst from that wheel proportional to the water it displaces (\cref{eq:mdot} in \cref{sec:spray}), aimed sideways and back, and add an impulse to the windshield wetness if the camera is behind it.

@@ -53,9 +53,9 @@ InputFrame CarEntity::keyboard_input_frame(const KeyboardKeys& keys, float dt) {
     const float vx    = m_forward_speed / kWorldUnitsPerMeter;
     const float limit = keyboard_steer_limit_deg(std::abs(vx), m_effective_mu, m_profile.car.wheelbase,
                                                  m_profile.car.gravity, lock, m_key_steer);
-    const float deg =
-        keyboard_steer_deg(m_key_stick, vx, m_lateral_velocity, m_yaw_rate, m_profile.tire.a, limit, lock, m_key_steer);
-    f.steer = lock > 0.f ? deg / lock : 0.f;
+    const float deg = keyboard_steer_deg(m_key_stick, vx, m_lateral_velocity, m_yaw_rate, m_profile.tire.a, limit, lock,
+                                         m_key_steer, m_physics_model == PhysicsModel::Bicycle);  // CA-03
+    f.steer         = lock > 0.f ? deg / lock : 0.f;
     return f;
 }
 
@@ -721,7 +721,7 @@ void CarEntity::update_gauges(float dt) {
 }
 
 std::vector<DrawCall> CarEntity::get_windshield_draw_calls() const {
-    Mat4                  model = get_model_matrix();
+    Mat4                  model = get_body_model_matrix();
     std::vector<DrawCall> result;
 
     for (const auto& s : get_glass_submeshes()) {
@@ -738,7 +738,7 @@ std::vector<DrawCall> CarEntity::get_windshield_draw_calls() const {
 }
 
 Mat4 CarEntity::get_steering_wheel_pivot_world() const {
-    const Mat4 car_model = get_model_matrix();
+    const Mat4 car_model = get_body_model_matrix();
     for (const auto& s : get_submeshes()) {
         if (s.is_steering_wheel) return car_model * s.sw_pivot_frame;
     }
@@ -846,13 +846,13 @@ std::vector<DrawCall> CarEntity::get_draw_calls() const {
         dc.dry          = !(m_exterior_wettable && !s.is_interior);
         dc.emissiveNits = m_lens_nits[s.lens & 3u];
         dc.isPaint      = s.is_paint;
+        dc.metalness    = s.metalness;  // before the fixes, which override it
         if (m_material_fixes) {
             if (s.fixMetalness >= 0.0f) dc.metalness = s.fixMetalness;
             dc.roughnessMul = s.fixRoughnessMul;
         }
         dc.surfaceWet = s.is_interior ? 0.0f : m_surface_wet;
         dc.color      = s.is_interior ? Vec4(s.color.r, s.color.g, s.color.b, 1.0f + washAmount) : s.color;
-        dc.metalness  = s.metalness;
 
         if (s.is_steering_wheel) {
             // The wheel spins left-right about local +Z (R). The debug correction C
@@ -880,7 +880,6 @@ std::vector<DrawCall> CarEntity::get_draw_calls() const {
         result.push_back(dc);
     }
 
-#ifdef SWISH_DEBUG_UI
     // Per-object velocity buffer bookkeeping (see get_prev_draw_models(), CarEntity.h).
     // m_rollingPrevModels currently holds whatever the PREVIOUS call left behind — that's
     // exactly what this frame's draws should be paired against, so expose it before
@@ -897,7 +896,6 @@ std::vector<DrawCall> CarEntity::get_draw_calls() const {
     }
     m_rollingPrevModels.resize(result.size());
     for (size_t i = 0; i < result.size(); ++i) m_rollingPrevModels[i] = result[i].model;
-#endif
 
     return result;
 }

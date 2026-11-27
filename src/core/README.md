@@ -22,7 +22,7 @@ and each concern is a named method (as-built notes: [`App/REFACTOR.md`](../../ar
 ```
 init()   // window, renderer, textures, scene, car, key table, rain = 0
 while (!window.shouldClose()) {
-    dt         = frame_delta(last)                // min(now - last, 1/15 s)
+    dt         = frame_delta(last)                // clamp(now - last, 0, 1/15 s)
     debug_edit = debug_edit_mode()                // false in release
 
     poll_events()                                 // glfwPollEvents (resize flag left to the renderer)

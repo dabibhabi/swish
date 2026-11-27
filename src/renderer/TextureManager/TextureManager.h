@@ -7,6 +7,7 @@
 
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace swish {
@@ -36,7 +37,8 @@ public:
     ~TextureManager();
 
     // Recursively load all textures from a directory.
-    void load_directory(const std::string& dir);
+    // `only` (optional): load just the files whose stem is in the set; others are skipped (not decoded, no VRAM).
+    void load_directory(const std::string& dir, const std::unordered_set<std::string>* only = nullptr);
 
     // Register a texture from raw RGBA pixels (e.g. 1x1 white default).
     void register_from_pixels(const std::string& name, const std::vector<uint8_t>& pixels, uint32_t width,
@@ -52,10 +54,11 @@ public:
     void cleanup();
 
 private:
-    VkDevice      m_device;
-    VkCommandPool m_commandPool;
-    VkQueue       m_graphicsQueue;
-    VmaAllocator  m_allocator;
+    VkDevice         m_device;
+    VkPhysicalDevice m_physicalDevice;
+    VkCommandPool    m_commandPool;
+    VkQueue          m_graphicsQueue;
+    VmaAllocator     m_allocator;
 
     std::unordered_map<std::string, Texture> m_textures;
     VkSampler                                m_sampler = VK_NULL_HANDLE;

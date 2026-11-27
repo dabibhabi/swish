@@ -113,44 +113,32 @@ and a provably-unchanged release build from one source tree.
 
 ### 1. `#ifdef SWISH_DEBUG_UI` gating
 
-The entire `src/debug/` module, the ImGui/ImGuizmo libraries, `DebugParamsIO`,
-`SceneParamsUniform`, the set-4 pipeline layout append, and every debug-only render pass
-(the `Ssao`, `AoBlur`, `Velocity`, `Dof`, `Taa` and `DebugOverlay` passes, listed as `PASS_DEBUG` in
+The `src/debug/` module (except `SceneParamsUniform`, which release uses since batch 4A), the ImGui/ImGuizmo
+libraries, `DebugParamsIO`, and the debug-only render passes (`Dof` and `HudOverlay`, listed as `PASS_DEBUG` in
 [`PassList.def`](../src/renderer/Passes/PassList.def), and the luminance pyramid in `HdrFinalizePass.cpp`) are wrapped in
-`#ifdef SWISH_DEBUG_UI`. Release doesn't compile, link, fetch, or record any of it. The
+`#ifdef SWISH_DEBUG_UI`. Release doesn't compile, link, fetch, or record any of it. Since batch 4B (fix 20) SSAO,
+velocity + TAA and the wide bloom are release passes, and the world content is the same in both builds. The
 define is set only by the `SWISH_DEBUG_UI` CMake option (see [CMakeLists.txt](../CMakeLists.txt),
 `option(SWISH_DEBUG_UI …)`), which also passes `-DSWISH_DEBUG_UI` to the shader compiler.
 
 ### 2. The `SP_*` macro pattern in lighting.frag
 
-`lighting.frag` reads every scene constant through an `SP_*` macro. Under `SWISH_DEBUG_UI`
-the macro reads the set-4 UBO; otherwise it expands to the **exact old literal**:
+`lighting.frag` reads every scene constant through an `SP_*` macro that reads the set-4 UBO. Until batch 4A
+(2026-11-26) release expanded them to compile-time literals and compiled out most of the realism code; since then
+**release binds set 4 too** (fed by a plain `DebugParams`, no panel) and runs the same lighting path. Only the
+HDR-alpha hand-off to the debug SSR swap stays gated (the SSAO read was promoted in batch 4B). See fix 19 in
+[`docs/audit/fixes/README.md`](audit/fixes/README.md).
 
 ```glsl
-#ifdef SWISH_DEBUG_UI
-  layout(set = SET_SCENE_PARAMS, binding = BIND_SCENE_PARAMS) uniform SceneParamsUBO { /* 11 vec4 rows */ } sp;
-  #define SP_FOG_DIST63 sp.fogParams.x        // …two dozen macros in all
-  #define SP_IBL_DIFFUSE sp.iblParams.x
-#else
-  #define SP_FOG_DIST63 1200000.0             // the release literal
-  #define SP_IBL_DIFFUSE 1.30
-#endif
+layout(set = SET_SCENE_PARAMS, binding = BIND_SCENE_PARAMS) uniform SceneParamsUBO { /* vec4 rows */ } sp;
+#define SP_FOG_DIST63 sp.fogParams.x        // …two dozen macros in all
+#define SP_IBL_DIFFUSE sp.iblParams.x
 ```
 
 (`SET_SCENE_PARAMS` = 4 and `BIND_SCENE_PARAMS` = 0 come from
 [`shaders/common/bindings.glsl`](../shaders/common/bindings.glsl), the single source of set/binding numbers.)
 
-The key property: **`main()` is textually identical in both builds** — only the *source*
-of each constant changes (a UBO read vs a compile-time literal). Compiling the release
-`lighting.frag` through `glslc -O` yields SPIR-V with an identical opcode stream and
-constant set (only internal SSA ids differ), and the release `.spv` contains **zero
-`DescriptorSet 4`** references. The debug `.spv` contains it. That's the proof that release
-is unchanged, not just an assumption. The 33 release `.spv` are also pinned by SHA-256 in
-[`tests/golden/release_spv.sha256`](../tests/golden/release_spv.sha256).
-
-The macro table (debug source; the release literals are the `#else` block of
-[`lighting.frag`](../shaders/lighting.frag), which is authoritative because the release look has been retuned
-several times since this doc's first version):
+The macro table (both builds):
 
 | Macro | Debug source (`sp.`) |
 |-------|--------------|
@@ -164,24 +152,22 @@ several times since this doc's first version):
 | `SP_IBL_DIFFUSE`, `SP_IBL_SPECULAR` | `iblParams.x`, `.y` |
 | `SP_CLEARCOAT_ROUGHNESS`, `SP_FLAKE_ROUGHNESS` | `paintParams.x`, `.y` |
 
-For tunables in the registry, the release literal must equal the registry default (or the explicit release slot in
-`Tunables.def`); `swish_debug_tests` diffs the two.
+`swish_debug_tests` fails if a numeric `#define SP_X <literal>` comes back (it would silently diverge from the
+registry).
 
 ### 3. Primed no-op textures
 
 Two composite operations are **always present** in the shader (release and debug), so
 release must make them no-ops rather than branch:
 
-- `hdr *= ao` — release primes the AO image **white** (`primeAOTexture`), so ×1 = identity.
-- `hdr += texture(ssrTex).rgb` — release primes the SSR image **black**, so +0 = identity.
-
-SSAO and SSR both *run* only in debug (their record functions are gated); the primed
-textures cover the always-present composite reads. Same idea for the per-material roughness
+- `hdr *= ao` — removed in batch 4B: SSAO now runs in both builds and `lighting.frag` applies it to the indirect
+  terms only. The AO image is still primed **white** (`primeAOTexture`).
+- `hdr += texture(ssrTex).rgb` — the SSR image is primed **black**, so +0 = identity where SSR records nothing. Same idea for the per-material roughness
 multiplier: release passes `nullptr` overrides, so `record_draws` writes `material.z = 1.0`
 (identity) and `gbuffer.frag`'s `roughness *= push.material.z` is a no-op.
 
-The net result: **the release binary renders exactly what it did before the debug UI
-existed**, verified by 52/52 tests and SPIR-V equivalence.
+Historical: until batch 4A this kept the release binary rendering exactly what it did before the debug UI existed.
+Release now intentionally runs the promoted look (fix 19) and the promoted passes and world (fix 20).
 
 <a id="scene-params-ubo"></a>
 ## The scene-params UBO (descriptor set 4)
@@ -189,7 +175,7 @@ existed**, verified by 52/52 tests and SPIR-V equivalence.
 > **Diagram:** [`archive/docs/diagrams/descriptor-sets-scene-params.excalidraw`](../archive/docs/diagrams/descriptor-sets-scene-params.excalidraw)
 > (stale: predates IBL taking set 3, so it shows this UBO one set too low).
 
-Sets 0/1/2/3 are camera+lights / G-buffer textures / shadow / IBL. The debug UI appends a **fifth**
+Sets 0/1/2/3 are camera+lights / G-buffer textures / shadow / IBL. Both builds (since batch 4A) bind a **fifth**
 descriptor set, **set 4 binding 0** (`SET_SCENE_PARAMS`, `BIND_SCENE_PARAMS`), owned by [`SceneParamsUniform`](../src/debug/SceneParamsUniform.h)
 (it was set 3 until IBL landed on 2026-07-03 and took that slot):
 one persistently-mapped host-visible UBO + descriptor set **per frame-in-flight**, bound to

@@ -64,22 +64,27 @@ inline float keyboard_stick_step(float stick, int dir, float dt, const KeyboardS
 
 inline int keyboard_steer_dir(const KeyboardKeys& k) { return k.left ? -1 : (k.right ? 1 : 0); }
 
-// Steer angle (rad, right-positive) that zeroes the front slip angle alpha_f = (vl + a r) / vx - delta
-// (Bicycle.h axle_lateral_forces): the wheels point along the front axle's travel, like caster hands-off.
-inline float front_travel_angle_rad(float vx, float vl, float r, float a) {
-    return std::atan((vl + a * r) / std::max(std::abs(vx), 1.f));
+// Steer angle (rad, right-positive) that zeroes the front slip of the physics model that is running, so the
+// wheels point along the front axle's travel, like caster hands-off. x = (vl + a r) / |vx|.
+//   smallAngle (bicycle, Bicycle.h axle_lateral_forces: alpha_f = x - delta): delta = x.
+//   otherwise (6-DOF tyre frame, tan alpha = v_lat / v_fwd):                  delta = atan(x).
+// Using atan for the bicycle left x - atan(x) ~ x^3/3 of slip (75 % of peak front force at a 30 deg slide).
+inline float front_travel_angle_rad(float vx, float vl, float r, float a, bool smallAngle = false) {
+    const float x = (vl + a * r) / std::max(std::abs(vx), 1.f);
+    return smallAngle ? x : std::atan(x);
 }
 
 // Road-wheel angle (deg) for stick s. Slow, or assist 0: s * plainLimitDeg (the existing grip limit). At speed the
 // stick instead commands a front slip angle about the travel direction, so a centred stick lets the car
 // straighten itself out of a slide and full opposite stick is a real counter-steer.
 inline float keyboard_steer_deg(float s, float vx, float vl, float r, float a, float plainLimitDeg, float lockDeg,
-                                const KeyboardSteerParams& p) {
+                                const KeyboardSteerParams& p, bool smallAngle = false) {
     const float plain = s * plainLimitDeg;
     if (p.assist <= 0.f) return plain;
-    const float fade     = std::clamp((vx - p.assistLoMps) / std::max(p.assistHiMps - p.assistLoMps, 1e-3f), 0.f, 1.f);
-    const float w        = std::clamp(p.assist, 0.f, 1.f) * fade;  // 0 in reverse and at parking speed
-    const float assisted = front_travel_angle_rad(vx, vl, r, a) * (180.f / util::units::kPi) + s * p.assistSlipDeg;
+    const float fade = std::clamp((vx - p.assistLoMps) / std::max(p.assistHiMps - p.assistLoMps, 1e-3f), 0.f, 1.f);
+    const float w    = std::clamp(p.assist, 0.f, 1.f) * fade;  // 0 in reverse and at parking speed
+    const float assisted =
+        front_travel_angle_rad(vx, vl, r, a, smallAngle) * (180.f / util::units::kPi) + s * p.assistSlipDeg;
     return std::clamp(plain + w * (assisted - plain), -lockDeg, lockDeg);
 }
 

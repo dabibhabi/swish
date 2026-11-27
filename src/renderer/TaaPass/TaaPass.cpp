@@ -1,14 +1,11 @@
 #include "TaaPass.h"
 
-#include "renderer/RendererConfig.h"
-#include "utils/io/AppPaths.h"
-
-#ifdef SWISH_DEBUG_UI
-
 #include "debug/DebugParams.h"
 #include "renderer/Pipeline/Pipeline.h"
 #include "renderer/Renderer/RendererServices.h"
+#include "renderer/RendererConfig.h"
 #include "scene/Camera/Camera.h"
+#include "utils/io/AppPaths.h"
 #include "utils/math/Sequences.h"
 #include "utils/vulkan/Barrier.h"
 #include "utils/vulkan/Check.h"
@@ -338,5 +335,3 @@ void TaaPass::primeHistory(const RendererServices& s) {
 std::unique_ptr<IRenderPass> make_taa_pass() { return std::make_unique<TaaPass>(); }
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

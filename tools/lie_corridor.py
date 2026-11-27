@@ -753,21 +753,29 @@ def write_elev_csv(url: str, pts: list[tuple[float, float]], spacing: float, out
     print(f"elev: {len(rows)} samples, {min(r[3] for r in rows):.1f}..{max(r[3] for r in rows):.1f} m")
 
 
-def load_elevation(cfg: dict, s_uni: list[float]) -> list[float]:
-    """Ground height (m) at each uniform REAL station, linearly interpolated from the cache."""
+def load_elevation(cfg: dict, s_uni: list[float]) -> tuple[list[float], list[float]]:
+    """(road height with the `profile` rows, raw DEM ground) in m at each uniform REAL station, from the cache."""
     path = os.path.join(REPO, cfg["elevation"]["cache"])
     if not os.path.exists(path):
         sys.exit(f"bake: {cfg['elevation']['cache']} missing — run `python3 tools/lie_corridor.py elev`")
     with open(path) as fh:
         rows = [ln.split(",") for ln in fh.read().splitlines()[1:]]
-    es, ez = [float(r[0]) for r in rows], [float(r[3]) for r in rows]
-    out, j = [], 0
+    es, lon, ez = [float(r[0]) for r in rows], [float(r[1]) for r in rows], [float(r[3]) for r in rows]
+    raw = ez[:]
+    # QN-05: hand profile rows keyed by lon; "viaduct" lifts the deck h m over ground, "cut" holds it level end to end
+    for lo, hi, kind, h in cfg["elevation"].get("profile", []):
+        k = [i for i, v in enumerate(lon) if lo <= v <= hi]
+        a, b = k[0], k[-1]
+        for i in k:
+            ez[i] = ez[i] + h if kind == "viaduct" else ez[a] + (ez[b] - ez[a]) * (es[i] - es[a]) / (es[b] - es[a])
+    out, dem, j = [], [], 0
     for sv in s_uni:
         while j + 2 < len(es) and es[j + 1] < sv:
             j += 1
         u = min(max((sv - es[j]) / (es[j + 1] - es[j]), 0.0), 1.0)
         out.append(ez[j] + (ez[j + 1] - ez[j]) * u)
-    return out
+        dem.append(raw[j] + (raw[j + 1] - raw[j]) * u)
+    return out, dem
 
 
 def box_smooth(v: list[float], half: int) -> list[float]:
@@ -942,8 +950,8 @@ def cmd_bake(cfg: dict, write: bool = True):
           f"km under 500 m real {tight_real:.2f} -> compacted {tight_out:.2f}")
 
     # ── uniform resample of the COMPACTED alignment ──────────────────
-    elev_real = load_elevation(cfg, s_uni)
-    fpts, fvals = resample(cxy, cs, [lanes_tap, w, elev_real], step)
+    elev_real, dem_real = load_elevation(cfg, s_uni)
+    fpts, fvals = resample(cxy, cs, [lanes_tap, w, elev_real, dem_real], step)
     # Put the west end (Queens-Midtown Tunnel portal) at the engine origin, so
     # the corridor runs 0 -> -L in Z exactly like the retired authored road did
     # and the car's start pose needs no offset.
@@ -954,6 +962,10 @@ def cmd_bake(cfg: dict, write: bool = True):
     ecfg = cfg["elevation"]
     fy, g_max, a_max = vertical_profile(fvals[2], step, ecfg)
     fbank = superelevation(ftans, step, ecfg)
+    # FV-12/13: DEM ground = profile minus the profile rows' offset, smoothed as the road; exactly the profile elsewhere
+    half = max(1, int(ecfg["smooth_m"] / (2.0 * step)))
+    off = box_smooth(box_smooth([d - p for d, p in zip(fvals[3], fvals[2])], half), half)
+    fground = [y + d for y, d in zip(fy, off)]
     print(f"bake: elevation raw {min(fvals[2]):.1f}..{max(fvals[2]):.1f} m -> profile "
           f"{min(fy):.1f}..{max(fy):.1f} m; max grade {100 * g_max:.2f} %, "
           f"max vertical accel {a_max:.2f} m/s^2 at {ecfg['design_speed_mps']:.0f} m/s; "
@@ -1042,7 +1054,8 @@ def cmd_bake(cfg: dict, write: bool = True):
     out_xing = crossings(cfg, xy_m, s_real, cs, step, tp, out_districts, total) if "crossings" in cfg else []
     if write:
         write_asset(cfg, tp, fpts, ftans, flanes, [v - y0 for v in fy], fbank, out_marks, out_exits, out_districts,
-                    out_srvr, out_surf, total, real_len, c, start_s, out_xing)
+                    out_srvr, out_surf, total, real_len, c, start_s, out_xing,
+                    ground=[v - y0 for v in fground] if ecfg.get("profile") else ())
     return SimpleNamespace(tp=tp, xy_m=xy_m, s_real=s_real, step=step, cs=cs, fpts=fpts, ftans=ftans, y0=y0, fy=fy)
 
 

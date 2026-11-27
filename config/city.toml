@@ -1,0 +1,48 @@
+# VR-10 procedural city blocks (debug build: CorridorNetwork::dress -> src/scene/Corridor/CorridorCity.cpp).
+# Runtime TOML (copied next to road.bin by CMake), metres. A block grid on one axis (the LIE chord over the
+# districts) fills the land near the LIE and the Queens network roads. Every lot keeps `setback` past any pavement
+# edge, ramp, viaduct pier line, trench wall or landmark keep-out; each lot then keeps the roadside trees off.
+# Docs: docs/audit/fixes/README.md section 14.
+
+[city]
+reach       = 350.0           # a block is built only within this of some road / ramp pavement edge
+max_lie     = 1200.0          # ... and within this of the LIE centreline (keeps it to western Queens)
+setback     = 15.0            # a lot's corner circle this far past any pavement edge
+block       = [150.0, 64.0]   # block length along the grid axis, depth across (two lot rows back to back)
+street      = 20.0            # gap between blocks (curb to curb + sidewalks)
+yard        = 8.0             # rear yard up to this deep (random per lot)
+tile        = 800.0           # draw tile (world square): one draw per material per tile
+grave_clear = 140.0           # no block within this past a cemetery road edge (D6 headstone fields)
+
+# Districts by LIE exit: from that exit's first record to the next row; the last row ends the city (east of it the
+# D5 roadside kits carry on). fill = chance a lot is built (x the dressing density); mix = shares of glass tower,
+# concrete office, brick apartment / rowhouse, warehouse; floors = office and brick storeys; tower = glass storeys;
+# lot = frontage range.
+
+[[city.district]]   # Long Island City (exit 13 at the portal): warehouses and Sunnyside Yard industry, offices,
+exit   = 13         # a few glass towers (the Court Square / Queens Plaza cluster is north of the LIE)
+fill   = 0.85
+mix    = [0.12, 0.23, 0.25, 0.40]
+floors = [3, 10]
+tower  = [12, 40]
+lot    = [24.0, 48.0]
+
+[[city.district]]   # Sunnyside / Woodside (exit 17's first record, before 15's): 2-6 storey brick rowhouses and
+exit   = 17         # walk-ups, a few garages; Calvary along the LIE stays clear (grave_clear)
+fill   = 0.85
+mix    = [0.0, 0.05, 0.75, 0.20]
+floors = [2, 6]
+tower  = [0, 0]
+lot    = [8.0, 22.0]
+
+[[city.district]]   # Maspeth: low industry and brick walk-ups
+exit   = 18
+fill   = 0.80
+mix    = [0.0, 0.05, 0.40, 0.55]
+floors = [2, 5]
+tower  = [0, 0]
+lot    = [10.0, 40.0]
+
+[[city.district]]   # Woodhaven Blvd: the city ends, the D5 Rego Park kit takes over
+exit   = 19
+fill   = 0.0

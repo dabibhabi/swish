@@ -66,6 +66,12 @@ Vec3 car_local_to_world(const CarEntity& car, const Vec3& local_m) {
 
 }  // namespace
 
+void CameraController::set_heli(float radius_wu, float yaw_deg, float pitch_deg) {
+    m_heli_height_wu = std::clamp(radius_wu, kHeliRadiusMin, kHeliRadiusMax);
+    m_look_yaw       = yaw_deg;
+    m_look_pitch     = std::clamp(pitch_deg, -40.f, 40.f);  // same limit as mouse look in helicopter mode
+}
+
 void CameraController::set_mode(CameraMode mode) {
     m_mode       = mode;
     m_look_yaw   = 0.f;

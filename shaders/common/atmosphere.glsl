@@ -4,7 +4,7 @@
 // gradient could not do. The C++ copy is src/utils/light/Atmosphere.h; keep the two in step (tests pin the C++).
 //
 // Units: distances in km, radiance in cd/m^2 (nits) per lux of light arriving at the top of the atmosphere.
-// Missing on purpose: multiple scattering (a constant 1.2 lift stands in for it) and clouds as shapes
+// Missing on purpose: multiple scattering (a constant 2.4 lift stands in for it) and clouds as shapes
 // (cloud cover is a blend toward a grey CIE overcast sky).
 #ifndef SWISH_ATMOSPHERE_GLSL
 #define SWISH_ATMOSPHERE_GLSL
@@ -16,9 +16,11 @@ const float ATM_EYE       = 0.05;                             // observer height
 const vec3  ATM_RAYLEIGH  = vec3(5.802e-3, 13.558e-3, 33.1e-3);  // scattering per km at sea level
 const float ATM_MIE_SCA   = 3.996e-3;
 const float ATM_MIE_EXT   = 4.40e-3;
-const vec3  ATM_OZONE     = vec3(0.650e-3, 1.881e-3, 0.085e-3);  // absorption per km at the layer's peak
+// VR-07: ozone's Chappuis band at the sRGB primaries (~612/549/465 nm: 4.7/3.2/0.6e-21 cm^2), scaled to 1.881e-3 at
+// green. The old 680/550/440 nm values absorbed green most, which turned the twilight sky magenta, not blue.
+const vec3  ATM_OZONE     = vec3(2.76e-3, 1.881e-3, 0.35e-3);  // absorption per km at the layer's peak
 const float ATM_MIE_G     = 0.8;
-const float ATM_MS_LIFT   = 1.2;   // stands in for multiple scattering
+const float ATM_MS_LIFT   = 2.4;   // stands in for multiple scattering; FV-31: 1.2 gave half the IES clear-sky diffuse lux
 const int   ATM_VIEW_STEPS  = 20;
 const int   ATM_LIGHT_STEPS = 6;
 const float ATM_SUN_SOLID_ANGLE = 6.8e-5;  // steradians; the moon is nearly the same size

@@ -388,12 +388,12 @@ TEST_CASE("Tunables: registry defaults equal the shipped literals (release-neutr
     CHECK(d.ssrMaxDist == 36018.0f);
     CHECK(d.ssrThickness == 1835.0f);
     CHECK(d.ssrStride == swish::build_default(400.0f, std::optional<float>(8063.0f)));  // debug 400 WU, release 8063
-    // reflection + wet material: the pre-registry struct defaults (== lighting.frag release literals).
+    // reflection + wet material: the pre-registry struct defaults (set 4 in both builds since batch 4A).
     CHECK(d.iblDiffuse == 1.30f);
     CHECK(d.iblSpecular == 1.0f);
     CHECK(d.envGlossExp == 3.0f);
     CHECK(d.wetPorosity == 0.631f);
-    CHECK(d.wetRoughness == swish::build_default(0.35f, std::optional<float>(1.0f)));  // debug 0.35, release 1.0
+    CHECK(d.wetRoughness == 0.35f);  // batch 4A: release reads set 4 too, so the wet gloss ships (was 1.0)
     // Puddles (owner decision C2, 2026-09-29): now registry entries; same values as the old struct defaults.
     CHECK(d.puddlesEnabled == true);
     CHECK(d.puddleCoverage == 0.501f);
@@ -401,14 +401,9 @@ TEST_CASE("Tunables: registry defaults equal the shipped literals (release-neutr
     CHECK(d.rigidBodyChassis == false);
     // Single C++ source of truth: the registry default IS the scene road constant WetGrip.h physics reads.
     CHECK(d.puddleCoverage == swish::road::kPuddleCoverage);
-    // Only wetRoughness and ssrStride have a `.release` override (debug 0.35 wet gloss, release keeps 1.0); every other
-    // entry has release default == debug default.
+    // Only ssrStride has a `.release` override; every other entry has release default == debug default.
     for (const auto& t : tunables::all()) {
         INFO(t.name);
-        if (std::string(t.name) == "wetRoughness") {
-            CHECK(t.release_default() == 1.0f);
-            continue;
-        }
         if (std::string(t.name) == "ssrStride") {  // rain P2b: debug 400 WU first step (near reflections), release 8063
             CHECK(t.release_default() == 8063.0f);
             continue;
@@ -420,16 +415,16 @@ TEST_CASE("Tunables: registry defaults equal the shipped literals (release-neutr
 
 TEST_CASE("Tunables: descriptor table is consistent", "[tunables]") {
     const DebugParams d{};
-    REQUIRE(tunables::all().size() ==
-            129);  // every TUNE_B / TUNE_F row in Tunables.def (groups: ssr, reflection, wet,
-                   // rain_splash, ruts, ripples, wet_streaks, car_lights, wiper, car, wheels, gauges, corridor)
+    REQUIRE(tunables::all().size() == 134);  // every TUNE_B / TUNE_F row in Tunables.def (groups: ssr, reflection, wet,
+                                             // rain_splash, ruts, ripples, wet_streaks, car_lights, wiper, car, wheels,
+                                             // gauges, corridor, car_shadow)
     for (const auto& t : tunables::all()) {
         INFO(t.name);
         CHECK(t.in_range(t.def));
         const std::string g = t.group;
         CHECK((g == "ssr" || g == "reflection" || g == "wet" || g == "rain_splash" || g == "ruts" || g == "ripples" ||
                g == "wet_streaks" || g == "car_lights" || g == "wiper" || g == "car" || g == "wheels" ||
-               g == "gauges" || g == "corridor"));
+               g == "gauges" || g == "corridor" || g == "car_shadow"));
         if (t.kind == tunables::Kind::Float)
             CHECK(t.get_float(d) == t.def);  // struct default generated from the same line
         else
@@ -532,47 +527,25 @@ TEST_CASE("Tunables: saved file keeps the [reflection] / [wet] TOML key names", 
     CHECK(tbl["wet"]["puddles_enabled"].value<bool>().has_value());
 }
 
-// C5: the hand-written GLSL release literals in shaders/lighting.frag must equal the registry
-// defaults (the release build ignores DebugParams for these UBO-only tunables, so the shader `#else`
-// block IS the release value). Reads the shader via __FILE__; skipped if the source tree is absent.
-TEST_CASE("Tunables: lighting.frag release SP_* literals match the registry defaults", "[tunables]") {
+// C5 / batch 4A: release binds the set-4 UBO too, so lighting.frag must not grow numeric `#define SP_X <number>`
+// release literals again (they would silently diverge from the registry). Skipped if the source tree is absent.
+TEST_CASE("Tunables: lighting.frag reads every SP_* from set 4 (no release literals)", "[tunables]") {
     const fs::path shader = fs::path(__FILE__).parent_path().parent_path() / "shaders" / "lighting.frag";
     std::ifstream  in(shader);
     if (!in) {
         WARN("shaders/lighting.frag not found next to the test sources; skipping");
         return;
     }
-    struct Map {
-        const char* field;
-        const char* macro;
-    };
-    const Map maps[] = {{"iblDiffuse", "SP_IBL_DIFFUSE"},
-                        {"iblSpecular", "SP_IBL_SPECULAR"},
-                        {"envGlossExp", "SP_ENV_GLOSS_EXP"},
-                        {"wetPorosity", "SP_WET_POROSITY"},
-                        {"wetRoughness", "SP_WET_ROUGHNESS"},
-                        // C2: the lit pass's release puddle coverage IS the registry default that SSR now packs too.
-                        {"puddleCoverage", "SP_PUDDLE_COVERAGE"}};
-    // Numeric `#define SP_X <number>` lines (the debug block defines them as `sp.<member>` instead).
-    std::vector<std::pair<std::string, float>> literals;
+    int defines = 0;
     for (std::string line; std::getline(in, line);) {
         std::istringstream ls(line);
         std::string        define, name, value;
         if (!(ls >> define >> name >> value) || define != "#define" || name.rfind("SP_", 0) != 0) continue;
-        char*       end = nullptr;
-        const float v   = std::strtof(value.c_str(), &end);
-        if (end != value.c_str() && *end == '\0') literals.emplace_back(name, v);
+        ++defines;
+        INFO(line);
+        CHECK(value.rfind("sp.", 0) == 0);  // every SP_* is a UBO member
     }
-    for (const Map& m : maps) {
-        INFO(m.macro);
-        const auto lit =
-            std::find_if(literals.begin(), literals.end(), [&](const auto& l) { return l.first == m.macro; });
-        REQUIRE(lit != literals.end());
-        const auto t = std::find_if(tunables::all().begin(), tunables::all().end(),
-                                    [&](const tunables::Tunable& x) { return std::string(x.name) == m.field; });
-        REQUIRE(t != tunables::all().end());
-        CHECK(lit->second == t->release_default());
-    }
+    CHECK(defines > 20);  // the block is still there (guards against a renamed macro prefix)
 }
 
 TEST_CASE("Tunables: reflection / wet-material load semantics match the old hand-written loader",
@@ -652,7 +625,8 @@ TEST_CASE("Tunables: visit dispatches Bool to tag::flag and Float to tag::real (
         });
     }
     CHECK(flags == 27);   // TUNE_B rows (N8: net_landmarks)
-    CHECK(reals == 102);  // TUNE_F rows (N8: lm_sign_nits, lm_far_scale; N9: hud_road_ends_mi)
+    CHECK(reals == 107);  // TUNE_F rows (N8: lm_sign_nits, lm_far_scale; N9: hud_road_ends_mi; VR-12: facade_*;
+                          // FV-08: car_ao, min_blur; FV-19: tail_outer_deg)
     // The visitor sees the live field: writing through it changes DebugParams (what load/widget rely on).
     const auto& ssr = tunables::all()[1];  // ssrIntensity
     tunables::visit(ssr, p, [](auto, auto& v) { v = std::remove_reference_t<decltype(v)>(1.25f); });

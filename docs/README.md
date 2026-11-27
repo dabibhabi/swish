@@ -80,6 +80,7 @@ Finished plans, shipped specs, resolved investigations, old notes, research surv
 | [tutorials/typed-cpp/](tutorials/typed-cpp/00-index.md) | Build-it-yourself course in typed C++ (`static_assert`, concepts, strong types, `std::variant`, X-macros, state machines, RAII) where each chapter is the spec for one refactor phase of Swish. Chapters 01-12 (M1) written; 13-25 to follow. AI-assisted |
 | [tutorials/lighting/](tutorials/lighting/00-index.md) | Build-it-yourself lighting course, one short chapter per phase (L0 to L10) of the "Lighting" plan in `tasks/todo.md`: structural bug fixes, physical units and EV100, procedural sky and time-of-day presets, sun shadows, golden hour, emissive, street lamps and car lights, local shadows, retroreflection, wet pass. Comes with stub headers and hidden `[learning]` tests. AI-assisted |
 | [adr/](adr/0001-separate-clearcoat-and-velocity-gbuffer-targets.md) | Architecture decision records (0001: separate clearcoat/flake and velocity G-buffer targets) |
+| [nice-to-have/](nice-to-have/README.md) | Ideas, not commitments: what Swish could become (NPC traffic AI, police pursuit, open world, damage, presentation, weather), each in plain words, rigor and choices. AI-assisted |
 
 Docs that carry `verified:` front matter (`verified: YYYY-MM-DD`, `against: <short sha>`) are checked against the tree
 on that date; the freshness convention is warn-only. Status claims in prose still go stale: prefer

@@ -446,7 +446,7 @@ def cmd_bake_net(net: dict) -> None:
         c["s"] = lc.polyline_stations(c["xy"])
         c["cfg"] = r
         # The DEM cache is indexed by forward-carriageway sample (index x RSTEP), not by centreline arc length.
-        c["elev"] = lc.load_elevation({"elevation": {"cache": dem_path(rid)}}, [i * RSTEP for i in range(len(c["xy"]))])
+        c["elev"] = lc.load_elevation({"elevation": {"cache": dem_path(rid)}}, [i * RSTEP for i in range(len(c["xy"]))])[0]
         roads[rid] = c
 
     # ── junctions (real) ─────────────────────────────────────────────

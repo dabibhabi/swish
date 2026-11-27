@@ -18,7 +18,7 @@ CHECK_ARGS ?=
 
 .DEFAULT_GOAL := help
 
-.PHONY: help rules feature-rules build run swish debug debug-build lookdev clean clean-debug clean-all format format-check glslc-test \
+.PHONY: audit-nav help rules feature-rules build run swish debug debug-build lookdev clean clean-debug clean-all format format-check glslc-test \
         car-analyze test test-release test-debug prune prune-check check new-class install-hooks package
 
 help: ## Show this help
@@ -81,6 +81,9 @@ format: ## clang-format first-party code IN PLACE (scripts/format.sh)
 
 format-check: ## clang-format dry run, modifies nothing (exit 1 if any file differs)
 	@bash scripts/format.sh --check
+
+audit-nav: ## Regenerate the Obsidian contents/dashboard/prev-next of docs/audit/*/README.md
+	@python3 scripts/audit_nav.py
 
 check: ## Repo hygiene: changelog index, stray root files, sizes, format, source globs (CHECK_ARGS=--strict)
 	@bash scripts/check_repo.sh $(CHECK_ARGS)

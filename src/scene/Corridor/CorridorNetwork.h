@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CorridorAlignment.h"
+#include "CorridorCity.h"
 #include "CorridorGround.h"
 #include "CorridorNetworkAsset.h"
 #include "CorridorScene.h"
@@ -75,12 +76,13 @@ struct NetStep {
 
 class CorridorNetwork {
 public:
-    // Loads the network table and roads 1..5; `lie` (road 0) is borrowed and must outlive this. Throws like
+    // Loads the network table and roads 1..5; `lie` (road 0) is borrowed and must outlive this; its structure spans
+    // become its verge holes (FV-12/13). Throws like
     // load_corridor_asset. Builds the ramps (ends snapped to the roads, welded to each other).
     // N4: a road under a LIE-over bridge (lie->bridges(), kNetUnder) follows its trench and eases back over underBlend.
     // N5: hugEase = how close to its pin a ramp sunk into a road's shoulder is still lifted.
     // N6: maxGrade = the ramp grade solve's limit; exitGore = a closed exit's barricades this far past its gore.
-    void load(const std::string& networkPath, const std::string& assetDir, const CorridorAlignment* lie,
+    void load(const std::string& networkPath, const std::string& assetDir, CorridorAlignment* lie,
               float underBlend = util::units::m(road::network::kUnderBlend),
               float hugEase = util::units::m(road::network::kHugEase), float maxGrade = road::network::kMaxGrade,
               float exitGore = util::units::m(road::workzone::kExitGore));
@@ -123,6 +125,9 @@ public:
     // verge; graves = the D6 headstone density. The LIE (borrowed, const) gets the ground through App (keep-out only).
     void                  dress(float density, float far, float wallH, float graves = 0.0f);
     const CorridorGround& ground() const { return m_ground; }
+    // VR-10: the city lots dress() placed (config/city.toml) and their draw tile (m).
+    const std::vector<CityLot>& city() const { return m_city; }
+    float                       city_tile() const { return m_cityTile; }
 
 private:
     void build_ramps();
@@ -138,6 +143,8 @@ private:
     float                                   m_hugEase  = 0.0f;  // N5
     float                                   m_maxGrade = road::network::kMaxGrade, m_exitGore = 0.0f;  // N6
     CorridorGround                          m_ground;                                                  // N7
+    std::vector<CityLot>                    m_city;                                                    // VR-10
+    float                                   m_cityTile = 800.0f;
 };
 
 // N3-N6 guide signs of road r (1..5): its kGuideSigns rows, then every exit (closed or real) by add_exit_signs.

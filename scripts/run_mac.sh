@@ -19,7 +19,7 @@ cd "$REPO_ROOT"
 BIN="build/swish"
 if [[ ! -x "$BIN" ]]; then
   echo "swish not built yet — configuring + building Release first…"
-  cmake -B build -DCMAKE_BUILD_TYPE=Release
+  cmake -B build -DCMAKE_BUILD_TYPE=Release -DSWISH_DEBUG_UI=OFF
   cmake --build build -j"$(sysctl -n hw.logicalcpu)"
 fi
 

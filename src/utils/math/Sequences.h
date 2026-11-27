@@ -15,8 +15,9 @@
 
 namespace swish::util::math {
 
-// Halton sample of `index` (1-based; index 0 gives 0) in `base` (a prime, or any integer >= 2).
+// Halton sample of `index` (1-based; index 0 gives 0) in `base` (a prime, or any integer >= 2; a base < 2 returns 0).
 inline float halton(uint32_t index, uint32_t base) {
+    if (base < 2u) return 0.0f;  // base 0 divides by zero, base 1 never terminates
     float f = 1.0f, r = 0.0f;
     while (index > 0) {
         f /= static_cast<float>(base);

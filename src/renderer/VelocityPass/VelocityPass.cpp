@@ -1,17 +1,14 @@
 #include "VelocityPass.h"
 
-#include "renderer/RendererConfig.h"
-#include "utils/io/AppPaths.h"
-
-#ifdef SWISH_DEBUG_UI
-
 #include "debug/DebugParams.h"
 #include "renderer/GeometryProducer/GeometryProducer.h"
 #include "renderer/Pipeline/Pipeline.h"
 #include "renderer/Renderer/RendererServices.h"
+#include "renderer/RendererConfig.h"
 #include "renderer/ResourceManager/ResourceManager.h"
 #include "renderer/Vertex.h"
 #include "scene/Camera/Camera.h"
+#include "utils/io/AppPaths.h"
 #include "utils/vulkan/Check.h"
 #include "utils/vulkan/ImageView.h"
 #include "utils/vulkan/Init.h"
@@ -242,5 +239,3 @@ void VelocityPass::createPipeline(VkDevice device, VkPipelineCache cache) {
 std::unique_ptr<IRenderPass> make_velocity_pass() { return std::make_unique<VelocityPass>(); }
 
 }  // namespace swish
-
-#endif  // SWISH_DEBUG_UI

@@ -8,6 +8,7 @@
 //   WORLD_SCALE = 1000.0             (meters → world units; kWuPerMetre)
 // ═══════════════════════════════════════════════════════════════════════
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -32,8 +33,33 @@ static bool read_color(const toml::array* arr, float out[4]) {
         std::cerr << "Error: color array must have exactly 4 elements\n";
         return false;
     }
-    for (int i = 0; i < 4; i++) { out[i] = static_cast<float>(arr->get(i)->value_or(0.0)); }
+    for (int i = 0; i < 4; i++) {
+        const auto c = arr->get(i)->value<double>();
+        if (!c || !std::isfinite(*c)) {
+            std::cerr << "Error: color components must be finite numbers\n";
+            return false;
+        }
+        out[i] = static_cast<float>(*c);
+    }
     return true;
+}
+
+// A required number in [lo, hi]. A missing key, a non-number or an out-of-range value (NaN too) prints the
+// problem, clears `ok` and returns 0, so one run reports every bad key. No silent defaults: a typo in road.toml
+// must fail the bake, not produce a plausible-looking default road.
+static double need(const toml::table& tbl, const char* section, const char* key, double lo, double hi, bool& ok) {
+    const auto v = tbl[section][key].value<double>();  // accepts integer or float
+    if (!v) {
+        std::cerr << "Error: missing or non-numeric " << section << "." << key << "\n";
+        ok = false;
+        return 0.0;
+    }
+    if (!(*v >= lo && *v <= hi)) {
+        std::cerr << "Error: " << section << "." << key << " = " << *v << " is outside [" << lo << ", " << hi << "]\n";
+        ok = false;
+        return 0.0;
+    }
+    return *v;
 }
 
 int main(int argc, char* argv[]) {
@@ -57,36 +83,45 @@ int main(int argc, char* argv[]) {
     cfg.magic   = MAGIC;
     cfg.version = VERSION;
 
+    bool ok = true;
+
     // ── Road geometry ─────────────────────────────────────────────────
-    cfg.road_length       = tbl["road"]["length_m"].value_or(1000.0) * WORLD_SCALE;
-    cfg.lane_width        = tbl["road"]["lane_width_ft"].value_or(12.17) * kFt;
-    cfg.lane_count        = tbl["road"]["lane_count"].value_or(3);
-    cfg.shoulder_width_wb = tbl["road"]["shoulder_width_wb_ft"].value_or(3.0) * kFt;
-    cfg.shoulder_width_eb = tbl["road"]["shoulder_width_eb_ft"].value_or(10.0) * kFt;
-    cfg.grass_extent      = tbl["road"]["grass_extent_ft"].value_or(500.0) * kFt;
+    cfg.road_length  = need(tbl, "road", "length_m", 1, 1e+06, ok) * WORLD_SCALE;
+    cfg.lane_width   = need(tbl, "road", "lane_width_ft", 1, 30, ok) * kFt;
+    const auto lanes = tbl["road"]["lane_count"].value<int64_t>();  // range-checked before the narrowing cast
+    if (!lanes || *lanes < 1 || *lanes > 16) {
+        std::cerr << "Error: road.lane_count must be an integer in [1, 16]\n";
+        ok = false;
+    }
+    cfg.lane_count        = ok && lanes ? static_cast<int32_t>(*lanes) : 0;
+    cfg.shoulder_width_wb = need(tbl, "road", "shoulder_width_wb_ft", 0, 50, ok) * kFt;
+    cfg.shoulder_width_eb = need(tbl, "road", "shoulder_width_eb_ft", 0, 50, ok) * kFt;
+    cfg.grass_extent      = need(tbl, "road", "grass_extent_ft", 0, 10000, ok) * kFt;
 
     // ── Barrier ───────────────────────────────────────────────────────
-    cfg.barrier_width  = tbl["barrier"]["width_ft"].value_or(2.67) * kFt;
-    cfg.barrier_height = tbl["barrier"]["height_ft"].value_or(2.67) * kFt;
+    cfg.barrier_width  = need(tbl, "barrier", "width_ft", 0, 50, ok) * kFt;
+    cfg.barrier_height = need(tbl, "barrier", "height_ft", 0, 50, ok) * kFt;
 
     // ── Guardrail ─────────────────────────────────────────────────────
-    cfg.rail_width  = tbl["guardrail"]["width_ft"].value_or(0.5) * kFt;
-    cfg.rail_height = tbl["guardrail"]["height_ft"].value_or(2.25) * kFt;
+    cfg.rail_width  = need(tbl, "guardrail", "width_ft", 0, 50, ok) * kFt;
+    cfg.rail_height = need(tbl, "guardrail", "height_ft", 0, 50, ok) * kFt;
 
     // ── Curb ──────────────────────────────────────────────────────────
-    cfg.curb_height = tbl["curb"]["height_ft"].value_or(0.5) * kFt;
-    cfg.curb_width  = tbl["curb"]["width_ft"].value_or(0.5) * kFt;
+    cfg.curb_height = need(tbl, "curb", "height_ft", 0, 50, ok) * kFt;
+    cfg.curb_width  = need(tbl, "curb", "width_ft", 0, 50, ok) * kFt;
 
     // ── Tiling (already in world units) ───────────────────────────────
-    cfg.asphalt_tile  = tbl["tiling"]["asphalt"].value_or(3000.0);
-    cfg.grass_tile    = tbl["tiling"]["grass"].value_or(4000.0);
-    cfg.concrete_tile = tbl["tiling"]["concrete"].value_or(1500.0);
-    cfg.metal_tile    = tbl["tiling"]["metal"].value_or(1000.0);
+    cfg.asphalt_tile  = need(tbl, "tiling", "asphalt", 1, 1e+06, ok);
+    cfg.grass_tile    = need(tbl, "tiling", "grass", 1, 1e+06, ok);
+    cfg.concrete_tile = need(tbl, "tiling", "concrete", 1, 1e+06, ok);
+    cfg.metal_tile    = need(tbl, "tiling", "metal", 1, 1e+06, ok);
 
     // ── Markings ──────────────────────────────────────────────────────
-    cfg.marking_y_offset = tbl["markings"]["y_offset"].value_or(2.0);
-    cfg.dash_length      = tbl["markings"]["dash_length_ft"].value_or(10.0) * kFt;
-    cfg.dash_gap         = tbl["markings"]["dash_gap_ft"].value_or(30.0) * kFt;
+    cfg.marking_y_offset = need(tbl, "markings", "y_offset", 0, 1000, ok);
+    cfg.dash_length      = need(tbl, "markings", "dash_length_ft", 0.1, 200, ok) * kFt;
+    cfg.dash_gap         = need(tbl, "markings", "dash_gap_ft", 0, 200, ok) * kFt;
+
+    if (!ok) return 1;  // every bad scalar key has been reported above
 
     // ── Colors ────────────────────────────────────────────────────────
     if (!read_color(tbl["colors"]["shoulder_tint"].as_array(), cfg.shoulder_tint)) {
@@ -145,16 +180,18 @@ int main(int argc, char* argv[]) {
     }
 
     // ── Write binary ──────────────────────────────────────────────────
-    FILE* f = std::fopen(output_path, "wb");
+    // Write beside the target and rename: rename() is atomic within one filesystem, so a failed or interrupted
+    // bake never leaves a truncated road.bin (the old file stays until the new one is complete).
+    const std::string tmp_path = std::string(output_path) + ".tmp";
+    FILE*             f        = std::fopen(tmp_path.c_str(), "wb");
     if (!f) {
-        std::cerr << "Error: cannot open output file: " << output_path << "\n";
+        std::cerr << "Error: cannot open output file: " << tmp_path << "\n";
         return 1;
     }
-
-    size_t written = std::fwrite(&cfg, sizeof(RoadConfig), 1, f);
-    std::fclose(f);
-
-    if (written != 1) {
+    bool wrote = std::fwrite(&cfg, sizeof(RoadConfig), 1, f) == 1;
+    wrote      = (std::fclose(f) == 0) && wrote;  // fclose flushes and can fail
+    if (!wrote || std::rename(tmp_path.c_str(), output_path) != 0) {
+        std::remove(tmp_path.c_str());
         std::cerr << "Error: failed to write config\n";
         return 1;
     }

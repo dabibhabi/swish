@@ -1,0 +1,112 @@
+\section{The air: haze, glow and beams}\label{sec:air}
+
+Beyond about 30\,m rain is no longer streaks. It is a change in the air. This chapter is where a rainy night gets its depth.
+
+\subsection{Extinction: why distance fades}
+
+\begin{layman}
+Looking through rain is like looking through many thin sheets of slightly dirty glass. Each sheet removes the same \emph{fraction} of the light that reaches it, so the loss compounds: ten sheets do not remove ten times as much, they leave $0.9^{10}$.
+\end{layman}
+
+\begin{theorem}[Beer--Lambert law]\label{thm:beer}
+If a medium removes a fraction $\sigma_e \dd s$ of radiance over each short length $\dd s$, then radiance arriving from distance $d$ is $L(d) = L_0\, T(d)$ with transmittance $T(d) = e^{-\sigma_e d}$.
+\end{theorem}
+\begin{proof}
+$\dd L = -\sigma_e L \dd s$ is a first-order linear equation with solution $L(s) = L_0 e^{-\sigma_e s}$.
+\end{proof}
+
+What was removed is replaced by light scattered \emph{into} the view ray from the surroundings. With a uniform ambient radiance $L_a$ this gives the classic fog formula
+\begin{equation}
+L(d) = L_0\, e^{-\sigma_e d} + L_a \left(1 - e^{-\sigma_e d}\right). \label{eq:fog}
+\end{equation}
+
+\begin{proposition}[Extinction of geometric-optics drops]\label{prop:ext}
+Drops much larger than the wavelength remove twice their cross-section of light. For the Marshall--Palmer distribution,
+\begin{equation}
+\sigma_e = 2 \int_0^\infty \frac{\pi D^2}{4}\, N(D) \dd D = \frac{\pi N_0}{\Lambda^3}. \label{eq:sigma}
+\end{equation}
+With $D$ in mm, $\sigma_e = \pi N_0 \Lambda^{-3} \times 10^{-6}\unit{m^{-1}}$.
+\end{proposition}
+\begin{proof}
+The extinction efficiency of a large sphere tends to 2 (the ``extinction paradox'': the geometric shadow plus an equal amount diffracted). Then $\int_0^\infty D^2 e^{-\Lambda D} \dd D = 2/\Lambda^3$, so $\sigma_e = 2 \cdot (\pi/4) \cdot N_0 \cdot 2/\Lambda^3$. One mm$^2$ is $10^{-6}\unit{m^2}$.
+\end{proof}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}rrrr@{}}\toprule
+$R$ (mm/h) & $\sigma_e$ (km$^{-1}$) & visibility $3.91/\sigma_e$ (km) & transmittance at 300 m\\\midrule
+2.5 & 0.65 & 6.0 & 0.82\\
+25 & 2.77 & 1.4 & 0.44\\
+100 & 6.63 & 0.59 & 0.14\\\bottomrule
+\end{tabular}
+\caption{\Cref{eq:sigma} evaluated. Visibility uses the Koschmieder convention (contrast falls to 2\%, $V = \ln 50 / \sigma_e$). These numbers are for the falling drops alone \lab{reasoning}; real rain usually comes with mist and spray that cut visibility further, so treat them as an upper bound on how far you can see.}\label{tab:vis}
+\end{table}
+
+\begin{swish}
+\file{lighting.frag} applies rain fog as $(1 - e^{-d\,w/150000}) \times 0.9 \times (1 - \text{clarity})$ with $d$ in world units, coloured from the sky cube's horizon. At full wetness that is $\sigma_e = 1/150\unit{m} = 6.7\unit{km^{-1}}$: the 100\,mm/h row of \cref{tab:vis}, used for 25\,mm/h rain. That is a reasonable artistic choice (it stands in for mist), but it is tied to road \emph{wetness}, which lags the rain by many seconds. Tie fog to rain \emph{rate}, so the air clears when the shower passes while the road stays wet.
+\end{swish}
+
+\subsection{Glow around lights}
+
+\begin{layman}
+In clear air a distant lamp is a sharp dot. In rain or mist each lamp wears a soft halo, because some of its light is knocked sideways on the way to you and arrives from slightly wrong directions. The wetter the air and the further the lamp, the bigger and fainter the halo, and the dimmer the dot in the middle.
+\end{layman}
+
+Narasimhan and Nayar modelled this as an \emph{atmospheric point spread function}: the image of a point source after multiple scattering, whose width depends on the optical thickness $\tau = \sigma_e d$ and on the forward-scattering parameter $g$ \cite{narasimhan2003} \lab{fact}. A real-time approximation that keeps the right behaviour \lab{reasoning}:
+
+\begin{enumerate}[itemsep=1pt]
+\item Dim the direct image of each emissive pixel by $e^{-\tau}$ (already done by \cref{eq:fog}).
+\item Add back a share of the removed energy as a wide, soft bloom whose radius grows with $\tau$.
+\end{enumerate}
+
+Swish has a bloom pyramid. The cheapest version is to make the bloom's wide-level weight a function of rain rate: the more rain, the more weight on the lowest (widest) mips. A better version scales the weight per pixel by $1 - e^{-\sigma_e d}$ using scene depth, so near lamps stay crisp and far lamps glow.
+
+\begin{step}{Example code: depth-aware rain glow in the bloom combine (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// composite.frag, where the bloom pyramid is added.  d = view distance in metres.
+float tau   = rainSigma * d;                    // rainSigma from eq. (sigma), per rain rate
+float lost  = 1.0 - exp(-tau);                  // fraction scattered out of the direct image
+vec3  wide  = textureLod(bloomPyramid, uv, kWideMip).rgb;
+vec3  tight = textureLod(bloomPyramid, uv, 1.0).rgb;
+color += tight * kBloom + wide * kBloom * kRainGlow * lost;
+\end{lstlisting}
+\end{step}
+
+\subsection{Beams you can see}
+
+Headlight beams become visible cones in rain because the air between you and the road scatters some of the beam toward your eye. The exact answer is an integral along each view ray of light arriving at each point times the phase function times transmittance. For a single spotlight in a uniform medium:
+\begin{equation}
+L_\text{beam} = \int_0^{d} \sigma_s\, p(\theta(s))\, \frac{I(\omega(s))}{r(s)^2}\, e^{-\sigma_e\,(s + r(s))}\dd s , \label{eq:beam}
+\end{equation}
+where $s$ runs along the view ray, $r(s)$ is the distance from the lamp to the ray point, $I$ is the lamp's intensity in that direction, and $\sigma_s \approx \sigma_e$ for water.
+
+\begin{decision}
+\textbf{How to evaluate \cref{eq:beam}.}
+\begin{itemize}[itemsep=0pt]
+\item \textbf{Ray-march it}: 8--16 steps per pixel at half resolution, jittered and cleaned by TAA. Swish already has a god-rays pass that marches toward the sun; the same pass can march the two headlight cones. Most general, moderate cost.
+\item \textbf{Draw cone geometry}: an additive cone mesh per headlight with a falloff shader. Very cheap, looks fine from behind the wheel, wrong when another car crosses the beam.
+\item \textbf{Skip it for lamps}: street lamps get the halo from the bloom trick; only headlights get cones.
+\end{itemize}
+\textbf{Recommendation \lab{reasoning}:} cone geometry for the player's headlights first (an afternoon), then fold a proper march into the god-rays pass when NPC headlights exist.
+\end{decision}
+
+\subsection{The sky and the weather over time}
+
+\begin{swish}
+Any rain swaps the sky to an overcast HDRI and sets the sun to 0 lux. The visible sky fades over 20\,s but the image-based lighting swaps on the first frame. The same daytime HDRI is used at night. There are three fixed rain levels and no lightning.
+\end{swish}
+
+Three changes, in order of value \lab{reasoning}:
+
+\begin{enumerate}[itemsep=2pt]
+\item \textbf{A night rain sky.} At night the sky should be nearly black with a faint orange-grey underglow from the city, and all light should come from lamps and cars. Scale the overcast HDRI by the time-of-day ambient level instead of using it at full strength. This single change is what makes ``night rain'' (the signature look) possible.
+\item \textbf{Fade the lighting, not just the picture.} Keep two sets of irradiance and prefiltered cubes (clear and rain) and blend them with the same 20\,s weight. Sampling two cubes costs two extra texture reads in the lighting pass.
+\item \textbf{Rain that moves.} Replace the three levels with a slowly varying rate. A simple model is an Ornstein--Uhlenbeck process in $\log R$:
+\begin{equation}
+\dd x = -\theta\,(x - \mu)\dd t + s \dd W,\qquad R = e^{x},
+\end{equation}
+with mean $\mu = \ln 5$, relaxation time $1/\theta$ of a few minutes, and noise $s$ set so $R$ wanders between 1 and 30\,mm/h. Keep \texttt{R} as an override. Fog follows $R$ at once; road wetness follows through its existing slow integrator; the windshield follows through its own. The three time scales are what make a passing shower feel real.
+\end{enumerate}
+
+\begin{remark}
+Lightning is a one-line effect with a large payoff if used rarely: for 2--4 frames add a strong, slightly blue directional light from a random azimuth and multiply the sky cube. Its real value is that it briefly shows the whole wet scene in silhouette. It needs thunder to feel right, so schedule it with audio.
+\end{remark}

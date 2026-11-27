@@ -2,14 +2,12 @@
 
 #include "debug/DebugParams.h"
 #include "renderer/CameraUniforms/CameraUniforms.h"
+#include "renderer/IBLManager/HdriCatalog.h"
 #include "renderer/IBLManager/IBLManager.h"
+#include "scene/TimeOfDay/TimeOfDay.h"
 #include "utils/io/AppPaths.h"
 #include "utils/light/Photometry.h"
-#ifdef SWISH_DEBUG_UI
-#include "renderer/IBLManager/HdriCatalog.h"
-#include "scene/TimeOfDay/TimeOfDay.h"
 #include "utils/units/Units.h"
-#endif
 
 #include <glm/glm.hpp>
 #include <string>
@@ -115,8 +113,7 @@ void WeatherController::set_preset(WeatherPreset preset) {
     m_cameraUniforms->set_weather(Vec4(m_sunDir, m_sunLux), Vec4(m_sunColor, look.ambient), m_clarity, m_skyNits,
                                   util::light::kPreExposure);
 
-#ifdef SWISH_DEBUG_UI
-    // Lighting L2 (debug first): with the procedural sky on, the weather preset is cloud cover only. The time of
+    // Lighting L2: with the procedural sky on, the weather preset is cloud cover only. The time of
     // day owns the sun, the sky and the exposure clamps, and no HDRI is loaded (apply_debug bakes the sky).
     if (m_debug && m_debug->skyProcedural) {
         m_debug->cloudCover = preset == WeatherPreset::Cloudy       ? 0.6f
@@ -126,14 +123,11 @@ void WeatherController::set_preset(WeatherPreset preset) {
         m_debug->clarity    = m_clarity;
         return;
     }
-#endif
 
     if (m_ibl) {
-        const std::string_view file = weather_preset_hdri_file(preset);
-        const std::string      path = util::paths::asset_dir() + "Sky/" + std::string(file);
-#ifdef SWISH_DEBUG_UI
-        const int hdriIndex = hdri_option_index(file);
-#endif
+        const std::string_view file      = weather_preset_hdri_file(preset);
+        const std::string      path      = util::paths::asset_dir() + "Sky/" + std::string(file);
+        const int              hdriIndex = hdri_option_index(file);
         if (!m_ibl->set_hdri(path, look.hdriExposure, look.hdriYaw)) {
             // Missing asset -> procedural bake with the sun/clarity we just set.
             m_bakedSunDir   = Vec3(1e9f);
@@ -141,16 +135,13 @@ void WeatherController::set_preset(WeatherPreset preset) {
             m_bakedSunColor = Vec3(-1.0f);
             maybe_rebake_ibl();
         } else {
-#ifdef SWISH_DEBUG_UI
             m_activeHdriIndex = hdriIndex;
-#endif
-            m_bakedSunDir   = m_sunDir;
-            m_bakedClarity  = m_clarity;
-            m_bakedSunColor = m_sunColor;
+            m_bakedSunDir     = m_sunDir;
+            m_bakedClarity    = m_clarity;
+            m_bakedSunColor   = m_sunColor;
         }
     }
 
-#ifdef SWISH_DEBUG_UI
     if (m_debug) {
         m_debug->clarity          = m_clarity;
         m_debug->sunColor         = m_sunColor;
@@ -164,7 +155,6 @@ void WeatherController::set_preset(WeatherPreset preset) {
             m_debug->environmentHdri = presetHdriIndex;
         }
     }
-#endif
 }
 
 void WeatherController::maybe_rebake_ibl() {
@@ -172,11 +162,7 @@ void WeatherController::maybe_rebake_ibl() {
     if (m_ibl->uses_hdri()) return;
     if (m_sunDir == m_bakedSunDir && m_clarity == m_bakedClarity && m_sunColor == m_bakedSunColor) return;
 
-#ifdef SWISH_DEBUG_UI
-    const DebugParams& d = *m_debug;
-#else
-    const DebugParams d{};
-#endif
+    const DebugParams&        d = *m_debug;
     IBLManager::SkyBakeParams sky;
     sky.horizon  = glm::mix(d.skyHorizonOvercast, d.skyHorizonClear, m_clarity);
     sky.zenith   = glm::mix(d.skyZenithOvercast, d.skyZenithClear, m_clarity);
@@ -191,7 +177,6 @@ void WeatherController::maybe_rebake_ibl() {
     m_bakedSunColor = m_sunColor;
 }
 
-#ifdef SWISH_DEBUG_UI
 void WeatherController::load_time_of_day_presets() {
     m_todLoaded = true;
     toml::table tbl;
@@ -381,6 +366,5 @@ void WeatherController::apply_debug(const DebugParams& d, float wetness) {
     // Re-bake the sky cubemaps if the weather changed (dirty-checked; only on change).
     maybe_rebake_ibl();
 }
-#endif
 
 }  // namespace swish

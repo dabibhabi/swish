@@ -448,6 +448,7 @@ void printValues(const DebugParams& p) {
     std::printf("fogColor={%.3f,%.3f,%.3f} fogDist63=%.1f fogMax=%.3f\n", p.fogColor.x, p.fogColor.y, p.fogColor.z,
                 p.fogDist63, p.fogMax);
     dump_tunable_group(p, "reflection");
+    dump_tunable_group(p, "car_shadow");
     std::printf("ssaoEnabled=%d ssaoRadius=%.1f ssaoBias=%.1f ssaoIntensity=%.3f\n", p.ssaoEnabled ? 1 : 0,
                 p.ssaoRadius, p.ssaoBias, p.ssaoIntensity);
     dump_tunable_group(p, "ssr");
@@ -857,6 +858,7 @@ void DebugUI::begin_frame(DebugParams& p, const Mat4& view, const Mat4& proj) {
             ImGui::TextDisabled("Materials (L4)");
             ImGui::Checkbox("Multiscatter energy compensation", &p.energyCompensation);
             ImGui::SliderFloat("Paint flake density", &p.paintFlakeDensity, 0.0f, 1.0f);
+            ImGui::SliderFloat("Paint clearcoat", &p.paintClearcoat, 0.0f, 1.0f);
             ImGui::Separator();
             ImGui::TextDisabled("Emissive (L5), cd/m2");
             ImGui::SliderFloat("Headlight lens", &p.lensNitsHead, 0.0f, 200000.0f, "%.0f");
@@ -1032,6 +1034,7 @@ void DebugUI::begin_frame(DebugParams& p, const Mat4& view, const Mat4& proj) {
             ImGui::SliderFloat("Tint", &p.tint, -1.0f, 1.0f);
             ImGui::SliderFloat("Bloom threshold", &p.bloomThreshold, 0.0f, 4.0f);
             ImGui::SliderFloat("Bloom intensity", &p.bloomIntensity, 0.0f, 2.0f);
+            ImGui::SliderFloat("Bloom max", &p.bloomMax, 1.0f, 64.0f, "%.1f");
         }
 
         // ── Sky ───────────────────────────────────────────────────────
@@ -1213,6 +1216,7 @@ void DebugUI::begin_frame(DebugParams& p, const Mat4& view, const Mat4& proj) {
             ImGui::SliderFloat("CSM split lambda", &p.csmLambda, 0.0f, 1.0f);
             ImGui::SliderFloat("Depth bias const", &p.depthBiasConst, 0.0f, 16.0f);
             ImGui::SliderFloat("Depth bias slope", &p.depthBiasSlope, 0.0f, 8.0f);
+            draw_tunable_group(p, "car_shadow");  // car contact AO, shadow min blur (Tunables.def, FV-08)
         }
 
         // ── Culling (per-draw distance + frustum) ─────────────────────

@@ -18,6 +18,10 @@ windshield rain trails → HDR bloom → AgX tone mapping.
 
 </div>
 
+> [!NOTE]
+> **Building it yourself?** [`workbook/`](workbook/README.md) is a 29-task path through the rain system and a
+> renderer redo, written to be done by hand: graded hints, solutions and source links on every page.
+
 > [!WARNING]
 > **On Linux, do _not_ run the simulator in full-screen mode.** There is a known full-screen bug
 > that is still being fixed. Run in windowed mode instead.

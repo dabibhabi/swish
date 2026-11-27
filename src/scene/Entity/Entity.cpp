@@ -32,7 +32,7 @@ std::vector<DrawCall> ModelEntity::get_draw_calls() const {
 }
 
 std::vector<DrawCall> ModelEntity::get_glass_draw_calls() const {
-    Mat4                  model = get_model_matrix();
+    Mat4                  model = get_body_model_matrix();
     std::vector<DrawCall> result;
     result.reserve(m_glassSubmeshes.size());
 

@@ -44,6 +44,32 @@ TEST_CASE("L2: the noon sky is blue overhead and brighter at the horizon", "[lig
     CHECK(ul::luminance(horizon) > 2.0f * ul::luminance(zenith));
 }
 
+TEST_CASE("FV-31: clear-sky diffuse lux on the ground matches the IES clear-sky formula",
+          "[lighting][atmosphere][FV-31]") {
+    // Cosine-weighted hemisphere integral of the sky radiance = horizontal diffuse illuminance (lux).
+    const auto diffuseLux = [](float el) {
+        ul::SkyParams s;
+        s.sunDir = sun(el);
+        ul::finish_sky_params(s);
+        const int N = 32, M = 64;
+        float     E = 0.0f;
+        for (int i = 0; i < N; ++i)
+            for (int j = 0; j < M; ++j) {
+                const float     th = (i + 0.5f) / N * 0.5f * swish::util::units::kPi;
+                const float     ph = (j + 0.5f) / M * 2.0f * swish::util::units::kPi;
+                const glm::vec3 d(std::sin(th) * std::cos(ph), std::cos(th), std::sin(th) * std::sin(ph));
+                E += ul::luminance(ul::sky_radiance(s, d)) * std::cos(th) * std::sin(th);
+            }
+        return E * (0.5f * swish::util::units::kPi / N) * (2.0f * swish::util::units::kPi / M);
+    };
+    // IES Lighting Handbook clear sky: E_kh = 0.8 + 15.5 sqrt(sin el) klx. +-30 %: the model is single scatter.
+    for (float el : {6.0f, 30.0f, 60.0f}) {
+        const float ies = 800.0f + 15500.0f * std::sqrt(std::sin(el * swish::util::units::kRadPerDeg));
+        CHECK(diffuseLux(el) > 0.7f * ies);
+        CHECK(diffuseLux(el) < 1.3f * ies);
+    }
+}
+
 TEST_CASE("L2: sunset is red toward the sun and twilight fades as the sun sinks", "[lighting][atmosphere][L2]") {
     const glm::vec3 glow = ul::atm_scatter(kHorizonSun, sun(2.0f), 2.5f);
     CHECK(glow.r > 3.0f * glow.b);

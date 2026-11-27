@@ -72,13 +72,7 @@ void GeometryProducer::record_shadow(const FrameCtx& c) {
     vkx::RenderScope pass(cmd, pp.get_shadow_render_pass(), pp.get_shadow_framebuffer(c.frameIndex), atlasExtent,
                           clear);
 
-    float biasConst = DepthOnlyPipeline::kDefaultDepthBiasConst;
-    float biasSlope = DepthOnlyPipeline::kDefaultDepthBiasSlope;
-#ifdef SWISH_DEBUG_UI
-    biasConst = c.tune.depthBiasConst;
-    biasSlope = c.tune.depthBiasSlope;
-#endif
-    m_depthOnlyPipeline.bind(cmd, biasConst, biasSlope);  // pipeline + dynamic depth bias
+    m_depthOnlyPipeline.bind(cmd, c.tune.depthBiasConst, c.tune.depthBiasSlope);  // pipeline + dynamic depth bias
 
     // Distance-only cull from the CAMERA: casters beyond the shadow range can't
     // reach any cascade ortho volume, so they're pure waste. No frustum cull here
@@ -118,15 +112,10 @@ void GeometryProducer::compute_cascades(const Camera& camera, const Vec3& sunDir
 
     // Shadows only matter within a bounded range; cap the far cascade far short of
     // the ~2 km camera far so cascades pack resolution where shadows are visible.
-    constexpr uint32_t pp_shadow_dim = 2048;       // PostProcessManager::kShadowDim (one cascade's resolution)
-    float              shadowFar     = 400000.0f;  // ~400 m
-    float              lambda        = 0.7f;       // practical-split blend (log vs uniform)
-#ifdef SWISH_DEBUG_UI
-    shadowFar = tune.csmShadowFar;
-    lambda    = tune.csmLambda;
-#endif
-    shadowFar              = std::min(shadowFar, camFar);
-    const float shadowNear = camNear;
+    constexpr uint32_t pp_shadow_dim = 2048;  // PostProcessManager::kShadowDim (one cascade's resolution)
+    const float        shadowFar     = std::min(tune.csmShadowFar, camFar);  // ~400 m
+    const float        lambda        = tune.csmLambda;                       // practical-split blend (log vs uniform)
+    const float        shadowNear    = camNear;
 
     // Practical split scheme (Zhang et al.): blend logarithmic and uniform splits.
     float splitFar[NUM_CASCADES];
@@ -171,7 +160,7 @@ void GeometryProducer::compute_cascades(const Camera& camera, const Vec3& sunDir
         for (const Vec3& p : corners) radius = std::max(radius, glm::length(p - center));
         radius = std::ceil(radius);
 
-        // Lighting L3.1 / L3.2 (DebugParams::shadowStableFit; on in debug, off in release): an up vector that
+        // Lighting L3.1 / L3.2 (DebugParams::shadowStableFit, on in both builds): an up vector that
         // cannot line up with the light (lookAt degenerates with the sun near the zenith), and the cascade
         // centre snapped to whole shadow texels in light space so shadow edges do not crawl while driving.
         Vec3 up(0.0f, 1.0f, 0.0f);
@@ -184,13 +173,9 @@ void GeometryProducer::compute_cascades(const Camera& camera, const Vec3& sunDir
         }
 
         const float margin = radius;  // pull the near plane back to catch occluders behind the slice
-#ifdef SWISH_DEBUG_UI
         // D4: sunDir points AT the sun, so the light camera belongs on the sun side; the old sign put it under the
-        // ground and buried geometry (bridge decks, U-walls) shadowed the road above it. Release keeps it: owner call.
-        const Vec3 eye = center + sunDir * (radius + margin);
-#else
-        const Vec3 eye = center - sunDir * (radius + margin);
-#endif
+        // ground and buried geometry (bridge decks, U-walls) shadowed the road above it.
+        const Vec3 eye       = center + sunDir * (radius + margin);
         const Mat4 lightView = glm::lookAt(eye, center, up);
         const Mat4 lightProj = glm::ortho(-radius, radius, -radius, radius, 0.0f, 2.0f * radius + margin);
 
@@ -218,11 +203,8 @@ void GeometryProducer::record_gbuffer(const FrameCtx& c) {
 
     m_scenePipeline.bind(cmd, extent, c.res.cameraUniforms->get_set(c.frameIndex));
 
-    const MaterialOverride* overrides = nullptr;
-#ifdef SWISH_DEBUG_UI
-    overrides = c.tune.matOverrides;  // debug per-material editor
-#endif
-    const Vec3 camPos = c.camera->get_position();
+    const MaterialOverride* overrides = c.tune.matOverrides;  // per-material editor; release: the car paint look
+    const Vec3              camPos    = c.camera->get_position();
 
     // Distance + frustum cull. Frustum culling the G-buffer pass never changes the
     // rendered image (off-screen draws contribute no pixels); with the default view
@@ -238,18 +220,15 @@ void GeometryProducer::record_gbuffer(const FrameCtx& c) {
         util::geometry::extract_frustum_planes(c.camera->get_projection_matrix() * c.camera->get_view_matrix(),
                                                cull.planes);
 
-    // Clearcoat + flake global tuning (debug UI global multiplier over the
-    // per-material authored defaults; identity in release — see SceneTypes.h
-    // PaintTuning / DebugParams::clearcoatMul etc).
+    // Clearcoat + flake global tuning (global multiplier over the per-material authored defaults; see SceneTypes.h
+    // PaintTuning / DebugParams::clearcoatMul etc). Both builds since batch 4A; the pavement / facade rows stay debug.
     PaintTuning paint;
-    float       flakeScale  = 8.0f;
-    float       flakeJitter = 0.35f;
-#ifdef SWISH_DEBUG_UI
     paint.clearcoatMul      = c.tune.clearcoatMul;
     paint.flakeDensityMul   = c.tune.flakeDensityMul;
     paint.paintFlakeDensity = c.tune.paintFlakeDensity;
-    flakeScale              = c.tune.flakeScale;
-    flakeJitter             = c.tune.flakeJitter;
+    paint.paintClearcoat    = c.tune.paintClearcoat;
+    const float flakeScale  = c.tune.flakeScale;
+    const float flakeJitter = c.tune.flakeJitter;
     paint.rutUvTile         = c.tune.rutEnabled ? c.tune.rutUvTile : 0.0f;
     paint.jointSpacing      = util::units::m(c.tune.surfaceJointM);
     paint.reflectorSpacing  = util::units::m(c.tune.surfaceReflectorM);
@@ -257,7 +236,8 @@ void GeometryProducer::record_gbuffer(const FrameCtx& c) {
     paint.wear              = c.tune.surfaceWear;
     paint.sealant           = c.tune.surfaceSealant;
     paint.rumble            = c.tune.surfaceRumble;
-#endif
+    paint.facadeGrid        = c.tune.facadeGrid;
+    paint.facadeLit         = c.tune.facadeLit;
 
     [[maybe_unused]] CullStats stats;  // read only in debug-UI builds
     CullStats*                 sp = nullptr;
