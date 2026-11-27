@@ -1,0 +1,119 @@
+\section{Build steps, decisions and what to read}\label{sec:steps}
+
+\subsection{Twelve steps, each with something to see}
+
+The order puts light first, because the largest gaps are in light, and couples to traffic and audio last, because those do not exist yet. Effort is an estimate in days of focused work and excludes review and in-app checking. Every step is checked the way the project already requires: build on the Arch machine, capture with \file{scripts/arch/snap.sh}, compare rain at 0 and at 1.0, by day and at night.
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l X l l@{}}\toprule
+ & \textbf{Step} & \textbf{Demo: what you will see} & \textbf{Days} & \textbf{Ch.}\\\midrule
+R1 & Night rain sky; fog tied to rain rate & At midnight in rain the sky is near black and every light source stands out. Fog clears when the shower stops while the road stays wet. & 1--2 & \ref{sec:air}\\
+R2 & Lit streaks & Rain sparkles inside your headlight beams and glows round street lamps; it is nearly invisible in the dark between them. & 1--2 & \ref{sec:falling}\\
+R3 & Roof map & Drive into the tunnel: streaks stop, the road dries over a few metres, the windshield stops collecting drops. & 2--4 & \ref{sec:roof}\\
+R4 & Rain glow and headlight cones & Distant lamps wear halos; your beams are visible cones in the wet air. & 1--2 & \ref{sec:air}\\
+R5 & Height-field puddles & Water sits in the wheel ruts and at the low edge, grows as rain continues, and shrinks back to the same places as it dries. Grip follows. & 2--3 & \ref{sec:road}\\
+R6 & Splashes in release & Small lit crowns on the road near the car; a sideways burst when a wheel hits a pool. None in the tunnel. & 2--3 & \ref{sec:ripples}\\
+R7 & Lit spray, four emitters in release & A plume behind each wheel that brightens when lit from behind and thickens through puddles. & 1--2 & \ref{sec:spray}\\
+R8 & Windshield: gating, blur, wiper film & Lamps bloom softly through wet glass; a smear follows the blade for half a second. No cost when dry. & 3--4 & \ref{sec:glass}\\
+R9 & Side glass and moving water on paint & Beads streak backward on the side windows at speed; runs on the doors; beads on the hood. & 3--5 & \ref{sec:glass}\\
+R10 & Varying rain, lighting cross-fade, lightning & Showers build and pass over minutes. The light changes smoothly. A rare flash shows the whole scene. & 2--3 & \ref{sec:air}\\
+R11 & Rain sound & Tyre hiss that rises with speed and water depth; drumming on the roof that stops in the tunnel; the wiper beat. & 3--5 & n/a\\
+R12 & Traffic coupling & Every car drags a plume; following one wets your glass; oncoming headlights light the rain between you. & 3--5 & \ref{sec:spray}\\\bottomrule
+\end{tabularx}
+\caption{Build steps. Total 24--39 days. R1--R4 need nothing new and change the night look the most. R11 needs an audio library; R12 needs NPC traffic.}\label{tab:steps}
+\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=6mm and 7mm, every node/.style={font=\footnotesize},
+ s/.style={draw, rounded corners=2pt, minimum height=7mm, minimum width=22mm, align=center, fill=wet!14},
+ ext/.style={s, fill=gray!12, dashed}, a/.style={-{Stealth[length=2mm]}, thick}]
+\node[s] (r1) {R1 night sky, fog};
+\node[s, right=of r1] (r2) {R2 lit streaks};
+\node[s, right=of r2] (r4) {R4 glow, cones};
+\node[s, right=of r4] (r10) {R10 weather over time};
+\node[s, below=of r1] (r3) {R3 roof map};
+\node[s, right=of r3] (r5) {R5 puddles};
+\node[s, right=of r5] (r6) {R6 splashes};
+\node[s, right=of r6] (r7) {R7 lit spray};
+\node[s, below=of r3] (r8) {R8 windshield};
+\node[s, right=of r8] (r9) {R9 side glass, paint};
+\node[s, below=16mm of r7] (r12) {R12 traffic coupling};
+\node[ext, left=of r12] (trf) {NPC traffic};
+\node[ext, below=17mm of r8] (aud) {audio library};
+\node[s, right=of aud] (r11) {R11 rain sound};
+\draw[a] (r1)--(r2); \draw[a] (r2)--(r4); \draw[a] (r3)--(r5); \draw[a] (r5)--(r6); \draw[a] (r6)--(r7);
+\draw[a] (r1.north) -- ++(0,3mm) -| (r10.north);
+\draw[a] (r2.south) -- ++(0,-3mm) -| ($(r7.north)+(-4mm,0)$);
+\draw[a] (r3)--(r8); \draw[a] (r8)--(r9);
+\draw[a] (aud)--(r11); \draw[a] (trf)--(r12); \draw[a] (r7)--(r12);
+\end{tikzpicture}
+\caption{What depends on what. Arrows mean ``build first''. Dashed boxes are things outside the rain work.}\label{fig:deps}
+\end{figure}
+
+\subsection{The decisions, in one place}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X X@{}}\toprule
+\textbf{Decision} & \textbf{Options} & \textbf{Recommendation and why}\\\midrule
+Roof map source & render a top-down depth pass; bake from the corridor & Bake first (the data exists, the tunnel is the worst case); render later when trucks need it.\\
+Streak lighting & per pixel; per vertex with a short light list & Per vertex, 4--8 nearest lights. Streaks are thin.\\
+Headlight beams & ray-march; cone mesh & Cone mesh now; march inside the god-rays pass when traffic has headlights.\\
+Puddles & noise mask; height field & Height field feeding the same shared mask, so shading, SSR and grip stay in step.\\
+Lamp streaks & anisotropic lobe; plain GGX & Verify plain GGX gives streaks first; keep the anisotropic lobe only as a strength control.\\
+Reflections & SSR only; SSR + analytic lights & Analytic lights for every lamp and car light, SSR for the rest. No ray tracing exists here.\\
+Splash count & physical ($10^3$ per m$^2$ per s); representative & Representative: 1--3 per m$^2$ near the camera, scaled by rain rate.\\
+Spray for traffic & particles for all; tiers & Tiers: particles for the nearest few, billboards mid-range, fog beyond.\\
+Rain control & three fixed levels; varying rate & Varying rate with the \texttt{R} key as an override.\\
+Drop pattern code & keep the Heartfelt-derived pattern; rewrite & Keep while private; rewrite before any commercial use.\\
+Release or debug & ship each step in release; debug first & Debug first with tunables in \file{Tunables.def}, promote when it holds at rain 0 and 1.0.\\\bottomrule
+\end{tabularx}
+\caption{Engineering decisions gathered from the chapters.}\label{tab:decisions}
+\end{table}
+
+\subsection{Budget}
+
+Lagarde's published costs for a full rain system on a PlayStation 3 give a sense of scale: falling rain 1.69\,ms, the rain depth map 0.32\,ms, splashes 0.33\,ms, about 3\,ms in total at 30 frames per second \cite{lagarde2b} \lab{fact}. An RTX 3060 is far faster than that console, so the steps above are not expected to be expensive individually. Two items do deserve measurement \lab{reasoning}: the windshield's full-screen scene copy (step R8 removes it when dry), and spray overdraw once several cars have plumes (hence the tiers). Swish's per-pass GPU table at rain 0 and rain 1 is still empty; filling it in before R1 gives every later step a baseline.
+
+\subsection{What to look into}
+
+In order of usefulness for building:
+
+\begin{enumerate}[itemsep=1pt]
+\item Lagarde's ``Water drop'' series: 1 (field observations, the best checklist of what rain looks like), 2a and 2b (rain, splashes, ripples, puddles, costs), 3a and 3b (wet surface physics and the formulas), 4a (why reflections stretch) \cite{lagarde1,lagarde2a,lagarde2b,lagarde3a,lagarde3b,lagarde4a}.
+\item Tatarchuk's ToyShop course chapter: a complete rainy night city on 2006 hardware, with layered rain, lit splashes, glass droplets and puddles \cite{tatarchuk2006}.
+\item Tariq's NVIDIA rain paper: GPU particles with a streak texture library indexed by light and view direction \cite{tariq2007}.
+\item Garg and Nayar: what a streak really looks like, and the public streak database \cite{garg2006,garg2007}.
+\item Narasimhan and Nayar: glow round lights in bad weather \cite{narasimhan2003}.
+\item Rousseau and others: refraction-based real-time raindrops \cite{rousseau2006}.
+\item Kaneda and others: the classic model of drops running down glass \cite{kaneda1993}.
+\item \emph{Real-Time Rendering}, 4th edition: participating media, microfacet theory, Fresnel \cite{rtr4}.
+\end{enumerate}
+
+No developer talk on rain could be found for Driveclub, Gran Turismo, Forza Horizon or Project CARS; only short press posts exist, so none is cited as a technique source.
+
+\subsection{Synthesis}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X X l@{}}\toprule
+\textbf{Phenomenon} & \textbf{Governing idea} & \textbf{Real-time form} & \textbf{Step}\\\midrule
+How much rain & Marshall--Palmer, \cref{eq:mp} & size per particle (built) & n/a\\
+Fall speed, angle & \cref{eq:vt}, \cref{prop:angle} & relative velocity streaks (built) & n/a\\
+Streak brightness & drops scatter forward, \cref{eq:hg} & per-vertex lights + ambient cube & R2\\
+Shelter & straight-line rain paths, \cref{eq:shelter} & roof height map & R3\\
+Haze & Beer--Lambert, \cref{eq:sigma} & depth fog tied to rain rate & R1\\
+Glow, beams & multiple and single scattering, \cref{eq:beam} & depth-weighted wide bloom; cones & R4\\
+Dark road & trapped light, \cref{eq:lekner} & albedo remap (built) & n/a\\
+Mirror road & Fresnel at grazing, \cref{eq:schlick} & water film layer (built) & n/a\\
+Light streaks & reflection geometry, \cref{thm:streak} & GGX with analytic lights (built, verify) & n/a\\
+Puddles & water finds low ground, \cref{eq:depth} & road height field & R5\\
+Ripples & capillary waves, \cref{eq:disp} & procedural rings (built) & n/a\\
+Splashes & impact flux, \cref{eq:flux} & lit sprites, wheel bursts & R6\\
+Beads and runs & pinning against gravity and wind, \cref{eq:dropforce} & height-field refraction, wetness map & R8, R9\\
+Spray & swept water, \cref{eq:mdot} & lit soft particles in tiers & R7, R12\\\bottomrule
+\end{tabularx}
+\caption{The whole guide on one page.}\label{tab:synth}
+\end{table}
+
+\begin{remark}
+Half of this table already says ``built''. Swish's rain has sound physics under it: the right drop sizes, speeds, darkening and reflectance. What it lacks is mostly light and locality: rain that is lit by the lamps it falls past, water that knows where the roof is and where the road dips, and air that glows. Those are steps R1 to R5, about one to two weeks of work, and they are the ones that turn a wet road into a rainy night.
+\end{remark}

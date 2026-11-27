@@ -1,0 +1,64 @@
+\section{Tyre spray}\label{sec:spray}
+
+Spray is the motion in a rainy highway shot. It also gives the game its name: the swish is the sound of this water.
+
+\subsection{How much water a tyre moves}
+
+\begin{layman}
+A tyre rolling through a wet road is a squeegee. Everything in its path has to go somewhere: squeezed out sideways, flung up behind, or carried round in the tread and thrown off the top. The wider the tyre, the deeper the water and the faster you go, the more water per second.
+\end{layman}
+
+\begin{proposition}[Water displaced by a tyre]\label{prop:mdot}
+A tyre of contact width $b$ rolling at speed $v$ over a water film of depth $h$ meets water at the mass rate
+\begin{equation}
+\dot m = \rho\, b\, h\, v. \label{eq:mdot}
+\end{equation}
+\end{proposition}
+\begin{proof}
+In time $\dd t$ the contact patch sweeps an area $b\,v\dd t$ holding a volume $b\,h\,v\dd t$ of water.
+\end{proof}
+
+\begin{example}
+$b = 0.30\unit{m}$ (a 911 rear tyre), $h = 1\unit{mm}$, $v = 30\unit{m/s}$: $\dot m = 1000 \times 0.30 \times 0.001 \times 30 = 9\unit{kg/s}$ per tyre. Four tyres move tens of litres every second. Only part becomes airborne mist; the rest is pushed aside as a sheet or stays on the road. Call the airborne share $\eta$. No measured value for $\eta$ was found for this guide (the highway-agency literature on splash and spray exists but could not be opened), so $\eta$ is a tuning number: start near 0.1 \lab{reasoning}.
+\end{example}
+
+Two consequences worth building in. Spray should scale linearly with speed and with water depth, so it nearly vanishes on a merely damp road and roars through a puddle. And the droplets leave at about the tread speed, so the plume's initial velocity is the car's speed times a factor near one, directed back and up.
+
+\begin{swish}
+\file{WheelSpray.h} already sets the emission rate from wetness, standing water and slip, with four wheel emitters and a droplet-plus-mist split, but only in debug builds. Release uses one emitter behind the car. Particles are simulated in a compute shader (4096 of them) and drawn unlit with a constant colour.
+\end{swish}
+
+\subsection{Lighting the plume}
+
+Unlit spray is a grey smudge. Lit spray is the picture: a glowing cloud behind the car ahead when your headlights hit it, and a red haze round its tail lights.
+
+Use the same phase function as the streaks (\cref{eq:hg}). Mist droplets are smaller than raindrops but still far larger than the wavelength, so they scatter forward too. For each particle, per vertex:
+\begin{equation}
+L = L_\text{ambient}\,\kappa_a + \sum_{\text{lights } i} \frac{I_i}{r_i^2}\, p(\theta_i)\,\kappa_s , \label{eq:spraylit}
+\end{equation}
+with the ambient term from the irradiance cube. Then soften the particles against scene depth so they do not cut hard lines into the road:
+
+\begin{step}{Example code: lit soft spray particle (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// spray.frag.  vLit was computed per vertex with the same litStreak() as the rain.
+float sceneZ = linearDepth(texture(sceneDepth, screenUV).r);
+float soft   = clamp((sceneZ - vViewZ) / kSoftRange, 0.0, 1.0);   // fade where the quad meets geometry
+float shape  = exp(-4.0 * dot(vQuadUV, vQuadUV));                 // round, soft-edged puff
+float alpha  = vOpacity * shape * soft;
+outColor     = vec4(vLit * alpha, alpha);                         // premultiplied alpha
+\end{lstlisting}
+\end{step}
+
+\begin{decision}
+\textbf{Particles, or something cheaper at distance?} Every car in traffic will need a plume. Particles for all of them is a lot of overdraw. Three tiers \lab{reasoning}:
+\begin{itemize}[itemsep=0pt]
+\item \textbf{Your car and the 2--3 nearest}: compute particles, lit, soft.
+\item \textbf{Mid-distance cars}: one stretched, animated billboard per car (a ``mist tail''), lit by the same function.
+\item \textbf{Far cars}: nothing; the rain fog covers it.
+\end{itemize}
+When the camera is \emph{inside} a plume, do what MotoGP did: do not draw more particles, shift the fog colour toward the spray colour and pull the fog in \cite{hargreaves2009}. It is cheap and it avoids a screen full of overlapping quads.
+\end{decision}
+
+\subsection{Spray on your glass}
+
+Following a truck in the rain means driving in a second, dirtier rainstorm. Couple the pieces: each car's plume is a cone behind it; when the camera's windshield is inside a cone, add to the wetness map at a rate proportional to that car's $\eta\,\dot m$ and falling with distance. The term \texttt{sprayHit} in the wetness listing of \cref{sec:glass} is where it goes. This needs NPC traffic, so it is the last build step. It is also the moment the whole rain system starts to feel like one thing.

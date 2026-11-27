@@ -1,0 +1,107 @@
+\section{Water on glass}\label{sec:glass}
+
+In the cockpit view the windshield is the closest thing to the eye and covers the whole frame. It is also where the player sees rain most directly: beads forming, joining, running, being swept away.
+
+\subsection{A drop is a lens}
+
+\begin{layman}
+A bead of water on glass is a tiny magnifying glass stuck to the window. Look at one closely and you see the whole street inside it, upside down. From further away you cannot make out the picture, but you still see its effect: a bright spot where it gathers a streetlamp, a dark rim where its steep edge bends light away from you.
+\end{layman}
+
+The standard real-time trick is to treat the drop layer as a height field $h(u,v)$ over the glass, take its gradient as a normal, and offset the lookup into a copy of the scene by that normal:
+\begin{equation}
+\text{colour}(\bm{u}) = \text{scene}\bigl(\bm{u} - k\,\nabla h(\bm{u})\bigr). \label{eq:refr}
+\end{equation}
+Because the gradient points outward from the drop's centre on all sides, the offset pulls the image from the opposite side toward each edge. That reproduces the flipped, squeezed picture without any ray tracing. Garg and Nayar measured that a drop gathers light from roughly a $165^\circ$ field of view \cite{garg2007} \lab{fact}, which is why even tiny beads catch every lamp in the scene.
+
+\begin{swish}
+\file{windshield\_rain.frag} does exactly this: a procedural height field with one static bead layer and two sliding layers, normals from finite differences, the lookup offset by $0.095 \times$ coverage, a 9-tap haze blur, and a sky glint. The pattern follows the approach of the well-known ``Heartfelt'' shader; that shader's licence is reported as non-commercial share-alike, which could not be confirmed directly, so treat the pattern code as something to replace before any commercial use \lab{reasoning}.
+\end{swish}
+
+\subsection{When does a drop start to run?}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[every node/.style={font=\footnotesize}]
+\begin{scope}[rotate=25,scale=1.7]
+\fill[wet!15] (-2.6,0) rectangle (2.8,-0.12); \draw[thick] (-2.6,0) -- (2.8,0);
+\draw[fill=wet!45,thick] (-1.1,0) .. controls (-1.35,0.8) and (0.2,1.0) .. (0.9,0.5) .. controls (1.12,0.34) and (1.13,0.14) .. (1.1,0) -- cycle;
+\draw[-{Stealth},very thick,red!70!black] (-0.1,0.38) -- (-1.9,0.38) coordinate (g);
+\draw[-{Stealth},very thick,green!45!black] (-1.1,-0.22) -- (0.3,-0.22) coordinate (pin);
+\draw[-{Stealth},very thick,lamp!80!black] (-0.4,1.15) -- (1.5,1.15) coordinate (drag);
+\draw (-1.1,0) ++(0.4,0) arc (0:78:0.4); \coordinate (ta) at (-0.52,0.2);
+\draw (1.1,0) ++(-0.45,0) arc (180:128:0.45); \coordinate (tr) at (0.5,0.13);
+\coordinate (glass) at (2.3,0.05);
+\end{scope}
+\node at (ta) {$\theta_A$}; \node at (tr) {$\theta_R$};
+\node[anchor=east,text=red!70!black] at (g) {gravity along the glass, $mg\sin\alpha$};
+\node[anchor=west,text=lamp!70!black] at (drag) {air drag, grows as $U^2$};
+\node[anchor=north west,text=green!40!black] at (pin) {pinning at the contact line, $k\,w\,\gamma\,(\cos\theta_R - \cos\theta_A)$};
+\node[anchor=south east] at (glass) {glass};
+\draw (-4.6,-2.0) -- (-3.2,-2.0); \draw (-4.6,-2.0) -- ++(25:1.4); \draw (-3.75,-2.0) arc (0:25:0.85); \node at (-3.5,-1.82) {$\alpha$};
+\end{tikzpicture}
+\caption{Forces on a drop on a sloped windshield. The downhill edge bulges (advancing angle $\theta_A$) and the uphill edge thins (receding angle $\theta_R$). The difference between them is what holds the drop in place.}\label{fig:drop}
+\end{figure}
+
+\begin{proposition}[Critical drop size on a slope]\label{prop:furmidge}
+A drop of mass $m$ and contact width $w$ on a surface tilted by $\alpha$ from horizontal stays pinned while
+\begin{equation}
+m g \sin\alpha \;\le\; k\,w\,\gamma\,(\cos\theta_R - \cos\theta_A), \label{eq:furmidge}
+\end{equation}
+the Furmidge relation \cite{stern2025}. Since $m \propto w^3$ and the right side is $\propto w$, there is a critical width above which every drop slides. For a hemispherical drop of radius $r$ ($m = \tfrac{2}{3}\pi\rho r^3$, $w = 2r$, $k = 1$):
+\begin{equation}
+r_c = \sqrt{\frac{3\,\gamma\,(\cos\theta_R - \cos\theta_A)}{\pi\,\rho\,g\,\sin\alpha}}.
+\end{equation}
+\end{proposition}
+\begin{proof}
+Substitute $m$ and $w$ into \cref{eq:furmidge} at equality and solve for $r$.
+\end{proof}
+
+\begin{example}
+With $\gamma = 0.0728\unit{N/m}$, $\alpha = 30^\circ$, $\theta_A = 70^\circ$, $\theta_R = 30^\circ$ (illustrative angles for ordinary glass, not measured): $\cos\theta_R - \cos\theta_A = 0.524$, so $r_c = \sqrt{3 \times 0.0728 \times 0.524 / (\pi \times 1000 \times 9.81 \times 0.5)} = 2.7\unit{mm}$. Beads up to about 5\,mm across sit still; larger ones run. As a running drop meets others it absorbs them, grows, and speeds up, leaving a trail of small beads behind. That cascade is the look to reproduce.
+\end{example}
+
+\subsection{Speed changes everything}
+
+At highway speed the airflow over the glass pushes drops up and outward. Hooshanginejad and Lee's model, as reported, finds three regimes at once on the same glass: the largest drops still run down because gravity wins, mid-size drops are pushed up by the wind, and the smallest stay pinned; faster driving pushes larger drops upward \cite{hooshang2022} \lab{fact}. A simulation rule that gives this \lab{reasoning}:
+\begin{equation}
+F_\text{net} = \underbrace{c_g\, w^3 \sin\alpha}_{\text{down}} - \underbrace{c_a\, w^2\, U^2}_{\text{up}},\qquad \text{move only if } |F_\text{net}| > c_p\, w, \label{eq:dropforce}
+\end{equation}
+with three tuning constants. Gravity grows as $w^3$, drag as $w^2$, pinning as $w$: big drops fall, middle drops climb, small ones stay.
+
+\begin{swish}
+The wetness map already blends its flow direction from gravity to airflow with car speed (\file{windshield\_wetness.frag}). It moves the \emph{film}. The bead layers do not yet have sizes that respond to \cref{eq:dropforce}; they slide on a fixed pattern.
+\end{swish}
+
+\subsection{The wetness map, done properly}
+
+The wetness map is a small texture over the glass that remembers how wet each point is. Each frame it gains water from rain, loses it to evaporation, moves it along the flow, and is cleared under the wiper blades.
+
+\begin{step}{Example code: one update of the wetness map (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// Reads last frame's map (prevWet), writes this frame's.  Two textures swapped each frame (ping-pong).
+vec2  flow = mix(vec2(0.0, -kGravityFlow), airflowDir(uv) * kAirFlow, smoothstep(0.25, 0.60, speed01));
+float w    = texture(prevWet, uv - flow * dt).r;             // semi-Lagrangian: look upstream
+w += kRainGain * rainRate * skyOpenAtGlass * dt;             // rain arrives only under open sky
+w += sprayHit * dt;                                          // spray from a car ahead
+w -= kEvap * dt;
+w  = mix(w, kWiperFilm, wiperSweepMask(uv));                 // the blade leaves a thin film, not zero
+outWet = clamp(w, 0.0, 1.0);
+\end{lstlisting}
+\end{step}
+
+Four improvements, in order of visible effect \lab{reasoning}:
+
+\begin{enumerate}[itemsep=2pt]
+\item \textbf{Gate it.} The scene snapshot and the wetness update run every frame even when dry. Skip both when the map is all zero and rain is off. This is free performance.
+\item \textbf{Blur behind the water.} Wet glass does not only bend the view, it blurs it. Build a short mip chain of the scene snapshot and sample a blurrier level where the film is thicker. This gives the ``lights bloom through the wet glass'' look that a 9-tap blur cannot.
+\item \textbf{Wiper film and streaks.} A blade never leaves glass dry. Clear to a small film value that fades over about a second, and add faint arc-shaped streaks along the sweep. The half-second of smeared lamp light right behind the blade is the most recognisable windshield cue there is.
+\item \textbf{True ping-pong.} The map is currently updated then copied back. Swapping two textures removes one full-screen copy.
+\end{enumerate}
+
+\begin{decision}
+\textbf{Side windows, rear glass, mirrors, exterior cameras.} All four are the same effect with different flow. Side glass at speed: beads streak horizontally backward. Rear glass: mostly gravity, plus spray. Exterior cameras: a few drops on the \emph{lens} when the camera is in spray or looks upward into rain (a sprite layer in screen space, as in Lagarde's notes \cite{lagarde2a}). \textbf{Recommendation:} make the drop pass take a per-surface flow direction and a mask, then enable side glass first, since the driver looks at the mirrors through it.
+\end{decision}
+
+\subsection{Water on paint}
+
+The body has static beads today. Real paint in rain shows three things: beads on flat panels (hood, roof) that shiver and merge, runs down vertical panels (doors), and at speed everything swept backward into thin lines. A cheap version that reads well \lab{reasoning}: keep the static beads on near-horizontal surfaces (normal pointing up), add a scrolling streak normal map on near-vertical surfaces moving along the blend of gravity and the reversed car velocity, and fade beads into streaks with speed. Clearcoat makes this cheap to show: perturb only the clearcoat normal and the base paint stays put under it.

@@ -14,6 +14,22 @@ what the user wants now; (2) [`tasks/todo.md`](tasks/todo.md), the active plan (
 disabled" claim against `git log` and the code before acting on it. **Platform reality:** macOS/MoltenVK has no
 `VK_KHR_ray_tracing_pipeline` / `VK_KHR_acceleration_structure`: no RT reflections or denoisers; reflections are IBL + SSR only.
 
+## Owner hand-work: the workbook
+
+[`workbook/`](workbook/README.md) is a list of rain and renderer tasks the **owner implements by hand** to learn.
+When the owner asks for help with something a workbook task covers (rain steps RN1-RN12, the renderer redo
+tasks, the files those tasks name):
+
+1. **Never refuse and never lecture.** Help is always given.
+2. **First reply:** one line reminding them that the task page already has graded hints, a solution and source
+   links (name the page, e.g. `workbook/07-rain-lit-streaks/README.md`), then the **smallest useful nudge**: the
+   next hint level they have not used, a question that points at the insight, or a review of code they wrote. Do
+   not write the implementation in this reply.
+3. **If they ask again, say "just show me", or are clearly blocked or short of time:** give the full answer.
+4. Do not implement workbook tasks on your own initiative, and do not let subagents do so. Explaining, reviewing
+   their code, debugging what they wrote and fixing the workbook pages themselves are always fine.
+5. This applies to workbook tasks only. Everything else in the repo is worked on as usual.
+
 ## Build & run
 
 | Command | Does |

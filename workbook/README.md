@@ -1,0 +1,190 @@
+# Swish workbook: rain and the renderer, built by hand
+
+> **Largely AI-generated (Claude), owner review pending.** The tasks, hints and solutions here were written from
+> reading the code on 2026-11-26. **No solution was compiled or run.** Treat every snippet as a strong hint that
+> may contain mistakes. Finding those mistakes is part of the work.
+
+This is a to-do list for one person working by hand. There are 29 tasks on one numbered path. Rain leads,
+because the project is called Swish for a reason. A renderer fix appears only just before the rain step that
+needs it.
+
+## Try it without AI first
+
+**The point of this workbook is that you build it.** An AI can write any task here in a minute. You would get the
+feature and lose the skill.
+
+So, for every task:
+
+1. Read the task and the done-check. Close the page. Think for ten minutes with the code open.
+2. Stuck? Open **Hint 1** in that task's README. Only that one. Try again.
+3. Still stuck? **Hint 2**, then **Hint 3** (a code snippet for the hard part).
+4. The **Solution** is there too. Opening it is allowed. Read it, close it, then write your own version.
+5. The **Resources** links at the bottom of each task are the primary sources. Prefer them to an AI summary.
+
+**If you ask an AI anyway, that is fine. It will not refuse.** In this repository it has been told to remind you
+that the hints, solution and links are already here, and to give you the next hint before the full answer. Ask a
+second time, or say "just show me", and it will answer in full. The rule is in [CLAUDE.md](../CLAUDE.md).
+
+A useful test before asking: *can I say exactly what I do not understand?* If not, the next hint is the right
+tool. If yes, writing the question down often answers it.
+
+## How to work a task (the engineering loop)
+
+Every task follows the same loop. It is the habit this workbook is trying to build.
+
+| Step | What you do | Why |
+|---|---|---|
+| 1. Measure | Capture the "before": a screenshot at rain 0 and 1.0, a GPU time, a validation log | You cannot show an improvement without a baseline |
+| 2. Predict | Write one sentence: "After this change I expect X" | A wrong prediction teaches more than a right result |
+| 3. Smallest change | Make the smallest edit that could prove or disprove the prediction | Small steps fail in understandable ways |
+| 4. Look | Run it. Look at the picture. Compare with step 1 | Building is not the same as working |
+| 5. Decide | Keep, change or revert. If the screenshot did not change, **revert** | A fix that changes nothing is a bug waiting to happen |
+| 6. Record | Tick the box, add two lines to the task's "My notes", append knobs to the tuning notes | Future you will not remember why |
+
+Standing rules, from the project's own lessons:
+
+- **Suspect structure before constants.** A term that is computed and never used, or a normal that is constant,
+  explains more bugs than a wrong number.
+- **Test rain at both ends**, 0 and 1.0, by day and at night.
+- **One change at a time.** Then look.
+- **Never regenerate a golden to make a change pass.** If a shader hash changes on purpose, say so in the changelog.
+- New live numbers go in `src/debug/Tunables.def`. Debug-only code stays behind `SWISH_DEBUG_UI`.
+
+## Commands you will use
+
+| Need | Command |
+|---|---|
+| Build and run with the tuning UI | `make debug` |
+| Build and run release | `make run` |
+| Unit tests | `make test` (release), `make test-debug` |
+| Repo checks | `make check` |
+| Format C++ | `make format` |
+| Screenshot on the Arch machine | `scripts/arch/snap.sh out.png SWISH_TOD=... SWISH_CAMERA=...` |
+| Validation layers | a plain `-DCMAKE_BUILD_TYPE=Debug` build (task 02 sets this up; `make run` and `make debug` have them off) |
+| Rain level in the app | `R` cycles 0 / 0.35 / 1.0. `V` cycles wipers. `T` time of day. `C` camera |
+
+Kill the running app before rebuilding; it loads `.spv` files at startup.
+
+## The path
+
+Tick a box when the done-check passes. Effort is an estimate for hand work and is probably low.
+
+Legend: 🌧 rain · 🔧 tools · 🧱 frame correctness · 🔌 plumbing · 🧩 patterns · 🏗 deep redo
+
+| # | Task | Kind | You will see | Days |
+|---|---|---|---|---|
+| [ ] 01 | [GPU baseline table](01-gpu-baseline/README.md) | 🔧 | a table of milliseconds per pass at rain 0 and rain 1 | 0.5-1 |
+| [ ] 02 | [Validation build with sync checks](02-validation-build/README.md) | 🔧 | a build that prints every Vulkan mistake | 0.5 |
+| [ ] 03 | [Hot reload for every shader](03-shader-hot-reload/README.md) | 🔧 | save a shader, see it change without a restart | 1-2 |
+| [ ] 04 | [One header for C++ and GLSL constants](04-shared-constants/README.md) | 🔧 | puddle numbers defined once | 0.5-1 |
+| [ ] 05 | [Night rain sky, fog tied to rain rate](05-rain-night-sky-and-fog/README.md) | 🌧 RN1 | a near-black rainy night where every light stands out | 1-2 |
+| [ ] 06 | [A light list forward passes can read](06-forward-light-list/README.md) | 🔌 | nothing yet; rain and spray can now see lights | 1-2 |
+| [ ] 07 | [Lit rain streaks](07-rain-lit-streaks/README.md) | 🌧 RN2 | rain sparkling in your headlight beams | 1-2 |
+| [ ] 08 | [Frame loop order and fences](08-frame-loop-and-fences/README.md) | 🧱 | no hang when a frame throws or the window resizes | 1 |
+| [ ] 09 | [Images shared across frames](09-frame-shared-images/README.md) | 🧱 | sync validation goes quiet on the post chain | 1-2 |
+| [ ] 10 | [Rain glow and headlight cones](10-rain-glow-and-beams/README.md) | 🌧 RN4 | halos on far lamps, visible beams | 1-2 |
+| [ ] 11 | [One one-time-submit helper](11-one-time-submit/README.md) | 🔌 | eight copies become one | 0.5 |
+| [ ] 12 | [One descriptor allocator](12-descriptor-allocator/README.md) | 🔌 | eleven pools become one | 1-2 |
+| [ ] 13 | [Roof map: rain stops under cover](13-rain-roof-map/README.md) | 🌧 RN3 | a dry tunnel (stage 1 needs only task 06; the height texture in stage 2 needs 12) | 2-4 |
+| [ ] 14 | [Height-field puddles](14-rain-height-field-puddles/README.md) | 🌧 RN5 | water in the wheel ruts; grip follows | 2-3 |
+| [ ] 15 | [The spray buffer race](15-frame-spray-buffer-race/README.md) | 🧱 | spray that does not flicker under validation | 1 |
+| [ ] 16 | [Splashes in release](16-rain-splashes/README.md) | 🌧 RN6 | lit crowns on the road; a burst from a puddle | 2-3 |
+| [ ] 17 | [Lit spray](17-rain-lit-spray/README.md) | 🌧 RN7 | a glowing plume behind each wheel | 1-2 |
+| [ ] 18 | [Depth and layout fixes](18-frame-depth-and-layouts/README.md) | 🧱 | correct depth on tile-based GPUs; clean validation | 1-2 |
+| [ ] 19 | [Windshield: gating, blur, wiper film](19-rain-windshield/README.md) | 🌧 RN8 | lamps blooming through wet glass | 3-4 |
+| [ ] 20 | [A pipeline builder](20-patterns-pipeline-builder/README.md) | 🧩 | a pipeline in ten readable lines | 1-2 |
+| [ ] 21 | [Pass factory and a strategy](21-patterns-pass-factory-and-strategy/README.md) | 🧩 | swap a rain technique without touching the pass | 1-2 |
+| [ ] 22 | [An entity manager](22-patterns-entity-manager/README.md) | 🧩 | two cars owned by one manager | 2-3 |
+| [ ] 23 | [Side glass and water on paint](23-rain-side-glass-and-paint/README.md) | 🌧 RN9 | beads streaking back along the windows | 3-5 |
+| [ ] 24 | [Weather over time](24-rain-weather-over-time/README.md) | 🌧 RN10 | showers that build and pass | 2-3 |
+| [ ] 25 | [Render-target ownership](25-deep-render-target-ownership/README.md) | 🏗 | each pass owns what it draws into | 3-5 |
+| [ ] 26 | [Automatic barriers](26-deep-automatic-barriers/README.md) | 🏗 | no hand-placed barrier in a pass | 3-5 |
+| [ ] 27 | [Dynamic rendering](27-deep-dynamic-rendering/README.md) | 🏗 | one pass without a `VkRenderPass`, then the rest | 3-5 |
+| [ ] 28 | [Rain sound](28-rain-sound/README.md) | 🌧 RN11 | the swish | 3-5 |
+| [ ] 29 | [Traffic coupling](29-rain-traffic-coupling/README.md) | 🌧 RN12 | a plume behind every car | 3-5 |
+
+Tasks 28 and 29 wait for things outside this workbook: an audio library, and NPC traffic.
+
+```mermaid
+graph LR
+    T01[01 baseline] --> T05[05 night sky]
+    T02[02 validation] --> T08[08 frame loop]
+    T03[03 hot reload] --> T05
+    T04[04 shared constants] --> T14[14 puddles]
+    T05 --> T07[07 lit streaks]
+    T06[06 light list] --> T07
+    T07 --> T10[10 glow, beams]
+    T08 --> T09[09 shared images]
+    T09 --> T10
+    T11[11 one-time submit] --> T12[12 descriptor allocator]
+    T12 --> T13[13 roof map]
+    T13 --> T14
+    T14 --> T16[16 splashes]
+    T15[15 spray race] --> T17[17 lit spray]
+    T16 --> T17
+    T06 --> T17
+    T18[18 depth, layouts] --> T19[19 windshield]
+    T13 --> T19
+    T20[20 pipeline builder] --> T21[21 factory, strategy]
+    T21 --> T24[24 weather over time]
+    T19 --> T23[23 side glass, paint]
+    T22[22 entity manager] --> T29[29 traffic coupling]
+    T25[25 target ownership] --> T26[26 auto barriers]
+    T26 --> T27[27 dynamic rendering]
+    T17 --> T29
+```
+
+If you only have a weekend: **01, 05, 06, 07**. That gives the baseline, the night look and lit rain.
+
+## Where the answers already are
+
+| You want | Go to |
+|---|---|
+| Why rain looks the way it does; the maths with derivations | [docs/rain/guide/swish-rain-guide.pdf](../docs/rain/guide/swish-rain-guide.pdf) |
+| The plain-words version and the decision table | [docs/rain/guide/README.md](../docs/rain/guide/README.md) |
+| Every rain source, with what was checked | [docs/rain/research-notes.md](../docs/rain/research-notes.md) |
+| How rain is wired today | [docs/rain/README.md](../docs/rain/README.md), [docs/rain/tuning-notes.md](../docs/rain/tuning-notes.md) |
+| The frame, pass by pass | [docs/render-pipeline.md](../docs/render-pipeline.md), [src/renderer/README.md](../src/renderer/README.md) |
+| How to add a pass, a tunable, a helper | [docs/RECIPES.md](../docs/RECIPES.md) |
+| Patterns used in this codebase | [docs/DESIGN_PATTERNS.md](../docs/DESIGN_PATTERNS.md) |
+| Known renderer bugs, by id (VK-xx, SH-xx) | [docs/audit/README.md](../docs/audit/README.md) |
+| Typed C++ chapters that overlap tasks 11, 12, 20, 26 | [docs/tutorials/typed-cpp/00-index.md](../docs/tutorials/typed-cpp/00-index.md) |
+| Hard-won lessons | [tasks/lessons.md](../tasks/lessons.md) |
+| The Vulkan specification and guide | <https://docs.vulkan.org/spec/latest/index.html>, <https://docs.vulkan.org/guide/latest/index.html> |
+| Synchronisation examples | <https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples> |
+
+## What the code said back
+
+The pages were written by reading the code, and the code disagreed with the plan in places. These are worth
+knowing before you start. Each is explained on its task page.
+
+| Task | Finding |
+|---|---|
+| 04 | Two comments about the puddle constants are stale; `puddle.sha.json` is tracked but unused |
+| 10 | The wide bloom levels are mixed in the bloom pyramid pass, not in `composite.frag`, so the depth weight goes there. The default headlight is dim (about 382 cd), so your own beams are faint at gain 1 |
+| 11 | There are eight one-time-submit copies in seven files, and three ignore every `VkResult` |
+| 12 | Nine `make_pool` sites and two raw pools, plus three more raw pools under `src/debug/`. The project's own pattern notes say "object pool: mostly don't", so "leave it" is an honest option |
+| 13 | Tunnel roofs already reach `lighting.frag` but only dim the sky and sun. Overpass decks have no roof volume, so stage 1 fixes the tunnel only |
+| 18 | All six findings are still open. The audit's suggested fix for VK-27 does not work as written (the TAA history images lack transfer-destination usage). VK-23 cannot be proven on the RTX 3060; it needs a tile-based GPU |
+| 19 | The "ping-pong" comment in `WindshieldRainPass.h` is wrong; the code updates then copies. SH-09, SH-19 and SH-26 are still open |
+| 23 | `shaders/lighting.frag` near line 476 has a reversed-edge `smoothstep`, the same undefined behaviour as SH-26. Not in the audit |
+| 24 | Rain snaps the sun, clarity and exposure in one frame, not only the image-based lighting |
+| 26 | 46 hand-placed barrier calls, about 32 per frame. The luminance pyramid uses per-mip layouts that whole-image tracking cannot express |
+| 27 | `src/utils/vulkan/Rendering.h` already has `begin_rendering` helpers. 16 render-pass call sites make 21 objects |
+| 29 | The player's car uses 7 of the 40 spot-light slots, which limits NPC headlights |
+
+**Names carried between pages.** Later solutions assume earlier ones were built as written: the forward light
+block of task 06 (set 0, binding 2), `RenderTargets::tracked()` from task 25, the shared constants header from
+task 04. If you solve a task differently, which is the point, expect to adapt the snippets downstream.
+
+## How each task page is laid out
+
+Every task uses the same sections, described in [TEMPLATE.md](TEMPLATE.md): the goal in plain words, why it
+matters, what to measure first, the done-check, four collapsed levels of help, alternatives with their
+trade-offs, the design pattern in play, and links.
+
+## My progress notes
+
+Write here as you go: dates, surprises, things the workbook got wrong.
+
+-

@@ -1,0 +1,151 @@
+\section{Falling rain: light it, and give it a roof}\label{sec:falling}
+
+Swish's streaks have the right sizes, speeds and angle. Two things make them look pasted on: they glow with one constant colour whatever the light, and they fall through concrete.
+
+\subsection{Why a raindrop is bright}
+
+\begin{layman}
+A raindrop is a tiny glass marble. Look into a marble and you see the whole room, upside down and squeezed small. So a drop is not the colour of water. It is a small, blurred picture of everything behind and around it. Against a dark road a drop shows the bright sky and lamps. That is why rain looks pale against dark things and vanishes against the sky.
+\end{layman}
+
+Garg and Nayar showed that a drop refracts light from a very wide field of view toward the camera, and that during a normal exposure it smears into a streak whose brightness is roughly the average of that wide view, weakly dependent on the background directly behind it \cite{garg2007} \lab{fact}. Two practical rules follow \lab{reasoning}:
+
+\begin{enumerate}[itemsep=1pt]
+\item A streak's base colour should be the \emph{average surrounding light}, not a constant. Swish has that light already: the diffuse irradiance cube from the IBL bake. Sample it once per frame (or per layer) and tint all streaks.
+\item Local lights add on top. A drop near a street lamp or in a headlight beam is far brighter than its neighbours. This is what makes rain visible at night at all.
+\end{enumerate}
+
+\subsection{Scattering toward the eye}
+
+How much of a lamp's light a drop sends to the camera depends on the angle between the light's direction and the view direction.
+
+\begin{definition}[Phase function]
+The phase function $p(\theta)$ gives the fraction of scattered light that leaves at angle $\theta$ from the incoming direction, per steradian, with $\int_{4\pi} p \dd\omega = 1$. A standard one-parameter model is Henyey--Greenstein \cite{rtr4}:
+\begin{equation}
+p_\text{HG}(\theta; g) = \frac{1}{4\pi}\,\frac{1 - g^2}{\left(1 + g^2 - 2 g \cos\theta\right)^{3/2}},\qquad -1 < g < 1. \label{eq:hg}
+\end{equation}
+\end{definition}
+
+Water drops are much larger than the wavelength of light, so they scatter strongly forward: $g$ near $0.8$--$0.9$ is a common choice for rain and fog \lab{practice}. Plug in $g = 0.8$:
+\[
+p(0^\circ) = \frac{0.36}{4\pi (0.2)^3} = 3.58,\qquad p(90^\circ) = \frac{0.36}{4\pi (1.64)^{1.5}} = 0.0136,\qquad p(180^\circ) = \frac{0.36}{4\pi (1.8)^3} = 0.0049 .
+\]
+
+\begin{remark}
+Forward scattering is 730 times stronger than back scattering in this model. That matches experience: rain in the headlights of an \emph{oncoming} car is dazzling, while rain in your own beams is a faint sparkle. Real drops also return a little extra light straight back (the same optics as a rainbow), so a small constant back lobe looks better than pure Henyey--Greenstein. A two-lobe mix does it: $p = 0.9\,p_\text{HG}(\theta; 0.8) + 0.1\,p_\text{HG}(\theta; -0.3)$ \lab{reasoning}.
+\end{remark}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{semilogyaxis}[width=0.62\textwidth,height=5.2cm,xlabel={angle $\theta$ between light direction and view ray (degrees)},ylabel={$p(\theta)$},xmin=0,xmax=180,ymin=0.003,ymax=5,grid=both,grid style={gray!25},domain=0:180,samples=90,legend style={font=\footnotesize}]
+\addplot[very thick,wet] {(1-0.64)/(4*pi*(1+0.64-1.6*cos(x))^1.5)}; \addlegendentry{HG, $g=0.8$}
+\addplot[thick,dashed,red!70!black] {0.9*(1-0.64)/(4*pi*(1+0.64-1.6*cos(x))^1.5)+0.1*(1-0.09)/(4*pi*(1+0.09+0.6*cos(x))^1.5)}; \addlegendentry{two-lobe mix}
+\end{semilogyaxis}
+\end{tikzpicture}
+\caption{The phase function on a log scale. $0^\circ$ means the light is shining toward the camera through the drop.}\label{fig:hg}
+\end{figure}
+
+\begin{step}{Example code: a lit streak (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// rain.frag: replace the constant colour.  All inputs already exist in Swish:
+// the irradiance cube (set 3), the lights UBO (set 0), the streak's world position.
+float hg(float c, float g) { float d = 1.0 + g*g - 2.0*g*c; return (1.0 - g*g) / (12.566 * d * sqrt(d)); }
+float phase(float c) { return 0.9 * hg(c, 0.8) + 0.1 * hg(c, -0.3); }
+
+vec3 litStreak(vec3 P, vec3 V) {            // V = unit vector from P to the camera
+    vec3 L = texture(irradianceCube, vec3(0, 1, 0)).rgb * kAmbientGain;   // rule 1: ambient
+    for (int i = 0; i < lightCount; ++i) {  // rule 2: local lights (nearest few only)
+        vec3  toL = lights[i].pos - P;
+        float d2  = dot(toL, toL);
+        vec3  l   = toL * inversesqrt(d2);
+        float c   = dot(-l, V);             // cos of angle between light travel and view ray
+        L += lights[i].intensity * spotCone(i, -l) * phase(c) / max(d2, 1e-4);
+    }
+    return L * kDropAlbedo;                 // one artistic gain, tune by eye at night
+}
+\end{lstlisting}
+\end{step}
+
+\begin{decision}
+\textbf{Per-vertex or per-pixel?} Evaluate lighting in the \emph{vertex} shader, at the streak's centre. A streak is thin, and 8192 vertices times a few lights is far cheaper than per pixel. \textbf{Which lights?} Rain quads are forward-rendered, so they cannot use the deferred light loop. Pass the 4--8 lights nearest the camera (your headlights, the nearest lamps, later the nearest NPC headlights) in a small UBO. \textbf{Cost:} negligible against the lighting pass.
+\end{decision}
+
+\subsection{A roof for the rain}\label{sec:roof}
+
+Rain should stop under an overpass, inside the tunnel and under the car's own roof. And the road under cover should stay dry, with a wet fringe where wind blows rain in.
+
+\begin{layman}
+Hang a camera high above the car, pointing straight down, and photograph only \emph{how tall things are}. That photo is a height map of every roof. A drop is real only if it is above the roof height at its spot. Below the roof, it does not exist. The same photo tells the road which parts are sheltered.
+\end{layman}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[scale=0.95,every node/.style={font=\footnotesize}]
+\fill[asph!35] (-6,0) rectangle (6,-0.25);
+\fill[wet!45] (-6,0) rectangle (-1.1,0.06); \fill[wet!45] (2.6,0) rectangle (6,0.06);
+\fill[gray!55] (-1.8,1.9) rectangle (1.8,2.25); \fill[gray!55] (-1.7,0) rectangle (-1.5,1.9); \fill[gray!55] (1.5,0) rectangle (1.7,1.9);
+\node at (0,2.07) {overpass deck};
+\node[draw,fill=white,minimum width=14mm] (cam) at (0,4.3) {depth camera};
+\draw[dashed,gray] (cam.south west) -- (-6,0.1); \draw[dashed,gray] (cam.south east) -- (6,0.1);
+\foreach \x in {-5.4,-4.6,-3.8,-3.0,-2.3,2.5,3.3,4.1,4.9,5.6} {\draw[wet,thick] (\x,3.4) -- ++(0.45,-1.5);}
+\foreach \x in {-1.5,-0.7,0.1,0.9} {\draw[wet,thick] (\x,3.4) -- ++(0.31,-1.05);}
+\draw[wet,thick,-{Stealth[length=1.5mm]}] (-2.3,1.9) -- (-1.75,0.08);
+\draw[wet,thick,-{Stealth[length=1.5mm]}] (1.95,2.2) -- (2.6,0.08);
+\draw[decorate,decoration={brace,amplitude=4pt,mirror}] (-1.1,-0.35) -- (2.6,-0.35) node[midway,below=4pt] {dry patch, shifted downwind by $h\,u/v_t$};
+\draw[-{Stealth},thick,red!70!black] (3.6,3.9) -- (4.6,3.9) node[right] {wind $u$};
+\node[anchor=west] at (-6,4.3) {orthographic, looking down};
+\node[anchor=west] at (-6,3.9) {stores top-surface height $h(x,z)$};
+\end{tikzpicture}
+\caption{The rain occlusion map. A top-down depth image gives the roof height at every point. Slanted rain shifts the dry patch downwind by the deck height times $u/v_t$.}\label{fig:roof}
+\end{figure}
+
+\begin{proposition}[Shelter test with wind]\label{prop:shelter}
+Let $h(x,z)$ be the height of the highest surface above ground point $(x,z)$, and let rain fall with horizontal drift velocity $\bm{u}$ and vertical speed $v_t$. A point $\bm{P} = (x, y, z)$ receives rain if and only if no surface lies on the ray from $\bm{P}$ in direction $(\bm{u}, v_t)$ (upwind and up). For a single flat roof of height $h_r$ this reduces to testing the roof map at the shifted position:
+\begin{equation}
+\text{sheltered}(\bm{P}) \iff h\!\left( (x,z) - \frac{h_r - y}{v_t}\,\bm{u}\right) > y. \label{eq:shelter}
+\end{equation}
+\end{proposition}
+\begin{proof}
+A drop reaching $\bm{P}$ travelled along a straight line with slope $\bm{u}/v_t$ horizontal per unit of fall. It passed height $h_r$ at horizontal position $(x,z) - \bm{u}(h_r - y)/v_t$. It was blocked exactly when a roof covered that position.
+\end{proof}
+
+In practice $h_r$ is unknown before the lookup, so use one fixed-point step: sample $h$ straight above, then sample again at the shifted position using that height. One iteration is enough for decks and tunnel mouths.
+
+\begin{step}{Example code: roof test for streaks and for road wetness (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// rainRoof: R16F, top-down heights in world units, covering kRoofExtent around roofOrigin.
+float roofHeight(vec2 xz) {
+    vec2 uv = (xz - roofOrigin) / kRoofExtent + 0.5;
+    return textureLod(rainRoof, uv, 0.0).r;
+}
+// 1.0 = open sky, 0.0 = fully sheltered; soft edge of about one metre.
+float skyOpen(vec3 P, vec2 drift /* = u / v_t */) {
+    float h0 = roofHeight(P.xz);                          // straight up
+    float h1 = roofHeight(P.xz - drift * max(h0 - P.y, 0.0));   // one upwind step
+    return 1.0 - smoothstep(0.0, 1000.0, h1 - P.y - 300.0);    // WU: roof >0.3 m above P
+}
+// rain.vert:      alpha *= skyOpen(dropPos, drift);
+// lighting.frag:  wetLocal = wetness * mix(kShelterDamp, 1.0, skyOpen(worldPos, drift));
+\end{lstlisting}
+\end{step}
+
+\begin{decision}
+\textbf{Two ways to get the roof map.}
+\begin{center}\footnotesize
+\begin{tabularx}{\linewidth}{@{}l X X@{}}\toprule
+ & \textbf{A. Render it} & \textbf{B. Bake it from the corridor}\\\midrule
+How & One extra depth-only pass, orthographic from above, $512^2$ texels over about $128\unit{m}$, static geometry only & The corridor bake already knows where decks, the tunnel and viaducts are; rasterise their footprints into the map on the CPU when chunks stream\\
+Cost & A depth pass over nearby geometry. Re-render only when the camera moves a texel (snap the origin to the texel grid so it does not shimmer) & Near zero per frame\\
+Handles & Everything drawn, including trucks later & Only what the bake lists\\
+Risk & One more pass to keep working on MoltenVK & A second description of geometry that can drift from the real one\\\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{Recommendation \lab{reasoning}:} start with B, because \file{SkyVisibility.h} already answers ``is there sky above this point'' on the CPU and the tunnel is the case that looks worst. Move to A when traffic arrives, since a truck is a moving roof.
+\end{decision}
+
+\begin{remark}
+The same map fixes three other things for free: wetness under cover (gap 1), ripples and splashes that should not appear in the tunnel, and drops on the windshield that should stop arriving when you drive under a deck. That last one is a strong cue: the drumming stops, the wipers clear the glass and it stays clear until you come out.
+\end{remark}
+
+\subsection{Cheap depth for the far band}
+
+For the 3--30\,m band, the ToyShop approach draws rain as a few screen-filling layers of scrolling streak texture, each at a fixed depth, each depth-tested against the scene so that near objects hide far rain \cite{tatarchuk2006} \lab{practice}. Swish's second quad layer does a similar job with geometry. If the far layer ever needs to be denser, switch that layer to a texture; do not raise the particle count.

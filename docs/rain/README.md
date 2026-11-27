@@ -2,6 +2,10 @@
 
 How rain is built in Swish — two cooperating subsystems and a wiper.
 
+> **Looking for what to build next, or why rain looks the way it does?** See the rain guide in [guide/](guide/README.md)
+> (plain-words summary, twelve steps, and a 36-page PDF with the maths, diagrams and example code). Added
+> 2026-11-26. Some numbers on this page have fallen behind the code; the guide lists which.
+
 - **Falling rain** — `RainSystem`: GPU-instanced billboard streaks in world space, blended additively over the HDR scene; it also accumulates a scalar **wetness**.
 - **Windshield rain** — `WindshieldRainPass`: refractive water **drops on the front windshield** (each drop a tiny lens distorting a snapshot of the scene), gated by a **persistent wetness map** that accumulates rain, advects it along the flow (down at rest, up at speed), and is cleared by a **wiper**.
 

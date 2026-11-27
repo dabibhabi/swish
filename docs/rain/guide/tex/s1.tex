@@ -1,0 +1,112 @@
+\section{What a rainy road looks like, and where Swish stands}
+
+\subsection{The look we are after}
+
+Stand on an overpass above an expressway at night in the rain. Nearly everything you would call ``rain'' is not the falling water. It is what the water does to light.
+
+\begin{layman}
+Rain is a costume the whole scene puts on. The road becomes a dark mirror. Every lamp grows a long bright tail on the ground. Tail lights smear into red ribbons. The air glows around each light and the distance fades to grey. Cars drag white clouds behind their wheels. The glass in front of you is covered in tiny lenses that the wipers sweep away. The falling streaks themselves are the smallest part of the picture, and you mostly see them where a headlight catches them.
+\end{layman}
+
+That gives a ranking of what matters to the eye, roughly in order of screen area:
+
+\begin{enumerate}[itemsep=1pt]
+\item \textbf{The wet road}: darker, glossy, mirror-like toward the horizon, with puddles and wheel tracks.
+\item \textbf{Reflected lights}: long vertical streaks under every lamp, headlight and tail light.
+\item \textbf{The air}: haze, lost contrast with distance, glow around lights, visible headlight beams.
+\item \textbf{The windshield}: beads, runs, the wiper sweep, lights blooming through water.
+\item \textbf{Tyre spray}: mist behind every wheel, lit from behind by headlights.
+\item \textbf{Falling streaks}: thin, fast, bright only where lit.
+\item \textbf{Small life}: ripples in puddles, splashes on the road, beads on paint, drips.
+\item \textbf{Sound}: the hiss of tyres, drumming on the roof, the wiper beat. Swish has no audio yet.
+\end{enumerate}
+
+\subsection{The frame, and where rain touches it}
+
+Rain is not one pass. It touches almost every stage of the frame. \Cref{fig:pipe} shows the Swish pass order and marks the rain work in each.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[node distance=5mm and 4mm, every node/.style={font=\footnotesize},
+ p/.style={draw, rounded corners=2pt, minimum height=8mm, minimum width=19mm, align=center, fill=gray!8},
+ r/.style={p, fill=wet!18, draw=wet!80!black},
+ a/.style={-{Stealth[length=2mm]}, thick}]
+\node[p] (geo) {Geometry\\G-buffer};
+\node[r, right=of geo] (light) {Lighting\\\textbf{wet road}};
+\node[r, right=of light] (ssr) {SSR\\\textbf{mirror}};
+\node[p, right=of ssr] (god) {God rays};
+\node[r, right=of god] (spr) {Spray sim\\+ draw};
+\node[r, right=of spr] (rain) {Rain\\streaks};
+\node[p, below=9mm of rain] (glass) {Glass};
+\node[r, left=of glass] (ws) {Windshield\\\textbf{drops}};
+\node[p, left=of ws] (taa) {TAA};
+\node[p, left=of taa] (bloom) {Bloom};
+\node[p, left=of bloom] (comp) {Composite\\tonemap};
+\draw[a] (geo)--(light); \draw[a] (light)--(ssr); \draw[a] (ssr)--(god); \draw[a] (god)--(spr); \draw[a] (spr)--(rain);
+\draw[a] (rain)--(glass); \draw[a] (glass)--(ws); \draw[a] (ws)--(taa); \draw[a] (taa)--(bloom); \draw[a] (bloom)--(comp);
+\node[above=2mm of light, text=wet!70!black, align=center] {darkening, gloss, puddles, ruts,\\ripples, lamp streaks, rain fog};
+\node[above=2mm of rain, text=wet!70!black, align=center] {8192 instanced quads};
+\node[below=2mm of ws, text=wet!70!black, align=center] {refraction, wetness map, wipers};
+\end{tikzpicture}
+\caption{The Swish frame (from \file{src/renderer/Passes/PassList.def}). Blue boxes do rain work. Most of what reads as ``rain'' happens in the lighting pass, not in the rain pass.}\label{fig:pipe}
+\end{figure}
+
+\subsection{What is already built}
+
+\begin{swish}
+The table below was checked against the code on 26 November 2026 by reading it. Nothing was run. ``Both'' means release and debug builds. Several comments and documents still call some of these ``debug-only'' or ``not started''; the code has moved on.
+\end{swish}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l X l@{}}\toprule
+\textbf{Part} & \textbf{How it works now} & \textbf{Build}\\\midrule
+Falling rain & Up to 8192 instanced quads in two depth layers, wrapped in a 20\,m box round the camera. Sizes follow Marshall--Palmer, speeds the Gunn--Kinzer fit, intensity 1 = 25\,mm/h. Wind with gusts, minus the car's velocity. Unlit constant colour, added over the scene. & both\\
+Windshield & Procedural drop height field (static beads plus two sliding layers), refraction of a copy of the frame, a screen-space wetness map with gravity-to-airflow flow, rigged wipers that clear it. & both\\
+Wet road & One global wetness value (rises 0.08/s, dries 0.012/s). Lekner--Dorf darkening, roughness $\times 0.35$, water $F_0 = 0.02$, normals flattened. Noise puddles, Gaussian wheel ruts, procedural ripples, anisotropic lamp streaks. SSR gated by wetness. & both\\
+Tyre grip & Friction falls from 1.05 to 0.60 when wet, less with speed, 0.08 when hydroplaning above 28\,m/s in standing water. Same puddle mask as the picture. & both\\
+Spray & 4096 compute particles. Release: one emitter behind the car. Debug: four wheel emitters, droplets plus mist. Unlit. & both / debug\\
+Splashes & Ring and droplet sprites on a world grid, flat plane at car height. & debug\\
+Car body & Static beads in 14\,mm cells. They do not move. & both\\
+Sky & Rain swaps the sky to an overcast HDRI, sun to 0 lux; rain fog from the horizon colour. Same daytime sky at night. & both\\
+Controls & \texttt{R} cycles intensity 0 / 0.35 / 1. \texttt{V} cycles wipers. & both\\\bottomrule
+\end{tabularx}
+\caption{Rain features in Swish today.}\label{tab:built}
+\end{table}
+
+\subsection{The ten gaps}\label{sec:gaps}
+
+Comparing \cref{tab:built} with the ranking above gives the work list. Each gap is treated in a later chapter and becomes a build step in \cref{sec:steps}.
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}r X l@{}}\toprule
+ & \textbf{Gap} & \textbf{Chapter}\\\midrule
+1 & Rain falls through overpasses and inside the tunnel; the road is wet under roofs too. & \ref{sec:falling}\\
+2 & Streaks and spray are not lit by headlights or lamps. Light does not scatter in the beams. & \ref{sec:falling}, \ref{sec:air}\\
+3 & Rain at night uses a daytime sky. Lighting swaps in one frame instead of fading. & \ref{sec:air}\\
+4 & Puddles are noise. They do not follow the road's crown, ruts and drains. Drying is uniform. & \ref{sec:road}\\
+5 & No splashes or bow wave when a wheel hits a puddle. Splashes are debug-only and sit on a flat plane. & \ref{sec:ripples}\\
+6 & Drops only on the windshield: none on side glass, the hood or the roof; no runs or drips on paint. & \ref{sec:glass}\\
+7 & Wipers leave no streaks or film. The view behind wet glass is not blurred properly. & \ref{sec:glass}\\
+8 & No spray from other cars, and none of it lands on your windshield (needs traffic). & \ref{sec:spray}\\
+9 & Rain has three fixed levels. No showers that build and pass, no lightning. & \ref{sec:air}\\
+10 & No sound at all. & \ref{sec:steps}\\\bottomrule
+\end{tabularx}
+\caption{What a real rainy road has that Swish does not yet.}\label{tab:gaps}
+\end{table}
+
+\begin{remark}
+Notice what is \emph{not} on the list: more raindrops. Swish already draws streaks with physically chosen sizes and speeds. The largest gains are in light (gaps 2 and 3), in water that knows where it is (gaps 1 and 4), and in the glass (gaps 6 and 7).
+\end{remark}
+
+\subsection{Notation and units}
+
+Lengths are in metres and millimetres as stated. Swish's C++ uses world units, $1\unit{m} = 1000\unit{WU}$; convert once at the boundary through \file{src/utils/units/Units.h}. Symbols used throughout:
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabular}{@{}ll@{\qquad}ll@{}}\toprule
+$R$ & rain rate, mm/h & $D$ & drop diameter, mm\\
+$N(D)$ & drops per m$^3$ per mm of diameter & $v_t(D)$ & terminal fall speed, m/s\\
+$\Lambda$ & slope of the size distribution, mm$^{-1}$ & $w$ & wetness, 0 to 1\\
+$\sigma_e$ & extinction coefficient, m$^{-1}$ & $F_0$ & reflectance at normal incidence\\
+$\alpha$ & GGX roughness & $\varepsilon$ & grazing angle (from the road plane)\\\bottomrule
+\end{tabular}
+\end{table}

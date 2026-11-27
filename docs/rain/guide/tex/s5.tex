@@ -1,0 +1,214 @@
+\section{The wet road}\label{sec:road}
+
+The road fills half the screen. If one thing must be right, it is this. A wet road differs from a dry one in four ways: it is darker, it is shinier, it is a mirror toward the horizon, and it holds water where the surface is low.
+
+\subsection{Why wet things are darker}
+
+\begin{layman}
+Dry asphalt is a rough grey sponge. Light goes in, bounces among the grains, loses a little colour at each bounce, and comes back out. Now cover it with a film of water. Light still gets in, but on the way out, part of it hits the underside of the water surface at a shallow angle and is bounced back down for another round of losses. The road keeps more of the light. It looks darker. Nothing was added to the road; the water just closed some of the exits.
+\end{layman}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[scale=1.0,every node/.style={font=\footnotesize}]
+\fill[wet!22] (-5,0) rectangle (5,0.8);
+\fill[asph!45,decorate,decoration={random steps,segment length=3mm,amplitude=1mm}] (-5,0) -- (5,0) -- (5,-0.7) -- (-5,-0.7) -- cycle;
+\node[anchor=west] at (-5,0.4) {water film};
+\node[anchor=west,white] at (-5,-0.45) {rough asphalt, albedo $A_d$};
+\draw[-{Stealth},thick,lamp] (-3.6,2.0) -- (-2.6,0.8);
+\draw[-{Stealth},thick,lamp!60] (-2.6,0.8) -- (-1.7,1.9) node[above] {$R_l$ reflected};
+\draw[-{Stealth},thick,lamp] (-2.6,0.8) -- (-2.2,0.05);
+\draw[-{Stealth},thick,lamp] (-2.2,0.05) -- (-1.0,0.8); \draw[-{Stealth},thick,lamp!60] (-1.0,0.8) -- (-0.3,1.9) node[above] {escapes $(1-p)$};
+\draw[-{Stealth},thick,lamp] (-1.0,0.8) -- (0.0,0.05) node[midway,right=1pt] {$p$};
+\draw[-{Stealth},thick,lamp] (0.0,0.05) -- (1.2,0.8); \draw[-{Stealth},thick,lamp!60] (1.2,0.8) -- (1.9,1.9) node[above] {$(1-p)$};
+\draw[-{Stealth},thick,lamp] (1.2,0.8) -- (2.2,0.05) node[midway,right=1pt] {$p$};
+\node at (3.3,0.4) {$\cdots$};
+\node[anchor=west] at (2.6,1.5) {each ground bounce keeps $A_d$};
+\end{tikzpicture}
+\caption{Light paths in a wet rough surface. A fraction $p$ of the light leaving the ground is turned back by the water surface and must survive another bounce.}\label{fig:lekner}
+\end{figure}
+
+\begin{theorem}[Wet albedo, after Lekner and Dorf \cite{lekner1988}]\label{thm:lekner}
+Let the dry surface have diffuse albedo $A_d$. Let the liquid surface reflect a fraction $R_l$ of incoming light, and return a fraction $p$ of the light travelling upward inside the film. Then the wet albedo is
+\begin{equation}
+A_w = \frac{(1 - R_l)\,(1 - p)\,A_d}{1 - p\,A_d}. \label{eq:lekner}
+\end{equation}
+\end{theorem}
+\begin{proof}
+A fraction $1 - R_l$ enters. Each time light meets the ground it survives with probability $A_d$; each time it then meets the water surface from below it escapes with probability $1-p$ or returns with probability $p$. Light that escapes after exactly $k+1$ ground bounces contributes $(1-R_l)\,A_d\,(p A_d)^k\,(1-p)$. Summing the geometric series over $k \ge 0$ gives $(1-R_l)(1-p)A_d / (1 - pA_d)$.
+\end{proof}
+
+Lekner and Dorf state the result as the absorbed fraction, $(1-R_l)\,a / [1 - p\,(1-a)]$ with $a = 1 - A_d$; \cref{eq:lekner} is one minus that, less the surface reflection $R_l$, which a renderer adds separately as the specular term. Checks: a perfectly white surface ($A_d = 1$) stays white apart from the surface reflection, $A_w = 1 - R_l$, because nothing is lost on extra bounces. A dark surface darkens by almost the full factor $(1-R_l)(1-p)$.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.6\textwidth,height=5.4cm,xlabel={dry albedo $A_d$},ylabel={wet albedo $A_w$},xmin=0,xmax=1,ymin=0,ymax=1,grid=both,grid style={gray!25},domain=0:1,samples=50,legend style={font=\footnotesize,at={(0.03,0.97)},anchor=north west}]
+\addplot[gray,dashed] {x}; \addlegendentry{dry (no change)}
+\addplot[very thick,wet] {0.98*0.525*x/(1-0.475*x)}; \addlegendentry{\cref{eq:lekner}, $R_l{=}0.02$, $p{=}0.475$}
+\addplot[only marks,mark=*] coordinates {(0.12,0.0655) (0.2,0.1137)};
+\node[font=\footnotesize,anchor=west] at (axis cs:0.22,0.09) {asphalt 0.12 $\to$ 0.066};
+\end{axis}
+\end{tikzpicture}
+\caption{Wet against dry albedo with the constants Swish uses. Dark materials lose nearly half their brightness; pale ones lose less. That is why wet asphalt goes almost black while wet lane paint stays bright, and the contrast of road markings \emph{rises} in the rain.}\label{fig:wetalb}
+\end{figure}
+
+\begin{swish}
+\file{lighting.frag} applies \cref{eq:lekner} with $R_l = 0.02$ and $p = 0.475$, blended by wetness, and darkens wheel ruts a further $1 - 0.4\,\text{rut}$. This part is physically grounded already. Lagarde's widely used game recipe gets a similar curve from a porosity parameter per material \cite{lagarde3b} \lab{practice}; the point of porosity is that a sealed surface (paint, metal, glass) should not darken at all. Swish darkens by one formula everywhere on the road, which is right for asphalt and slightly wrong for paint markings.
+\end{swish}
+
+\subsection{Why wet things are shiny}
+
+Water fills the pits of the rough surface and leaves a smooth top. Two parameters change.
+
+\begin{proposition}[Reflectance of a water surface at normal incidence]\label{prop:f0}
+For light crossing from air ($n_1 = 1$) into water ($n_2 = 1.33$) at normal incidence, the reflected fraction is $F_0 = \left(\frac{n_2 - n_1}{n_2 + n_1}\right)^2 = \left(\frac{0.33}{2.33}\right)^2 = 0.020$.
+\end{proposition}
+\begin{proof}
+This is the Fresnel equation at normal incidence, where both polarisations coincide.
+\end{proof}
+
+So a water film reflects only 2\% of light arriving straight down. Dry asphalt is about 4\%. Head-on, a wet road is \emph{less} reflective than a dry one. The mirror comes from the angle.
+
+\begin{definition}[Schlick's approximation \cite{rtr4}]
+The reflectance at angle $\theta$ from the normal is approximately
+\begin{equation}
+F(\theta) = F_0 + (1 - F_0)\,(1 - \cos\theta)^5. \label{eq:schlick}
+\end{equation}
+\end{definition}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\textwidth,height=5.2cm,xlabel={angle from the normal $\theta$ (degrees)},ylabel={reflectance $F$},xmin=0,xmax=90,ymin=0,ymax=1,grid=both,grid style={gray!25},domain=0:90,samples=90]
+\addplot[very thick,wet] {0.02+0.98*(1-cos(x))^5};
+\addplot[only marks,mark=*] coordinates {(60,0.0506) (80,0.397) (85,0.641) (88,0.84)};
+\node[font=\footnotesize,anchor=east] at (axis cs:79,0.42) {80$^\circ$: 40\%};
+\node[font=\footnotesize,anchor=east] at (axis cs:84,0.66) {85$^\circ$: 64\%};
+\draw[dashed,gray] (axis cs:83.7,0) -- (axis cs:83.7,1);
+\node[font=\footnotesize,rotate=90,anchor=south] at (axis cs:83.5,0.25) {road 10 m ahead};
+\end{axis}
+\end{tikzpicture}
+\caption{\Cref{eq:schlick} for water. From a driver's eye 1.1\,m above the road, the road 10\,m ahead is seen at $84^\circ$ from its normal and reflects over half the light; at 50\,m ($88.7^\circ$) it is a near-perfect mirror.}\label{fig:fresnel}
+\end{figure}
+
+\begin{example}
+Eye height $h = 1.1\unit{m}$, road point at distance $x$. The angle from the normal is $\theta = \arctan(x/h)$. At $x = 3\unit{m}$: $\theta = 70^\circ$, $F = 0.13$. At $x = 10\unit{m}$: $\theta = 83.7^\circ$, $F = 0.57$. At $x = 50\unit{m}$: $\theta = 88.7^\circ$, $F = 0.88$. The road just ahead of the hood is dark and matte; the road in the distance is a mirror of the sky and the lamps. A wet-road shader that does not show this gradient looks painted.
+\end{example}
+
+The second parameter is roughness. A film thinner than the surface texture only fills the pits: gloss rises but the reflection is still blurred. Standing water hides the texture entirely: roughness falls to that of water with a few ripples. Swish scales roughness by 0.35 when wet and sets 0.04 in puddles, which is the standard recipe.
+
+\subsection{Why lamp reflections are long streaks}
+
+Every photograph of a wet street at night shows the same thing: each light has a tall, narrow reflection reaching toward the camera. The surface is rough in all directions equally. So why is the streak not round?
+
+\begin{layman}
+Think of the road as covered in tiny mirrors, each tilted a little at random. To send lamp light into your eye, a mirror between you and the lamp only needs to tilt slightly forward or back, and mirrors over a long stretch of road can manage that. But a mirror off to the side would have to tilt much more, sideways, to do the same job, and few are tilted that far. So mirrors along the line toward the lamp light up, and mirrors to the side do not.
+\end{layman}
+
+\begin{theorem}[Highlight elongation at grazing angles]\label{thm:streak}
+Let a ray travel toward a horizontal surface at grazing angle $\varepsilon$ (measured from the surface). Tilt the surface normal by a small angle $\delta$. If the tilt is in the plane of incidence, the reflected ray turns by $2\delta$. If the tilt is sideways (perpendicular to that plane), the reflected ray turns by only $2\delta\tan\varepsilon$ in azimuth. An isotropic distribution of facet tilts with width $\alpha$ therefore produces a highlight whose angular extent along the viewing direction exceeds its sideways extent by a factor $1/\tan\varepsilon$.
+\end{theorem}
+\begin{proof}
+Take $x$ along the road toward the lamp, $y$ sideways, $z$ up. The incoming direction is $\bm{v} = (\cos\varepsilon, 0, -\sin\varepsilon)$. For a sideways tilt the normal is $\bm{n} = (0, \delta, 1)$ to first order. The reflection is $\bm{r} = \bm{v} - 2(\bm{v}\cdot\bm{n})\bm{n}$ with $\bm{v}\cdot\bm{n} = -\sin\varepsilon$, so $\bm{r} = (\cos\varepsilon,\ 2\delta\sin\varepsilon,\ \sin\varepsilon)$ to first order. Its azimuth is $r_y / r_x = 2\delta\tan\varepsilon$. For a tilt in the plane of incidence, $\bm{n} = (\delta, 0, 1)$ is a rotation of the mirror by $\delta$ about the $y$ axis, which rotates the reflected ray by $2\delta$. The ratio is $1/\tan\varepsilon$.
+\end{proof}
+
+At $\varepsilon = 5^\circ$ the ratio is 11; at $2^\circ$ it is 29. Perspective then stretches the long axis further on screen, because a small change in ray elevation at a grazing angle covers a long stretch of road.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[scale=0.9,every node/.style={font=\footnotesize}]
+\fill[asph!30] (-6.5,0) rectangle (6.5,-0.3);
+\fill[wet!30] (-6.5,0) rectangle (6.5,0.05);
+\node[circle,fill=lamp,inner sep=3pt,label=above:{lamp, height $H$}] (lamp) at (5.5,3.2) {};
+\node[circle,fill=black,inner sep=2pt,label=above:{eye, height $h$}] (eye) at (-5.8,1.3) {};
+\draw[lamp,thick] (lamp) -- (-2.3,0.03) -- (eye);
+\draw[lamp!50,thick,dashed] (lamp) -- (0.6,0.03) -- (eye);
+\draw[lamp!50,thick,dashed] (lamp) -- (-4.0,0.03) -- (eye);
+\draw[very thick,lamp] (-4.0,0.09) -- (0.6,0.09);
+\draw[decorate,decoration={brace,amplitude=4pt,mirror}] (-4.0,-0.4) -- (0.6,-0.4) node[midway,below=4pt] {facets tilted within $\pm\alpha$ forward or back all reflect the lamp: a long streak};
+\draw (-2.3,0.03) ++(0.9,0) arc (0:26:0.9); \node at (-1.05,0.25) {$\varepsilon$};
+\node[anchor=west] at (1.3,1.0) {sideways the streak is only $\tan\varepsilon$ as wide};
+\end{tikzpicture}
+\caption{Side view of a lamp reflection on a rough wet road. The mirror point is where the two grazing angles match; rough facets extend it along the line of sight.}\label{fig:streak}
+\end{figure}
+
+\begin{swish}
+A correct microfacet BRDF produces this by itself: evaluate GGX for each lamp with the real light and view vectors and the streak appears, because \cref{thm:streak} is a property of reflection geometry. Swish adds an \emph{anisotropic} GGX lobe for lamps and car spots (roughness 0.45 along, 0.05 across). That exaggerates an effect that already exists. It is a fair artistic choice, but check that it is not double-counting: with the anisotropic lobe off and puddle roughness near 0.1, streaks should still appear. If they do not, the isotropic path is being cut short somewhere (a roughness clamp, or a light range that ends before the mirror point).
+\end{swish}
+
+\begin{remark}
+Screen-space reflection cannot make these streaks for lights that are off screen or hidden, and its blur for rough surfaces is usually isotropic in screen space. The division of labour that works without ray tracing \lab{reasoning}: \emph{analytic lights} (lamps, headlights, tail lights) are reflected by evaluating the BRDF directly, which is exact and never pops; \emph{everything else} (sky, buildings, car bodies) comes from SSR with the IBL cube as fallback. Emissive surfaces such as tail-light lenses need both: a small analytic light for the streak and the emissive pixels for SSR.
+\end{remark}
+
+\subsection{Where the water sits}
+
+\begin{layman}
+Water runs downhill and stops in dips. A road is built like a very shallow roof: high in the middle, sloping to the edges, so rain drains off. Tyres press two shallow grooves into each lane over the years. So real standing water is not random blobs. It is long thin strips in the wheel tracks, ponds at the low edge by the kerb, and sheets where the drainage is blocked.
+\end{layman}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[xscale=1.05,yscale=1,every node/.style={font=\footnotesize}]
+\draw[fill=asph!40] (-6,-0.6) -- (-6,0.12) .. controls (-5.2,0.16) and (-4.9,0.02) .. (-4.5,0.02) .. controls (-4.1,0.02) and (-3.8,0.2) .. (-3.0,0.24)
+ .. controls (-2.2,0.28) and (-1.9,0.16) .. (-1.5,0.16) .. controls (-1.1,0.16) and (-0.8,0.34) .. (0,0.38)
+ .. controls (0.8,0.34) and (1.1,0.16) .. (1.5,0.16) .. controls (1.9,0.16) and (2.2,0.28) .. (3.0,0.24)
+ .. controls (3.8,0.2) and (4.1,0.02) .. (4.5,0.02) .. controls (4.9,0.02) and (5.2,0.16) .. (6,0.12) -- (6,-0.6) -- cycle;
+\fill[wet!55] (-4.95,0.085) -- (-4.05,0.085) .. controls (-4.2,0.02) and (-4.8,0.02) .. cycle;
+\fill[wet!55] (4.95,0.085) -- (4.05,0.085) .. controls (4.2,0.02) and (4.8,0.02) .. cycle;
+\fill[wet!55] (-1.85,0.205) -- (-1.15,0.205) .. controls (-1.3,0.16) and (-1.7,0.16) .. cycle;
+\fill[wet!55] (1.85,0.205) -- (1.15,0.205) .. controls (1.3,0.16) and (1.7,0.16) .. cycle;
+\draw[dashed] (-6,0.085) -- (-3.9,0.085); \node[anchor=east] at (-6,0.085) {water level};
+\draw[{Stealth}-{Stealth}] (0,0.9) -- (0,0.42); \node[anchor=west] at (0.1,0.75) {crown};
+\draw[-{Stealth},wet,thick] (0.4,0.6) -- (2.6,0.48); \draw[-{Stealth},wet,thick] (-0.4,0.6) -- (-2.6,0.48);
+\node at (-1.5,-0.25) {rut}; \node at (1.5,-0.25) {rut}; \node at (-4.5,-0.25) {rut}; \node at (4.5,-0.25) {rut};
+\node at (0,1.15) {cross-fall about 2\%, vertical scale exaggerated 40 times};
+\end{tikzpicture}
+\caption{A two-lane road in cross-section. Water drains from the crown to the edges and ponds in the wheel ruts. Standing water depth is the water level minus the road height, where that is positive.}\label{fig:xsec}
+\end{figure}
+
+\begin{definition}[Standing water from a height field]
+Let $z(\bm{x})$ be the small-scale road height (crown, ruts, patches, noise) and $\ell(\bm{x})$ a slowly varying water level. The water depth is
+\begin{equation}
+d(\bm{x}) = \max\bigl(0,\ \ell(\bm{x}) - z(\bm{x})\bigr),\qquad \ell = \ell_0 + k_w\,w_\text{acc}, \label{eq:depth}
+\end{equation}
+where $w_\text{acc}$ is accumulated rain (the existing wetness integrator) and $k_w$ sets how fast puddles fill.
+\end{definition}
+
+This one definition fixes several things at once. Puddles grow outward from the lowest points as rain continues and shrink back to them as it dries. Their edges follow the road shape. Ruts fill first. And the dip is the same function everywhere it is used: shading, SSR, ripples, splashes and tyre grip.
+
+\begin{step}{Example code: a road height field and the water on it (GLSL, illustration)}
+\begin{lstlisting}[language=GLSL]
+// Road micro-height in millimetres at lateral offset 'lat' (m from centreline) and station 's' (m).
+float roadHeightMm(float lat, float s, vec2 worldXZ) {
+    float crown = -20.0 * abs(lat);                              // 2 % cross-fall: -20 mm per metre
+    float rut   = -6.0 * rutProfile(lat);                        // existing Gaussian ruts, 0..1
+    float patch =  3.0 * (valueNoise(worldXZ * 0.13) - 0.5);     // low-frequency unevenness, +-1.5 mm
+    float grain =  0.8 * (valueNoise(worldXZ * 9.0)  - 0.5);     // aggregate texture
+    return crown + rut + patch + grain;
+}
+// Water level rises with accumulated rain; drains toward the edge with the crown.
+float waterDepthMm(float lat, float s, vec2 worldXZ, float wetAcc) {
+    float level = -20.0 * abs(lat) - 7.0 + 9.0 * wetAcc;         // follows the cross-fall, fills 9 mm
+    return max(0.0, level - roadHeightMm(lat, s, worldXZ));
+}
+// Shading inputs from depth:
+//   film  = smoothstep(0.0, 0.5, depth)   -> gloss, darkening (thin film is enough)
+//   pool  = smoothstep(0.5, 3.0, depth)   -> mirror roughness, flat normal, ripples, splashes, hydroplaning
+\end{lstlisting}
+\end{step}
+
+\begin{decision}
+\textbf{Noise puddles or height-field puddles?} Swish uses a value-noise mask with a coverage threshold, shared by shading, SSR and physics. That shared mask is the hard part and it is done. Replacing the mask's \emph{source} with \cref{eq:depth} keeps every consumer and makes the water follow the road. The level term in the listing is written relative to the cross-fall so that water does not all run to the kerb; that is the artistic cheat that keeps rut puddles. \textbf{Cost:} two noise lookups, already present. \textbf{Risk:} the physics header \file{WetGrip.h} must compute the identical function on the CPU; put the constants in one shared header, as \file{puddle.glsl} and its hash file already do.
+\end{decision}
+
+\subsection{The full wet-surface recipe}
+
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\textwidth}{@{}l l X l@{}}\toprule
+\textbf{Parameter} & \textbf{Dry} & \textbf{Wet film $\to$ standing water} & \textbf{Why}\\\midrule
+Albedo & $A_d$ & \cref{eq:lekner}, scaled by porosity (0 for paint) & trapped light\\
+Roughness & $\alpha$ & $0.35\,\alpha \to 0.04$ & water fills the pits\\
+$F_0$ & 0.04 & $0.02$ & \cref{prop:f0}\\
+Normal & detail normal & blend toward flat: $0.6 \to 0.95$ & the top of the water is level\\
+Extra normal & none & ripples, only where depth $> 0.5$\,mm & \cref{sec:ripples}\\
+Reflection source & IBL & IBL + SSR, analytic lights for lamps & mirror at grazing angles\\
+Friction & 1.05 & $0.60 \to 0.08$ when hydroplaning & same depth field\\\bottomrule
+\end{tabularx}
+\caption{The wet road in one table. Everything in the third column is a function of one field: water depth.}\label{tab:recipe}
+\end{table}
