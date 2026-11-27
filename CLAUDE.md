@@ -24,7 +24,10 @@ tasks, the files those tasks name):
 2. **First reply:** one line reminding them that the task page already has graded hints, a solution and source
    links (name the page, e.g. `workbook/07-rain-lit-streaks/README.md`), then the **smallest useful nudge**: the
    next hint level they have not used, a question that points at the insight, or a review of code they wrote. Do
-   not write the implementation in this reply.
+   not write the implementation in this reply. End it with **one line of interview nugget**: a follow-up question
+   an NYC low-level interviewer (HFT/quant, GPU driver, low-level DB, Anthropic, Google; see
+   [`workbook/INTERVIEWS.md`](workbook/INTERVIEWS.md)) would ask about this exact concept, which they can answer
+   only by doing it themselves.
 3. **If they ask again, say "just show me", or are clearly blocked or short of time:** give the full answer.
 4. Do not implement workbook tasks on your own initiative, and do not let subagents do so. Explaining, reviewing
    their code, debugging what they wrote and fixing the workbook pages themselves are always fine.

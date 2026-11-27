@@ -50,6 +50,7 @@ open: 23
 >   - [[#VP-13 — Delete dead `Camera` target/up/2D-collision/setter methods (`~85 lines`)|VP-13]] Delete dead `Camera` target/up/2D-collision/setter methods (`~85…
 >   - [[#VP-14 — Delete write-only `m_rain_intensity` / `washAmount`, dead `Powertrain.h` decls, and empty `ModelManager cleanup()` (`~15 lines`)|VP-14]] Delete write-only `m_rain_intensity` / `washAmount`, dead…
 >   - [[#VP-15 — Extract GPU-free `parse_car_glb` and split `CarEntity.cpp` (`921 lines`)|VP-15]] Extract GPU-free `parse_car_glb` and split `CarEntity.cpp` (`921…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -1385,3 +1386,17 @@ if (v_body_lat < kBlendSpeed) {
 
 - **Where:** [`tests/test_car_rig.cpp:40-96`](../../../tests/test_car_rig.cpp), [`src/scene/Entity/CarEntity.cpp`](../../../src/scene/Entity/CarEntity.cpp)
 - **Detail:** Deduplicates ~90 lines of copied glTF node-walking code in `tests/test_car_rig.cpp` into a shared pure parser helper and splits `CarEntity.cpp` (`921 lines`) into `CarEntity.cpp`, `CarEntity_Draw.cpp`, and `CarEntity_Rigid.cpp` so every translation unit stays under the 800-line ceiling enforced by `make check`.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Two Sigma** (`VP-10`): "A zero divisor makes one state variable NaN. How does NaN spread through an integrator, and where do you guard: at the division or at the state boundary?"
+> - [ ] **IMC** (`VP-21`): "Self-aligning torque uses pneumatic trail but drops sgn(v_x). Why does the wheel pull to full lock in reverse?"
+> - [ ] **Bloomberg** (`VP-03`): "Your GLB loader trusts offsets, strides and node parents from the file. Which checks stop an out-of-bounds read, and how do you detect a cycle in the node graph?"
+> - [ ] **Google** (`VP-08`): "A const getter updates a cached previous-frame matrix. What is wrong with that? When is mutable acceptable, and what does it do to thread safety?"
+> - [ ] **Hudson River Trading** (`VP-12`): "You copy a 4096 x 4096 RGBA8 buffer before upload. How many bytes is that, and how do you remove the copy?"
+>
+> Notes (optional):
+> -

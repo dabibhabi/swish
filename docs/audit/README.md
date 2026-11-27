@@ -44,6 +44,8 @@ owner: docs-scribe
 
 **Obsidian formatting:** All topic READMEs use Obsidian-native KaTeX (`$...$` inline and `$$...$$` display math) plus source-verified C++, GLSL, CMake, YAML, Bash, and Python **Problem** / **Fix** snippets.
 
+**Learning by hand:** each topic README ends with interview nuggets. Fixing a finding yourself is the interview prep; see [workbook/INTERVIEWS.md](../../workbook/INTERVIEWS.md).
+
 ---
 
 ## Topic READMEs (178 Verified Findings Across Rounds 1–4)

@@ -42,6 +42,7 @@ open: 14
 >   - [[#14. Remove or tag unused `ShadowFit.h cascade_bias` and empty `pick_shadow_casters` stub|BP-14]] Remove or tag unused `ShadowFit.h::cascade_bias` and empty…
 >   - [[#18. Dead OpenGL `shader-playground/` workspace, 10 unreferenced top-level `textures/*` files, and unused C++ symbols|BP-18]] Dead OpenGL `shader-playground/` workspace, 10 unreferenced…
 >   - [[#19. `car_analyzer` name cleaner strips everything after the first token, so parts collapse and misclassify|BP-19]] `car_analyzer` name cleaner strips everything after the first token,…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -1545,3 +1546,17 @@ _MAT_SUF = re.compile(r"_[A-Za-z][A-Za-z0-9]*_\d+$")    # "body_black_EXT_0" -> 
 - **Repro:** [`scratch/audit-round4-repro/db/namecleaner_repro.py`](../../../scratch/audit-round4-repro/db/namecleaner_repro.py) (regexes copied verbatim, real `PartClassifier`) prints `body_black_…_EXT_0 -> 'body'`, `wheel_FL_rim_…_Metal_0 -> 'wheel'`, `wheel_FR_rim_…_Metal_0 -> 'wheel'`, `door_glass_…_Glass_0 -> 'door' 'Doors' (intended 'door_glass': 'Glass / Windows')`, `front_bumper_light_…_EXT_0 -> 'front' 'Uncategorized' (intended …: 'Bumpers')`.
 - **Smallest fix:** Drop `_` from the middle class (`[A-Za-z0-9]*`). Material tokens with an inner underscore, such as the docstring's `_INT_Metal_0`, then need an explicit alternative, e.g. `r"_(?:INT_|EXT_)?[A-Za-z][A-Za-z0-9]*_\d+$"`. Add a two-line self-check on the docstring example.
 - **If we skip it:** Car-rig inspection (wheel corners, glass and lamp grouping before wiring a new GLB) reports collapsed, misfiled parts. The tool's part counts and category lists are wrong for any Sketchfab-named model.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Google** (`BP-03`): "An exception escapes main(). Does the stack unwind and do destructors run? What does the standard say, and how do you guarantee Vulkan teardown?"
+> - [ ] **Bloomberg** (`BP-15`): "tellg() returns -1 on a directory and you cast it to size_t. What size do you allocate, and how do you get a file size safely?"
+> - [ ] **Jane Street** (`BP-06`): "You store glfwGetTime() in a float. After about an hour, what is the float spacing near t, and what does that do to a 60 Hz frame delta?"
+> - [ ] **Datadog** (`BP-16`): "CI never runs sanitizers and never checks the shader hashes. Which jobs do you add first, and what bug class does each one catch?"
+> - [ ] **Cockroach Labs** (`BP-04`): "A dependency is fetched with GIT_TAG master. Why does that break reproducible builds, and how do you pin it?"
+>
+> Notes (optional):
+> -

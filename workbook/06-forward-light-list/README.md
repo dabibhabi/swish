@@ -9,6 +9,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/CameraUniforms/CameraUniforms.cpp:129-146` and find which shader stages may read binding 1.
+> - [ ] **Measure:** a 30-second validation log at rain 1.0 (task 02 build), snapshots at rain 0 and 1.0, and a passing `release_spv.sha256` check.
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** a short list of nearby lights plus an ambient colour that forward vertex shaders can read.
+> - [ ] **Done-check:** a temporary tint shows lamp colours on nearby streaks; once it is reverted, the goldens pass and the validation log has no new messages.
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Swish lights the solid world in one big step: every pixel on screen is lit once, from a list of lamps. Rain
@@ -92,186 +102,184 @@ Prediction to write down: "After this task the picture is identical, and a one-l
    pipelines need to change? Which shaders?
 5. Where can an "ambient colour" come from with no new data at all?
 
+> [!question] Interview nugget: NVIDIA, AMD
+> "In a std140 block, what is the offset of a `float` that follows a `vec3`? What is the array stride of `float[4]`?" These rules stick from a validation message or a garbage picture you caused, not from a struct someone padded for you.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - `CameraUniforms::createLayout`, `createBuffers`, `createDescriptors`, `update` in
+>   [CameraUniforms.cpp](../../src/renderer/CameraUniforms/CameraUniforms.cpp).
+> - `LightsUBO` and friends in [SceneTypes.h](../../src/scene/SceneTypes.h).
+> - [bindings.glsl](../../shaders/common/bindings.glsl) and [Bindings.h](../../src/renderer/Bindings.h); the test is
+>   `tests/utils/test_renderer_Bindings.cpp`.
+> - [lights.glsl](../../shaders/common/lights.glsl) as the model for a shared UBO header.
+> - `vkx::make_pool` in [Descriptors.h:97](../../src/utils/vulkan/Descriptors.h).
+> - `camera.weather` in [camera.glsl:22](../../shaders/common/camera.glsl), and line 332 of `lighting.frag`.
 
-- `CameraUniforms::createLayout`, `createBuffers`, `createDescriptors`, `update` in
-  [CameraUniforms.cpp](../../src/renderer/CameraUniforms/CameraUniforms.cpp).
-- `LightsUBO` and friends in [SceneTypes.h](../../src/scene/SceneTypes.h).
-- [bindings.glsl](../../shaders/common/bindings.glsl) and [Bindings.h](../../src/renderer/Bindings.h); the test is
-  `tests/utils/test_renderer_Bindings.cpp`.
-- [lights.glsl](../../shaders/common/lights.glsl) as the model for a shared UBO header.
-- `vkx::make_pool` in [Descriptors.h:97](../../src/utils/vulkan/Descriptors.h).
-- `camera.weather` in [camera.glsl:22](../../shaders/common/camera.glsl), and line 332 of `lighting.frag`.
+> [!hint]- Hint 2: the approach
+>
+> The one-line route is to add `VK_SHADER_STAGE_VERTEX_BIT` to binding 1. It works. But a vertex shader would
+> then loop over up to 72 lights for every streak corner, and it would have to know about two light kinds.
+>
+> The compact route: a third binding on set 0, visible to vertex and fragment stages, holding 8 lights in one
+> shape. Fill it at the end of `CameraUniforms::update`, from the arrays that function has just sorted: take the
+> first few spots (the car's lights come first) and the first few points, order them by distance to the camera,
+> keep 8. No second big sort.
+>
+> Ambient needs no new source. `skyNits * preExposure` is already known to `CameraUniforms`. Multiply by a tint
+> equal to today's streak colour and daytime rain will look the same when task 07 switches over.
+>
+> Order of work: struct and `static_assert`; binding number in both headers; layout, buffer, pool size, write;
+> fill; GLSL header; temporary tint; look; revert.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The struct, and how a point light fits a spot-shaped slot.
+>
+> ```cpp
+> // src/scene/SceneTypes.h (not compiled)
+> static constexpr uint32_t MAX_FORWARD_LIGHTS = 8;
+>
+> struct ForwardLight {            // same four rows as SpotLightData, so one GLSL loop handles both kinds
+>     Vec4 positionRange;          // xyz = position (WU), w = range (WU)
+>     Vec4 directionCosOuter;      // xyz = unit beam direction, w = cos(outer half-angle)
+>     Vec4 colorIntensity;         // rgb = colour, a = intensity (candela)
+>     Vec4 params;                 // x = cos(inner half-angle), y = low-beam cutoff flag
+> };
+> struct ForwardLightsUBO {
+>     Vec4         ambient;        // rgb = pre-exposed ambient radiance, a = unused
+>     glm::uvec4   count;          // x = lights in use
+>     ForwardLight lights[MAX_FORWARD_LIGHTS];
+> };
+> static_assert(sizeof(ForwardLightsUBO) == 32 + 64 * MAX_FORWARD_LIGHTS, "std140: all rows are vec4");
+>
+> // A point light as a cone that contains every direction. dot() is never below -1, so with
+> // cosOuter = -2 and cosInner = -1.5 the shader's smoothstep(cosOuter, cosInner, x) is always 1.
+> // The two edges differ on purpose: smoothstep(a, a, x) is undefined (audit SH-23).
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Hudson River Trading, Optiver
+> "You need the 8 nearest of 72 lights every frame. Compare `sort`, `partial_sort`, `nth_element` and a fixed-size heap at this size. Which wins, and why?" At n = 72 constants beat big-O; only a number you measured yourself settles it.
 
-The one-line route is to add `VK_SHADER_STAGE_VERTEX_BIT` to binding 1. It works. But a vertex shader would
-then loop over up to 72 lights for every streak corner, and it would have to know about two light kinds.
-
-The compact route: a third binding on set 0, visible to vertex and fragment stages, holding 8 lights in one
-shape. Fill it at the end of `CameraUniforms::update`, from the arrays that function has just sorted: take the
-first few spots (the car's lights come first) and the first few points, order them by distance to the camera,
-keep 8. No second big sort.
-
-Ambient needs no new source. `skyNits * preExposure` is already known to `CameraUniforms`. Multiply by a tint
-equal to today's streak colour and daytime rain will look the same when task 07 switches over.
-
-Order of work: struct and `static_assert`; binding number in both headers; layout, buffer, pool size, write;
-fill; GLSL header; temporary tint; look; revert.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The struct, and how a point light fits a spot-shaped slot.
-
-```cpp
-// src/scene/SceneTypes.h (not compiled)
-static constexpr uint32_t MAX_FORWARD_LIGHTS = 8;
-
-struct ForwardLight {            // same four rows as SpotLightData, so one GLSL loop handles both kinds
-    Vec4 positionRange;          // xyz = position (WU), w = range (WU)
-    Vec4 directionCosOuter;      // xyz = unit beam direction, w = cos(outer half-angle)
-    Vec4 colorIntensity;         // rgb = colour, a = intensity (candela)
-    Vec4 params;                 // x = cos(inner half-angle), y = low-beam cutoff flag
-};
-struct ForwardLightsUBO {
-    Vec4         ambient;        // rgb = pre-exposed ambient radiance, a = unused
-    glm::uvec4   count;          // x = lights in use
-    ForwardLight lights[MAX_FORWARD_LIGHTS];
-};
-static_assert(sizeof(ForwardLightsUBO) == 32 + 64 * MAX_FORWARD_LIGHTS, "std140: all rows are vec4");
-
-// A point light as a cone that contains every direction. dot() is never below -1, so with
-// cosOuter = -2 and cosInner = -1.5 the shader's smoothstep(cosOuter, cosInner, x) is always 1.
-// The two edges differ on purpose: smoothstep(a, a, x) is undefined (audit SH-23).
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-**Choice:** a compact block at set 0, binding 2. Reasons after the code.
-
-**1. Binding number.** `shaders/common/bindings.glsl`, under `BIND_LIGHTS`:
-
-```glsl
-#define BIND_FORWARD_LIGHTS 2
-```
-
-Mirror it in `src/renderer/Bindings.h` (`kBindForwardLights`, and the matching `#undef` near line 63), and add
-it to `tests/utils/test_renderer_Bindings.cpp` if that test lists the numbers. Check both files; I did not open
-the test.
-
-**2. Layout.** `CameraUniforms::createLayout`: three bindings instead of two.
-
-```cpp
-std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
-// ... bindings[0], bindings[1] unchanged ...
-bindings[2].binding         = bind::kBindForwardLights;
-bindings[2].descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-bindings[2].descriptorCount = 1;
-bindings[2].stageFlags      = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-```
-
-There is no `vkx` builder for a UBO layout in `Descriptors.h` today (only sampler layouts), so this follows the
-code around it. Task 12 is where that gets tidied.
-
-**3. Buffers and descriptors.** Add `std::vector<GpuBuffer> m_forwardBuffers;` to the header. In `createBuffers`
-make one `gpu::hostVisibleBuffer(allocator, sizeof(ForwardLightsUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)` per
-frame. In `createDescriptors` change the pool to `.uniformBuffers = m_frames * 3` and add a third write, a copy
-of the lights write with `dstBinding = bind::kBindForwardLights` and its own `VkDescriptorBufferInfo`. Clear the
-vector in `cleanup` where the other two are cleared.
-
-**4. Fill.** At the end of `CameraUniforms::update`, before the final `m_lightsDirty = false`:
-
-```cpp
-// Forward passes (rain, spray, splashes) light themselves per vertex from this short list.
-struct Cand { float d2; ForwardLight l; };
-std::array<Cand, 2 * MAX_FORWARD_LIGHTS> cand{};
-uint32_t n = 0;
-const auto d2To = [&](const Vec4& p) { const Vec3 d = Vec3(p) - camPos; return glm::dot(d, d); };
-// The first spots are the car's own lights, then the nearest lamps: already in the order we want.
-for (uint32_t i = 0; i < std::min(spotCount, MAX_FORWARD_LIGHTS); ++i) {
-    const SpotLightData& s = lightsUbo.spotLights[i];
-    cand[n++] = {d2To(s.positionRange), {s.positionRange, s.directionCosOuter, s.colorIntensity, s.params}};
-}
-// Point lights were partial_sorted nearest-first above.
-for (uint32_t i = 0; i < std::min(count, MAX_FORWARD_LIGHTS); ++i) {
-    const auto& p = lightsUbo.pointLights[i];
-    cand[n++] = {d2To(p.positionRadius),
-                 {p.positionRadius, Vec4(0.0f, -1.0f, 0.0f, -2.0f), p.colorIntensity, Vec4(-1.5f, 0.0f, 0.0f, 0.0f)}};
-}
-std::sort(cand.begin(), cand.begin() + n, [](const Cand& a, const Cand& b) { return a.d2 < b.d2; });
-
-ForwardLightsUBO fwd{};
-const uint32_t   take = std::min(n, MAX_FORWARD_LIGHTS);
-for (uint32_t i = 0; i < take; ++i) fwd.lights[i] = cand[i].l;
-fwd.count = glm::uvec4(take, 0, 0, 0);
-// Ambient: the sky level every lit surface uses (lighting.frag skyScale), tinted like today's streaks,
-// so daytime rain keeps its colour and night rain follows task 05's dark sky.
-// shortcut: a constant tint, not the irradiance cube; upgrade by sampling the cube if rain should pick up sky colour.
-static constexpr Vec3 kRainAmbientTint(0.72f, 0.82f, 0.97f);  // == rain.frag's constant today
-fwd.ambient = Vec4(kRainAmbientTint * (m_skyNits * m_preExposure), 0.0f);
-std::memcpy(m_forwardBuffers[frameIndex].mapped(), &fwd, sizeof(fwd));
-```
-
-Check the member names of `lightsUbo.pointLights[i]` and `SpotLightData` in `SceneTypes.h`; I wrote them from
-the GLSL mirror. `std::sort` on at most 16 items is cheaper than a second `partial_sort` over every lamp. Sorting
-by distance to the *camera* is right for rain, because the rain box is centred on the camera.
-
-One doubt to resolve yourself: the car has 7 lights and they come first, so up to 7 of the 8 spot candidates are
-the car's. Tail and brake lights are close to a chase camera and will win slots. Decide whether to keep only
-headlights, or raise N.
-
-**5. GLSL.** New file `shaders/common/forward_lights.glsl`:
-
-```glsl
-// forward_lights.glsl -- the short light list for forward passes (set 0, binding 2). Mirrors ForwardLightsUBO.
-#ifndef SWISH_FORWARD_LIGHTS_GLSL
-#define SWISH_FORWARD_LIGHTS_GLSL
-#include "bindings.glsl"
-struct ForwardLight {
-    vec4 positionRange;      // xyz = position (WU), w = range (WU)
-    vec4 directionCosOuter;  // xyz = unit beam direction, w = cos(outer half-angle); -2 = point light
-    vec4 colorIntensity;     // rgb = colour, a = candela
-    vec4 params;             // x = cos(inner half-angle), y = low-beam cutoff flag
-};
-layout(set = SET_CAMERA, binding = BIND_FORWARD_LIGHTS) uniform ForwardLightsUBO {
-    vec4         ambient;    // rgb = pre-exposed ambient radiance
-    uvec4        count;      // x = lights in use
-    ForwardLight lights[8];  // MAX_FORWARD_LIGHTS in SceneTypes.h
-} fwd;
-#endif
-```
-
-A header nobody includes yet does not change any `.spv`, so the golden hashes hold.
-
-**6. The proof (temporary, revert after the screenshot).** In `rain.vert` add `#include "forward_lights.glsl"`,
-a new `layout(location = 3) out vec3 fragTint;`, and at the end of `main`:
-
-```glsl
-fragTint = vec3(0.02);
-for (uint i = 0u; i < fwd.count.x; ++i) {
-    vec3  toL = fwd.lights[i].positionRange.xyz - worldPos;
-    float w   = clamp(1.0 - length(toL) / fwd.lights[i].positionRange.w, 0.0, 1.0);
-    fragTint += fwd.lights[i].colorIntensity.rgb * w;
-}
-```
-
-and in `rain.frag` read it and replace the constant colour with `fragTint`. Screenshot at midnight. Revert both
-files with `git checkout shaders/rain.vert shaders/rain.frag`.
-
-**Why this choice.** Widening binding 1 is one line, but it makes every forward vertex pay for 72 lights of two
-kinds. Binding the IBL set gives a true ambient colour, but it needs the IBL layout's stage flags widened, a set
-index that fits the rain layout, and it still brings no lights. The compact block costs about 60 lines once and
-then rain, splash and spray all read the same 8 lights the same way.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> **Choice:** a compact block at set 0, binding 2. Reasons after the code.
+>
+> **1. Binding number.** `shaders/common/bindings.glsl`, under `BIND_LIGHTS`:
+>
+> ```glsl
+> #define BIND_FORWARD_LIGHTS 2
+> ```
+>
+> Mirror it in `src/renderer/Bindings.h` (`kBindForwardLights`, and the matching `#undef` near line 63), and add
+> it to `tests/utils/test_renderer_Bindings.cpp` if that test lists the numbers. Check both files; I did not open
+> the test.
+>
+> **2. Layout.** `CameraUniforms::createLayout`: three bindings instead of two.
+>
+> ```cpp
+> std::array<VkDescriptorSetLayoutBinding, 3> bindings{};
+> // ... bindings[0], bindings[1] unchanged ...
+> bindings[2].binding         = bind::kBindForwardLights;
+> bindings[2].descriptorType  = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+> bindings[2].descriptorCount = 1;
+> bindings[2].stageFlags      = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+> ```
+>
+> There is no `vkx` builder for a UBO layout in `Descriptors.h` today (only sampler layouts), so this follows the
+> code around it. Task 12 is where that gets tidied.
+>
+> **3. Buffers and descriptors.** Add `std::vector<GpuBuffer> m_forwardBuffers;` to the header. In `createBuffers`
+> make one `gpu::hostVisibleBuffer(allocator, sizeof(ForwardLightsUBO), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT)` per
+> frame. In `createDescriptors` change the pool to `.uniformBuffers = m_frames * 3` and add a third write, a copy
+> of the lights write with `dstBinding = bind::kBindForwardLights` and its own `VkDescriptorBufferInfo`. Clear the
+> vector in `cleanup` where the other two are cleared.
+>
+> **4. Fill.** At the end of `CameraUniforms::update`, before the final `m_lightsDirty = false`:
+>
+> ```cpp
+> // Forward passes (rain, spray, splashes) light themselves per vertex from this short list.
+> struct Cand { float d2; ForwardLight l; };
+> std::array<Cand, 2 * MAX_FORWARD_LIGHTS> cand{};
+> uint32_t n = 0;
+> const auto d2To = [&](const Vec4& p) { const Vec3 d = Vec3(p) - camPos; return glm::dot(d, d); };
+> // The first spots are the car's own lights, then the nearest lamps: already in the order we want.
+> for (uint32_t i = 0; i < std::min(spotCount, MAX_FORWARD_LIGHTS); ++i) {
+>     const SpotLightData& s = lightsUbo.spotLights[i];
+>     cand[n++] = {d2To(s.positionRange), {s.positionRange, s.directionCosOuter, s.colorIntensity, s.params}};
+> }
+> // Point lights were partial_sorted nearest-first above.
+> for (uint32_t i = 0; i < std::min(count, MAX_FORWARD_LIGHTS); ++i) {
+>     const auto& p = lightsUbo.pointLights[i];
+>     cand[n++] = {d2To(p.positionRadius),
+>                  {p.positionRadius, Vec4(0.0f, -1.0f, 0.0f, -2.0f), p.colorIntensity, Vec4(-1.5f, 0.0f, 0.0f, 0.0f)}};
+> }
+> std::sort(cand.begin(), cand.begin() + n, [](const Cand& a, const Cand& b) { return a.d2 < b.d2; });
+>
+> ForwardLightsUBO fwd{};
+> const uint32_t   take = std::min(n, MAX_FORWARD_LIGHTS);
+> for (uint32_t i = 0; i < take; ++i) fwd.lights[i] = cand[i].l;
+> fwd.count = glm::uvec4(take, 0, 0, 0);
+> // Ambient: the sky level every lit surface uses (lighting.frag skyScale), tinted like today's streaks,
+> // so daytime rain keeps its colour and night rain follows task 05's dark sky.
+> // shortcut: a constant tint, not the irradiance cube; upgrade by sampling the cube if rain should pick up sky colour.
+> static constexpr Vec3 kRainAmbientTint(0.72f, 0.82f, 0.97f);  // == rain.frag's constant today
+> fwd.ambient = Vec4(kRainAmbientTint * (m_skyNits * m_preExposure), 0.0f);
+> std::memcpy(m_forwardBuffers[frameIndex].mapped(), &fwd, sizeof(fwd));
+> ```
+>
+> Check the member names of `lightsUbo.pointLights[i]` and `SpotLightData` in `SceneTypes.h`; I wrote them from
+> the GLSL mirror. `std::sort` on at most 16 items is cheaper than a second `partial_sort` over every lamp. Sorting
+> by distance to the *camera* is right for rain, because the rain box is centred on the camera.
+>
+> One doubt to resolve yourself: the car has 7 lights and they come first, so up to 7 of the 8 spot candidates are
+> the car's. Tail and brake lights are close to a chase camera and will win slots. Decide whether to keep only
+> headlights, or raise N.
+>
+> **5. GLSL.** New file `shaders/common/forward_lights.glsl`:
+>
+> ```glsl
+> // forward_lights.glsl -- the short light list for forward passes (set 0, binding 2). Mirrors ForwardLightsUBO.
+> #ifndef SWISH_FORWARD_LIGHTS_GLSL
+> #define SWISH_FORWARD_LIGHTS_GLSL
+> #include "bindings.glsl"
+> struct ForwardLight {
+>     vec4 positionRange;      // xyz = position (WU), w = range (WU)
+>     vec4 directionCosOuter;  // xyz = unit beam direction, w = cos(outer half-angle); -2 = point light
+>     vec4 colorIntensity;     // rgb = colour, a = candela
+>     vec4 params;             // x = cos(inner half-angle), y = low-beam cutoff flag
+> };
+> layout(set = SET_CAMERA, binding = BIND_FORWARD_LIGHTS) uniform ForwardLightsUBO {
+>     vec4         ambient;    // rgb = pre-exposed ambient radiance
+>     uvec4        count;      // x = lights in use
+>     ForwardLight lights[8];  // MAX_FORWARD_LIGHTS in SceneTypes.h
+> } fwd;
+> #endif
+> ```
+>
+> A header nobody includes yet does not change any `.spv`, so the golden hashes hold.
+>
+> **6. The proof (temporary, revert after the screenshot).** In `rain.vert` add `#include "forward_lights.glsl"`,
+> a new `layout(location = 3) out vec3 fragTint;`, and at the end of `main`:
+>
+> ```glsl
+> fragTint = vec3(0.02);
+> for (uint i = 0u; i < fwd.count.x; ++i) {
+>     vec3  toL = fwd.lights[i].positionRange.xyz - worldPos;
+>     float w   = clamp(1.0 - length(toL) / fwd.lights[i].positionRange.w, 0.0, 1.0);
+>     fragTint += fwd.lights[i].colorIntensity.rgb * w;
+> }
+> ```
+>
+> and in `rain.frag` read it and replace the constant colour with `fragTint`. Screenshot at midnight. Revert both
+> files with `git checkout shaders/rain.vert shaders/rain.frag`.
+>
+> **Why this choice.** Widening binding 1 is one line, but it makes every forward vertex pay for 72 lights of two
+> kinds. Binding the IBL set gives a true ambient colour, but it needs the IBL layout's stage flags widened, a set
+> index that fits the rain layout, and it still brings no lights. The compact block costs about 60 lines once and
+> then rain, splash and spray all read the same 8 lights the same way.
 
 ## Alternatives and trade-offs
 
@@ -304,8 +312,12 @@ presented in the shape of a spot light so one loop serves both.
 - The comment at `CameraUniforms.h:35` says spot lights upload in debug builds only. The code uploads them in
   both. Trust the code.
 
+> [!question] Interview nugget: NVIDIA
+> "Why one uniform buffer per frame in flight? Say exactly what goes wrong with one shared buffer and a CPU `memcpy` every frame." Wiring the per-frame buffers by hand is what makes that race concrete.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan spec: descriptor sets](https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html), [Vulkan spec: shader interfaces](https://docs.vulkan.org/spec/latest/chapters/interfaces.html) (offset and stride rules), [Vulkan guide: mapping data to shaders](https://docs.vulkan.org/guide/latest/mapping_data_to_shaders.html), [VkDescriptorSetLayoutBinding](https://docs.vulkan.org/refpages/latest/refpages/source/VkDescriptorSetLayoutBinding.html)
 - Vulkan specification, descriptor set layouts and `stageFlags`: <https://docs.vulkan.org/spec/latest/index.html>
   (chapter "Resource Descriptors").
 - Vulkan Guide, mapping data to shaders: <https://docs.vulkan.org/guide/latest/index.html>, and
@@ -319,3 +331,10 @@ presented in the shape of a spot light so one loop serves both.
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

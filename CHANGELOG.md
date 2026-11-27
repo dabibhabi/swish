@@ -103,7 +103,7 @@ Verification: debug target built, all 415 CTest cases passed, and the updated lo
 
 Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest month first.
 
-### 2026-11 (83 entries)
+### 2026-11 (84 entries)
 
 - 2026-11-14 — [Added the lighting plan, stub headers, hidden tests and a chapter per phase](docs/changelog/2026-11.md#2026-11-14--added-the-lighting-plan-stub-headers-hidden-tests-and-a-chapter-per-phase)
 - 2026-11-15 — [Clearcoat energy, one BRDF LUT, and wetness intent (L0.3–L0.5)](docs/changelog/2026-11.md#2026-11-15--clearcoat-energy-one-brdf-lut-and-wetness-intent-l03l05)
@@ -188,6 +188,7 @@ Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest mon
 - 2026-11-26 — [Rain guide: 36-page PDF with maths, diagrams and example code, plus twelve build steps](docs/changelog/2026-11.md#2026-11-26--rain-guide-36-page-pdf-with-maths-diagrams-and-example-code-plus-twelve-build-steps)
 - 2026-11-26 — [Replay research: multi-camera replays, drone mode and a follow-me camera](docs/changelog/2026-11.md#2026-11-26--replay-research-multi-camera-replays-drone-mode-and-a-follow-me-camera)
 - 2026-11-27 — [Workbook: 29 hand-work tasks for rain and a renderer redo](docs/changelog/2026-11.md#2026-11-27--workbook-29-hand-work-tasks-for-rain-and-a-renderer-redo)
+- 2026-11-27 — [Workbook: Obsidian callouts, tick boxes, interview nuggets, fundamentals links, Arch sync](docs/changelog/2026-11.md#2026-11-27--workbook-obsidian-callouts-tick-boxes-interview-nuggets-fundamentals-links-arch-sync)
 
 ### 2026-10 (21 entries)
 

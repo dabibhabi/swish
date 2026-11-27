@@ -63,6 +63,7 @@ open: 41
 >   - [[#18. Split `shaders/lighting.frag` (`1,068 lines`, 2.67× the 400-line GLSL limit)|SH-18]] Split `shaders/lighting.frag` (`1,068 lines`, 2.67× the 400-line…
 >   - [[#37. `gbuffer.frag` Specular AA over-roughens smooth curved car paint, and `pavement.glsl` omits segment start `pave.y` (`arc0`) from ruts, oil, and cracks|SH-37]] `gbuffer.frag` Specular AA over-roughens smooth curved car paint,…
 >   - [[#41. Linear albedo is stored in an 8-bit `UNORM` G-buffer, collapsing dark textures to 9 levels|SH-41]] Linear albedo is stored in an 8-bit `UNORM` G-buffer, collapsing…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -1720,3 +1721,17 @@ atts[0].format = VK_FORMAT_R8G8B8A8_SRGB;
 - **Repro:** `scratch/audit-round4-repro/gpu/albedo_unorm.py` (`albedo_unorm.out`): **sRGB 0–50 (51 input levels) collapse to 9 levels in the UNORM target (51 with `_SRGB`); sRGB 51–110 (asphalt) collapse from 60 to 33**; above sRGB 110 the loss is small (145 to 142).
 - **Smallest fix:** Switch the albedo image and render-pass attachment to `R8G8B8A8_SRGB`. The debug build's albedo alpha lane (retro / wet flags 0.25 / 0.5) is unaffected, because sRGB formats store alpha linearly. Release output changes slightly, so it needs an intended golden update.
 - **If we skip it:** Dark textures render with visible banding and lose fine detail, most noticeably on tyres, the dark cabin and shaded asphalt.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **NVIDIA** (`SH-02`): "Why are screen-space derivatives undefined inside non-uniform control flow? What do the 2x2 quad and helper lanes have to do with it?"
+> - [ ] **Google** (`SH-05`): "A 12-byte push-constant block works on one driver and breaks on another. Which layout rules set its size, and how would you catch a C++/GLSL mismatch at compile time?"
+> - [ ] **AMD** (`SH-20`): "GLSL sign(0.0) returns 0. How does that break octahedral encoding of (0, 0, -1), and what branch-free fix keeps it right?"
+> - [ ] **D. E. Shaw** (`SH-36`): "Forward Euler on dw/dt = -lambda w. Show why it oscillates when lambda dt > 1 and diverges past 2. What update is stable for any dt?"
+> - [ ] **Optiver** (`SH-41`): "Linear albedo in 8-bit UNORM leaves about 9 levels for dark tones. Why does sRGB encoding fix that? What is the general lesson about quantization step size?"
+>
+> Notes (optional):
+> -

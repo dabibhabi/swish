@@ -28,6 +28,7 @@ open: 3
 > - [[#High / Should Fix|High / Should Fix]]
 >   - [[#3. `u / kStep` is used as a point index, but ramp spacing is not `kStep`|QN-02]] `u / kStep` is used as a point index, but ramp spacing is not `kStep`
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -328,3 +329,15 @@ size_t point_at(const NetRamp& rp, double u) {  // last point with pts[i].u <= u
 ## Medium / Nice to Fix
 
 None beyond the above. The other candidates either matched `WC-*` root causes or came back clean under the harness (see **Method**).
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **D. E. Shaw** (`QN-03`): "Projecting a point onto a polyline, you treat the end segments as infinite rays. Why does the nearest point jump on a loop ramp, and how do you clamp the parameter?"
+> - [ ] **Two Sigma** (`QN-02`): "You use u / step as a point index, but the spacing is not uniform. How do you look up a point by arc length correctly, and at what cost?"
+> - [ ] **Google** (`QN-01`): "A ramp leads into a hidden wall but still counts as live. Which graph invariant would you check in a unit test?"
+>
+> Notes (optional):
+> -

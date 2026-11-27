@@ -60,6 +60,7 @@ open: 34
 >   - [[#17. Deduplicate 7 copies of immediate command-buffer submission and `transitionImageLayout`|#17]] Deduplicate 7 copies of immediate command-buffer submission and…
 >   - [[#18. Stop double-constructing all 21 `IRenderPass` objects at startup|#18]] Stop double-constructing all 21 `IRenderPass` objects at startup
 >   - [[#34. Twilight `sunDir = (0, 1, 0)` makes every cascade `lookAt` exactly degenerate when `shadowStableFit` is off|#34]] Twilight `sunDir = (0, 1, 0)` makes every cascade `lookAt` exactly…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -1691,3 +1692,17 @@ Vec3 up = util::light::stable_light_up(sunDir);
 - **Repro:** `scratch/audit-round4-repro/gpu/twilight_lookat.cpp`: **`center-eye = (0,-80000,0)`, `cross(f,up)` length 0, 16/16 `NaN` entries in `cascadeVP`; `stable_light_up` gives 0/16**; the simulated PCF tap stays finite (0) and the sun term is 0.
 - **Smallest fix:** Take `stable_light_up(sunDir)` unconditionally (it only changes `up` when $|sunDir_y| > 0.99$) and keep `shadowStableFit` for the texel snap alone; optionally skip `record_shadow` when the sun's lux is 0.
 - **If we skip it:** No visible effect today; three wasted shadow cascades at twilight and a `NaN` trap for the next change to the twilight light.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **NVIDIA** (`VK-01`): "Frame N+1 writes a post-process image that frame N may still be reading. Why is this a write-after-read hazard, and why does an execution dependency alone fix it?"
+> - [ ] **AMD** (`VK-04`): "You move an image to COLOR_ATTACHMENT_OPTIMAL before a pass that blends. Why must dstAccessMask include COLOR_ATTACHMENT_READ, not just WRITE?"
+> - [ ] **Jump Trading** (`VK-21`): "Your loop resets the fence, then throws before it submits. What does the next vkWaitForFences do, and where should the reset go?"
+> - [ ] **Citadel Securities** (`VK-24`): "One FP16 pixel is +Inf. Auto-exposure averages log luminance. Walk me through how that becomes NaN, and why the NaN never goes away."
+> - [ ] **MongoDB** (`VK-19`): "You destroy an image while a view and an in-flight command buffer still use it. How do you defer the destroy until the GPU is done?"
+>
+> Notes (optional):
+> -

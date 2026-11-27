@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/core/App/App.cpp` at lines 39-54 and find the rain-level table and its four side effects
+> - [ ] **Measure:** a noon chase-camera clip while pressing `R` from 0 to 1.0; count the frames where reflections jump
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** a rain rate that wanders on its own, a smooth lighting cross-fade, and rare lightning
+> - [ ] **Done-check:** `tests/test_rain_rate.cpp` passes, and the repeated clip has no frame where reflections jump
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Real rain is never a switch with three positions. It drifts: a shower builds, eases, comes back. Picture a dog
@@ -100,220 +110,218 @@ Prediction: "During the 20 s fade the Lighting pass costs X ms more. After it, t
    reads on every pixel of every frame?
 5. In rain the sun is at 0 lux. What does that free up for a lightning flash, and what comes with it for nothing?
 
+> [!question] Interview nugget: Two Sigma, D. E. Shaw
+> "Write the Euler step for an Ornstein-Uhlenbeck process. At what time step does it go unstable, and why is the exact update immune?" This is a whiteboard question; only a derivation you did yourself survives it.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The rain level and its side effects: `App.cpp` 39-54; the key: `AppInput.cpp` 57 and 86.
+> - Pure rain functions and their tests: `src/renderer/RainSystem/RainPhysics.h`, `tests/test_rain.cpp`.
+> - The state machine: `src/utils/fsm/Fsm.h` (the example in the header comment), `tests/utils/test_fsm_Fsm.cpp`,
+>   `docs/tutorials/typed-cpp/04-fsm-engine.md` and `09-weather-reducer.md`. Pure steps: chapter 12.
+> - The one-frame swap: `WeatherController.cpp` 356-364. The snap of sun and clarity: 345-352. The fade clock:
+>   296-309. The early return for the procedural sky: 310-314.
+> - The cubes: `IBLManager.h` 46-59 and the members below line 62; the set layout is built in `IBLManager.cpp`.
+> - The read sites: `grep -n "irradianceMap\|prefilteredMap" shaders/lighting.frag`. The existing weight:
+>   `sp.atmoFlags.z`.
+> - Where the sun reaches the shaders: `set_weather` calls in `WeatherController.cpp` (113, 265, 353).
+> - Guide chapter 4, "The sky and the weather over time".
 
-- The rain level and its side effects: `App.cpp` 39-54; the key: `AppInput.cpp` 57 and 86.
-- Pure rain functions and their tests: `src/renderer/RainSystem/RainPhysics.h`, `tests/test_rain.cpp`.
-- The state machine: `src/utils/fsm/Fsm.h` (the example in the header comment), `tests/utils/test_fsm_Fsm.cpp`,
-  `docs/tutorials/typed-cpp/04-fsm-engine.md` and `09-weather-reducer.md`. Pure steps: chapter 12.
-- The one-frame swap: `WeatherController.cpp` 356-364. The snap of sun and clarity: 345-352. The fade clock:
-  296-309. The early return for the procedural sky: 310-314.
-- The cubes: `IBLManager.h` 46-59 and the members below line 62; the set layout is built in `IBLManager.cpp`.
-- The read sites: `grep -n "irradianceMap\|prefilteredMap" shaders/lighting.frag`. The existing weight:
-  `sp.atmoFlags.z`.
-- Where the sun reaches the shaders: `set_weather` calls in `WeatherController.cpp` (113, 265, 353).
-- Guide chapter 4, "The sky and the weather over time".
+> [!hint]- Hint 2: the approach
+>
+> **Rate.** A struct with one float (the state), a struct of parameters, and a function that takes the state, the
+> parameters, `dt` and one standard normal number, and returns the new state. The caller owns the random
+> generator. Parameterise by the long-run spread $\sigma = s/\sqrt{2\theta}$; the noise term is then
+> $\sigma\sqrt{1-a^2}$ with $a = e^{-\theta\Delta}$, and no unit of $s$ has to be remembered. Map the rate to
+> the 0..1 intensity with a small dry threshold so showers end.
+>
+> **Override.** A four-state ring on the `R` key: Auto, Dry, Light, Heavy. In Auto the app steps the process each
+> frame and applies the result. In the other three it applies the fixed level, as today. Split the body of
+> `set_rain_level` so "apply this intensity" is one function both paths call.
+>
+> **Cross-fade.** Give `IBLManager` two cube sets. The dry environment always bakes into set A, the rain HDRI
+> into set B. Add two bindings to descriptor set 3. In the shader, wrap every read in a helper that returns set
+> A at weight 0, set B at weight 1, and the mix in between. Make the fade clock run both ways and on both sky
+> paths, and blend sun, clarity and the exposure shift by the same weight.
+>
+> **Lightning.** A second pure step: a countdown plus a direction. While it runs, the weather controller sends
+> the flash through the sun slot (direction, lux, colour) and scales the sky. Shadows follow because every pass
+> already reads the sun direction.
+>
+> Order: rate and test, override, two-way fade of the scalars, second cube set, lightning.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The exact update, parameterised by the long-run spread:
+>
+> ```cpp
+> // x = ln(R in mm/h). xi is one standard normal sample, supplied by the caller.
+> inline RainRateState rain_rate_step(RainRateState s, const RainRateParams& p, float dt, float xi) {
+>     const float mu = std::log(p.meanMmH);
+>     const float a  = std::exp(-std::max(dt, 0.0f) / p.relaxS);           // e^{-theta dt}
+>     // s * sqrt((1 - e^{-2 theta dt}) / (2 theta)) with s = sigma * sqrt(2 theta) is sigma * sqrt(1 - a^2).
+>     return {mu + (s.x - mu) * a + p.sigmaLog * std::sqrt(1.0f - a * a) * xi};
+> }
+> ```
+>
+> With $1/\theta = 180$ s and $\sigma = 0.85$: $s = 0.85\sqrt{2/180} \approx 0.090$. One spread around 5 mm/h is
+> 2.1 to 11.7 mm/h; two spreads is 0.9 to 27 mm/h.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Citadel Securities
+> "What is the stationary variance of your process, and the correlation between two samples taken $\Delta$ apart?" Your own seeded test already measures both, if you wrote it.
 
-**Rate.** A struct with one float (the state), a struct of parameters, and a function that takes the state, the
-parameters, `dt` and one standard normal number, and returns the new state. The caller owns the random
-generator. Parameterise by the long-run spread $\sigma = s/\sqrt{2\theta}$; the noise term is then
-$\sigma\sqrt{1-a^2}$ with $a = e^{-\theta\Delta}$, and no unit of $s$ has to be remembered. Map the rate to
-the 0..1 intensity with a small dry threshold so showers end.
-
-**Override.** A four-state ring on the `R` key: Auto, Dry, Light, Heavy. In Auto the app steps the process each
-frame and applies the result. In the other three it applies the fixed level, as today. Split the body of
-`set_rain_level` so "apply this intensity" is one function both paths call.
-
-**Cross-fade.** Give `IBLManager` two cube sets. The dry environment always bakes into set A, the rain HDRI
-into set B. Add two bindings to descriptor set 3. In the shader, wrap every read in a helper that returns set
-A at weight 0, set B at weight 1, and the mix in between. Make the fade clock run both ways and on both sky
-paths, and blend sun, clarity and the exposure shift by the same weight.
-
-**Lightning.** A second pure step: a countdown plus a direction. While it runs, the weather controller sends
-the flash through the sun slot (direction, lux, colour) and scales the sky. Shadows follow because every pass
-already reads the sun direction.
-
-Order: rate and test, override, two-way fade of the scalars, second cube set, lightning.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The exact update, parameterised by the long-run spread:
-
-```cpp
-// x = ln(R in mm/h). xi is one standard normal sample, supplied by the caller.
-inline RainRateState rain_rate_step(RainRateState s, const RainRateParams& p, float dt, float xi) {
-    const float mu = std::log(p.meanMmH);
-    const float a  = std::exp(-std::max(dt, 0.0f) / p.relaxS);           // e^{-theta dt}
-    // s * sqrt((1 - e^{-2 theta dt}) / (2 theta)) with s = sigma * sqrt(2 theta) is sigma * sqrt(1 - a^2).
-    return {mu + (s.x - mu) * a + p.sigmaLog * std::sqrt(1.0f - a * a) * xi};
-}
-```
-
-With $1/\theta = 180$ s and $\sigma = 0.85$: $s = 0.85\sqrt{2/180} \approx 0.090$. One spread around 5 mm/h is
-2.1 to 11.7 mm/h; two spreads is 0.9 to 27 mm/h.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. The `IBLManager` part is a design: its `.cpp` was not read line by line for this page.
-
-**1. The rate** (`src/renderer/RainSystem/RainRate.h`, std only, next to `RainPhysics.h`):
-
-```cpp
-#pragma once
-#include <algorithm>
-#include <cmath>
-
-namespace swish {
-
-struct RainRateParams {
-    float meanMmH  = 5.0f;    // the "post": long-run median rate
-    float relaxS   = 180.0f;  // 1/theta: how fast it is pulled back
-    float sigmaLog = 0.85f;   // long-run spread of ln R
-    float dryMmH   = 2.0f;    // below this nothing falls
-    float fullMmH  = 25.0f;   // intensity 1, as in intensity_to_rain_rate
-};
-struct RainRateState { float x = 1.609438f; };  // ln 5
-
-// rain_rate_step: see Hint 3.
-
-inline float rain_rate_to_intensity(RainRateState s, const RainRateParams& p = {}) {
-    return std::clamp((std::exp(s.x) - p.dryMmH) / (p.fullMmH - p.dryMmH), 0.0f, 1.0f);
-}
-
-}  // namespace swish
-```
-
-Why the exact update: it is the true distribution of the process after any $\Delta$, so 20 fps and 240 fps
-give the same weather. Why $\xi$ is an argument: the function has no hidden state, so a test can pass 0 and
-check an exact number, and a replay can feed recorded samples. Why a dry threshold: with these numbers the rate
-is below 2 mm/h about 14 % of the time ($P(z < (\ln 2 - \ln 5)/0.85)$), which gives real gaps between showers.
-
-Tests (`tests/test_rain_rate.cpp`, tag `[rain]`): `rain_rate_step({3.0f}, p, 180.0f, 0.0f).x` is
-`Approx(mu + (3 - mu) * std::exp(-1.0f))`; two steps of 5 s with `xi = 0` equal one of 10 s; `dt = 0` returns the
-input; 200 000 steps of 1 s with `std::mt19937{42}` and `std::normal_distribution<float>` give a mean within
-0.05 of `mu` and a spread within 0.05 of 0.85.
-
-**2. The override** (in `App`, or a small header next to it):
-
-```cpp
-namespace fsm = swish::util::fsm;
-enum class RainMode : u8 { Dry, Light, Heavy, Auto, Count };
-enum class RainEv : u8 { CycleKey, Count };
-enum class RainAct { None };
-
-inline constexpr auto kRainMode = fsm::make_machine<RainMode, RainEv, fsm::NoCtx, RainAct>(
-    RainMode::Dry,  // start dry, as AppInit does today with set_rain_level(0)
-    {{.state = RainMode::Dry}, {.state = RainMode::Light}, {.state = RainMode::Heavy}, {.state = RainMode::Auto}},
-    {{.from = RainMode::Dry, .event = RainEv::CycleKey, .to = RainMode::Light},
-     {.from = RainMode::Light, .event = RainEv::CycleKey, .to = RainMode::Heavy},
-     {.from = RainMode::Heavy, .event = RainEv::CycleKey, .to = RainMode::Auto},
-     {.from = RainMode::Auto, .event = RainEv::CycleKey, .to = RainMode::Dry}});
-static_assert(fsm::validate(kRainMode).ok());
-
-void App::on_cycle_rain() {
-    m_rainMode = fsm::step(kRainMode, m_rainMode, RainEv::CycleKey, fsm::NoCtx{}).state;
-    if (m_rainMode != RainMode::Auto) apply_rain_intensity(kRainLevels[static_cast<int>(m_rainMode)]);
-}
-
-void App::update_weather(float dt) {            // once per frame, before the renderer update
-    if (m_rainMode != RainMode::Auto) return;
-    m_rainRate = rain_rate_step(m_rainRate, m_rainRateParams, dt, m_normal(m_rng));
-    apply_rain_intensity(rain_rate_to_intensity(m_rainRate, m_rainRateParams));
-}
-```
-
-`apply_rain_intensity(float)` is lines 43-53 of today's `set_rain_level`, unchanged. Move `kRainLevels` from inside
-that function to file scope. Keep `set_rain_level` as a
-thin wrapper if other code calls it (`AppInit.cpp` line 84 does). The enum order puts the three fixed levels at
-0, 1, 2 so the old table still indexes. `m_rng` is a `std::mt19937` with a fixed seed, so a replay sees the same
-weather. A table machine is more than a four-state ring needs; it is used because the ring is validated at
-compile time and because the next state ("storm", "clearing") is one row. Chapter 09 of the typed-C++ tutorial
-argues the whole weather state is better as a reducer; this ring would become one of its fields.
-
-**3. The cross-fade.**
-
-- `IBLManager`: group the irradiance cube, the prefiltered cube and their views into a `struct CubeSet` and hold
-  `std::array<CubeSet, 2>`. Give `set_hdri`, `bake` and `bake_atmosphere` a `slot` argument. The environment
-  cube used during convolution is scratch and stays single. Extra memory: about
-  $256^2 \times 6 \times 8\ \text{B} \times 1.33 \approx 4.2$ MB.
-- `bindings.glsl`: `#define BIND_IBL_IRRADIANCE_B 3` and `BIND_IBL_PREFILTERED_B 4`. `Bindings.h` picks them up.
-  The set layout and the descriptor writes in `IBLManager.cpp` gain the two bindings.
-- `WeatherController`: the dry environment (preset HDRI or procedural bake) goes to slot 0, the rain HDRI to
-  slot 1. Replace the fade clock at 296-309 with a two-way one, before the early return at 310:
-
-```cpp
-const float stepW        = dt / std::max(d.rainSkyFadeSeconds, 1.0e-3f);
-m_debug->rainSkyBlend    = std::clamp(m_debug->rainSkyBlend + (rainSky ? stepW : -stepW), 0.0f, 1.0f);
-const float w            = m_debug->rainSkyBlend;
-// ... later, replacing the block at 345-352:
-m_clarity = glm::mix(d.clarity, 0.0f, w);
-m_sunLux  = glm::mix(d.sunLux, 0.0f, w);
-m_evMin   = d.evMin - d.rainEvShift * w;
-m_evMax   = d.evMax - d.rainEvShift * w;
-```
-
-  The latch at 280-287 switches the procedural sky off as soon as it rains. With two slots the dry sky must keep
-  baking into slot 0 while `w > 0`; read `procedural_sky_active` and line 310 with that in mind.
-
-```glsl
-// lighting.frag. sp.atmoFlags.z is the rain-sky weight; it is uniform, so these branches are safe for texture().
-layout(set = SET_IBL, binding = BIND_IBL_IRRADIANCE_B) uniform samplerCube irradianceMapB;
-layout(set = SET_IBL, binding = BIND_IBL_PREFILTERED_B) uniform samplerCube prefilteredMapB;
-
-vec3 iblIrradiance(vec3 d) {
-    float w = sp.atmoFlags.z;
-    if (w <= 0.0) return texture(irradianceMap, d).rgb;
-    if (w >= 1.0) return texture(irradianceMapB, d).rgb;
-    return mix(texture(irradianceMap, d).rgb, texture(irradianceMapB, d).rgb, w);
-}
-vec3 iblPrefiltered(vec3 d, float lod) {
-    float w = sp.atmoFlags.z;
-    if (w <= 0.0) return textureLod(prefilteredMap, d, lod).rgb;
-    if (w >= 1.0) return textureLod(prefilteredMapB, d, lod).rgb;
-    return mix(textureLod(prefilteredMap, d, lod).rgb, textureLod(prefilteredMapB, d, lod).rgb, w);
-}
-```
-
-  Replace the seven reads with the helpers. The sky pixel at line 339 already blends with `atmoFlags.z` for the
-  procedural sky; read that block before changing it, so the sky is not blended twice.
-
-**4. Lightning.**
-
-```cpp
-struct LightningParams { float perMinute = 2.0f; float minIntensity = 0.6f; float flashS = 0.05f; float gapS = 1.0f; };
-struct LightningState  { float flashLeft = 0.0f; float quiet = 0.0f; float azimuth = 0.0f; };
-
-// u01 and uAz are uniform samples in [0,1) from the caller. Pure: state in, state out.
-inline LightningState lightning_step(LightningState s, const LightningParams& p, float dt, float intensity, float u01,
-                                     float uAz) {
-    s.flashLeft = std::max(s.flashLeft - dt, 0.0f);
-    s.quiet     = std::max(s.quiet - dt, 0.0f);
-    const bool strike = intensity >= p.minIntensity && s.quiet <= 0.0f && u01 < p.perMinute / 60.0f * dt;
-    if (strike) s = {p.flashS, p.gapS, uAz * 2.0f * util::units::kPi};
-    return s;
-}
-```
-
-In `WeatherController`, after the sun is computed and while `flashLeft > 0`: direction from the azimuth at about
-50 degrees elevation (the file's `sun_dir_from_az_el` does this), colour about `(0.8, 0.87, 1.0)`, a `flashLux`
-tunable in place of `m_sunLux`, and `m_skyNits` times a second tunable. `flashS = 0.05` is three frames at
-60 fps; clamp it to at least two frame times. `gapS = 1` keeps flashes under three per second, the usual
-photosensitivity limit, and the effect needs an off switch in the settings. Thunder waits for task 28.
-
-**5. Tunables.** Lines in `src/debug/Tunables.def` for the five rate parameters, `lightningPerMinute`,
-`lightningLux` and `lightningSkyMul`; `rainSkyFadeSeconds` exists. Append them to `docs/rain/tuning-notes.md`.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. The `IBLManager` part is a design: its `.cpp` was not read line by line for this page.
+>
+> **1. The rate** (`src/renderer/RainSystem/RainRate.h`, std only, next to `RainPhysics.h`):
+>
+> ```cpp
+> #pragma once
+> #include <algorithm>
+> #include <cmath>
+>
+> namespace swish {
+>
+> struct RainRateParams {
+>     float meanMmH  = 5.0f;    // the "post": long-run median rate
+>     float relaxS   = 180.0f;  // 1/theta: how fast it is pulled back
+>     float sigmaLog = 0.85f;   // long-run spread of ln R
+>     float dryMmH   = 2.0f;    // below this nothing falls
+>     float fullMmH  = 25.0f;   // intensity 1, as in intensity_to_rain_rate
+> };
+> struct RainRateState { float x = 1.609438f; };  // ln 5
+>
+> // rain_rate_step: see Hint 3.
+>
+> inline float rain_rate_to_intensity(RainRateState s, const RainRateParams& p = {}) {
+>     return std::clamp((std::exp(s.x) - p.dryMmH) / (p.fullMmH - p.dryMmH), 0.0f, 1.0f);
+> }
+>
+> }  // namespace swish
+> ```
+>
+> Why the exact update: it is the true distribution of the process after any $\Delta$, so 20 fps and 240 fps
+> give the same weather. Why $\xi$ is an argument: the function has no hidden state, so a test can pass 0 and
+> check an exact number, and a replay can feed recorded samples. Why a dry threshold: with these numbers the rate
+> is below 2 mm/h about 14 % of the time ($P(z < (\ln 2 - \ln 5)/0.85)$), which gives real gaps between showers.
+>
+> Tests (`tests/test_rain_rate.cpp`, tag `[rain]`): `rain_rate_step({3.0f}, p, 180.0f, 0.0f).x` is
+> `Approx(mu + (3 - mu) * std::exp(-1.0f))`; two steps of 5 s with `xi = 0` equal one of 10 s; `dt = 0` returns the
+> input; 200 000 steps of 1 s with `std::mt19937{42}` and `std::normal_distribution<float>` give a mean within
+> 0.05 of `mu` and a spread within 0.05 of 0.85.
+>
+> **2. The override** (in `App`, or a small header next to it):
+>
+> ```cpp
+> namespace fsm = swish::util::fsm;
+> enum class RainMode : u8 { Dry, Light, Heavy, Auto, Count };
+> enum class RainEv : u8 { CycleKey, Count };
+> enum class RainAct { None };
+>
+> inline constexpr auto kRainMode = fsm::make_machine<RainMode, RainEv, fsm::NoCtx, RainAct>(
+>     RainMode::Dry,  // start dry, as AppInit does today with set_rain_level(0)
+>     {{.state = RainMode::Dry}, {.state = RainMode::Light}, {.state = RainMode::Heavy}, {.state = RainMode::Auto}},
+>     {{.from = RainMode::Dry, .event = RainEv::CycleKey, .to = RainMode::Light},
+>      {.from = RainMode::Light, .event = RainEv::CycleKey, .to = RainMode::Heavy},
+>      {.from = RainMode::Heavy, .event = RainEv::CycleKey, .to = RainMode::Auto},
+>      {.from = RainMode::Auto, .event = RainEv::CycleKey, .to = RainMode::Dry}});
+> static_assert(fsm::validate(kRainMode).ok());
+>
+> void App::on_cycle_rain() {
+>     m_rainMode = fsm::step(kRainMode, m_rainMode, RainEv::CycleKey, fsm::NoCtx{}).state;
+>     if (m_rainMode != RainMode::Auto) apply_rain_intensity(kRainLevels[static_cast<int>(m_rainMode)]);
+> }
+>
+> void App::update_weather(float dt) {            // once per frame, before the renderer update
+>     if (m_rainMode != RainMode::Auto) return;
+>     m_rainRate = rain_rate_step(m_rainRate, m_rainRateParams, dt, m_normal(m_rng));
+>     apply_rain_intensity(rain_rate_to_intensity(m_rainRate, m_rainRateParams));
+> }
+> ```
+>
+> `apply_rain_intensity(float)` is lines 43-53 of today's `set_rain_level`, unchanged. Move `kRainLevels` from inside
+> that function to file scope. Keep `set_rain_level` as a
+> thin wrapper if other code calls it (`AppInit.cpp` line 84 does). The enum order puts the three fixed levels at
+> 0, 1, 2 so the old table still indexes. `m_rng` is a `std::mt19937` with a fixed seed, so a replay sees the same
+> weather. A table machine is more than a four-state ring needs; it is used because the ring is validated at
+> compile time and because the next state ("storm", "clearing") is one row. Chapter 09 of the typed-C++ tutorial
+> argues the whole weather state is better as a reducer; this ring would become one of its fields.
+>
+> **3. The cross-fade.**
+>
+> - `IBLManager`: group the irradiance cube, the prefiltered cube and their views into a `struct CubeSet` and hold
+>   `std::array<CubeSet, 2>`. Give `set_hdri`, `bake` and `bake_atmosphere` a `slot` argument. The environment
+>   cube used during convolution is scratch and stays single. Extra memory: about
+>   $256^2 \times 6 \times 8\ \text{B} \times 1.33 \approx 4.2$ MB.
+> - `bindings.glsl`: `#define BIND_IBL_IRRADIANCE_B 3` and `BIND_IBL_PREFILTERED_B 4`. `Bindings.h` picks them up.
+>   The set layout and the descriptor writes in `IBLManager.cpp` gain the two bindings.
+> - `WeatherController`: the dry environment (preset HDRI or procedural bake) goes to slot 0, the rain HDRI to
+>   slot 1. Replace the fade clock at 296-309 with a two-way one, before the early return at 310:
+>
+> ```cpp
+> const float stepW        = dt / std::max(d.rainSkyFadeSeconds, 1.0e-3f);
+> m_debug->rainSkyBlend    = std::clamp(m_debug->rainSkyBlend + (rainSky ? stepW : -stepW), 0.0f, 1.0f);
+> const float w            = m_debug->rainSkyBlend;
+> // ... later, replacing the block at 345-352:
+> m_clarity = glm::mix(d.clarity, 0.0f, w);
+> m_sunLux  = glm::mix(d.sunLux, 0.0f, w);
+> m_evMin   = d.evMin - d.rainEvShift * w;
+> m_evMax   = d.evMax - d.rainEvShift * w;
+> ```
+>
+>   The latch at 280-287 switches the procedural sky off as soon as it rains. With two slots the dry sky must keep
+>   baking into slot 0 while `w > 0`; read `procedural_sky_active` and line 310 with that in mind.
+>
+> ```glsl
+> // lighting.frag. sp.atmoFlags.z is the rain-sky weight; it is uniform, so these branches are safe for texture().
+> layout(set = SET_IBL, binding = BIND_IBL_IRRADIANCE_B) uniform samplerCube irradianceMapB;
+> layout(set = SET_IBL, binding = BIND_IBL_PREFILTERED_B) uniform samplerCube prefilteredMapB;
+>
+> vec3 iblIrradiance(vec3 d) {
+>     float w = sp.atmoFlags.z;
+>     if (w <= 0.0) return texture(irradianceMap, d).rgb;
+>     if (w >= 1.0) return texture(irradianceMapB, d).rgb;
+>     return mix(texture(irradianceMap, d).rgb, texture(irradianceMapB, d).rgb, w);
+> }
+> vec3 iblPrefiltered(vec3 d, float lod) {
+>     float w = sp.atmoFlags.z;
+>     if (w <= 0.0) return textureLod(prefilteredMap, d, lod).rgb;
+>     if (w >= 1.0) return textureLod(prefilteredMapB, d, lod).rgb;
+>     return mix(textureLod(prefilteredMap, d, lod).rgb, textureLod(prefilteredMapB, d, lod).rgb, w);
+> }
+> ```
+>
+>   Replace the seven reads with the helpers. The sky pixel at line 339 already blends with `atmoFlags.z` for the
+>   procedural sky; read that block before changing it, so the sky is not blended twice.
+>
+> **4. Lightning.**
+>
+> ```cpp
+> struct LightningParams { float perMinute = 2.0f; float minIntensity = 0.6f; float flashS = 0.05f; float gapS = 1.0f; };
+> struct LightningState  { float flashLeft = 0.0f; float quiet = 0.0f; float azimuth = 0.0f; };
+>
+> // u01 and uAz are uniform samples in [0,1) from the caller. Pure: state in, state out.
+> inline LightningState lightning_step(LightningState s, const LightningParams& p, float dt, float intensity, float u01,
+>                                      float uAz) {
+>     s.flashLeft = std::max(s.flashLeft - dt, 0.0f);
+>     s.quiet     = std::max(s.quiet - dt, 0.0f);
+>     const bool strike = intensity >= p.minIntensity && s.quiet <= 0.0f && u01 < p.perMinute / 60.0f * dt;
+>     if (strike) s = {p.flashS, p.gapS, uAz * 2.0f * util::units::kPi};
+>     return s;
+> }
+> ```
+>
+> In `WeatherController`, after the sun is computed and while `flashLeft > 0`: direction from the azimuth at about
+> 50 degrees elevation (the file's `sun_dir_from_az_el` does this), colour about `(0.8, 0.87, 1.0)`, a `flashLux`
+> tunable in place of `m_sunLux`, and `m_skyNits` times a second tunable. `flashS = 0.05` is three frames at
+> 60 fps; clamp it to at least two frame times. `gapS = 1` keeps flashes under three per second, the usual
+> photosensitivity limit, and the effect needs an off switch in the settings. Thunder waits for task 28.
+>
+> **5. Tunables.** Lines in `src/debug/Tunables.def` for the five rate parameters, `lightningPerMinute`,
+> `lightningLux` and `lightningSkyMul`; `rainSkyFadeSeconds` exists. Append them to `docs/rain/tuning-notes.md`.
 
 ## Alternatives and trade-offs
 
@@ -349,7 +357,12 @@ one weight**: one number drives the sky, the cubes, the sun and the exposure, so
 - A high flash direction exercises the shadow cascades far from where the sun usually sits. If the near road
   goes black, lower the elevation and write it down.
 
+> [!question] Interview nugget: IMC
+> "$\ln R$ is normal with mean $\mu$. Is the mean rain rate $e^{\mu}$? If not, what is it?" Tuning `meanMmH` by hand and watching the average come out high is how this sticks.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [Probability, Statistics and Random Processes (Pishro-Nik)](https://www.probabilitycourse.com/), [3Blue1Brown: differential equations](https://www.3blue1brown.com/topics/differential-equations), [&lt;random&gt;](https://en.cppreference.com/w/cpp/numeric/random), [std::normal_distribution](https://en.cppreference.com/w/cpp/numeric/random/normal_distribution)
 
 - Rain guide, chapter 4 "The air", section "The sky and the weather over time":
   [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf); source [tex/s4.tex](../../docs/rain/guide/tex/s4.tex).
@@ -365,3 +378,10 @@ one weight**: one number drives the sky, the cubes, the sun and the exposure, so
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

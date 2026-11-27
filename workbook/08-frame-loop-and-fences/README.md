@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `Renderer_Frame.cpp` at line 119 and list every call between the fence reset (122) and the submit (166)
+> - [ ] **Measure:** save a one-minute validation log and count the `Semaphore`, `Fence` and `AcquireNextImage` lines
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** a frame loop where nothing that can throw sits between the fence reset and the submit, plus safe resize
+> - [ ] **Done-check:** a test throw at frame 100 no longer leaves an unsignalled fence
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Every frame the program does the same five things: wait for an old frame to finish, borrow a screen image, write
@@ -121,159 +131,157 @@ and its semaphore, for longer than one CPU frame. Swish already does this ([`Syn
    that stage, so the image's layout change waits too?
 5. If `vkQueueSubmit` itself fails after the fence was reset, can you recover? Should you try?
 
+> [!question] Interview nugget: NVIDIA, AMD
+> "Why are fences counted per frame in flight but render-finished semaphores per swapchain image?" You only feel that asymmetry after you have read the present path yourself.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - `Renderer::drawFrame`, [`Renderer_Frame.cpp:119-166`](../../src/renderer/Renderer/Renderer_Frame.cpp).
+> - `submitFrame` wait stages, lines 82-83.
+> - `handlePresent`, line 112, for the resize flag. `Window::wasResized` in
+>   [`Window.h:38`](../../src/core/Window/Window.h).
+> - `Renderer::recreateSwapchain`, [`Renderer.cpp:217`](../../src/renderer/Renderer/Renderer.cpp), and `init`
+>   at 56-58.
+> - The composite pass dependency: `makePass` in
+>   [`PostProcessManager_Passes.cpp:19-36`](../../src/renderer/PostProcessManager/PostProcessManager_Passes.cpp).
+> - Extents: [`PostProcessManager.cpp:28-30`](../../src/renderer/PostProcessManager/PostProcessManager.cpp) and
+>   80-82. `scaleExtent` at 201.
 
-- `Renderer::drawFrame`, [`Renderer_Frame.cpp:119-166`](../../src/renderer/Renderer/Renderer_Frame.cpp).
-- `submitFrame` wait stages, lines 82-83.
-- `handlePresent`, line 112, for the resize flag. `Window::wasResized` in
-  [`Window.h:38`](../../src/core/Window/Window.h).
-- `Renderer::recreateSwapchain`, [`Renderer.cpp:217`](../../src/renderer/Renderer/Renderer.cpp), and `init`
-  at 56-58.
-- The composite pass dependency: `makePass` in
-  [`PostProcessManager_Passes.cpp:19-36`](../../src/renderer/PostProcessManager/PostProcessManager_Passes.cpp).
-- Extents: [`PostProcessManager.cpp:28-30`](../../src/renderer/PostProcessManager/PostProcessManager.cpp) and
-  80-82. `scaleExtent` at 201.
+> [!hint]- Hint 2: the approach
+>
+> Work in this order, one change at a time.
+>
+> 1. Move the fence reset down to just above the submit. That alone fixes the "waits for ever" half.
+> 2. Now think about the other half. After acquire, you hold an image and a signalled semaphore. If recording
+>    throws you cannot simply try again next frame: acquiring with a semaphore that is already signalled is not
+>    allowed. The cheap recovery is to throw the swapchain away. `recreateSwapchain` already waits for idle and
+>    rebuilds; destroying the swapchain gives back the image. The semaphore for that frame slot must be rebuilt
+>    too. `SyncObjects` has no call for that yet, so you add one.
+> 3. Add the early resize check between the fence wait and the acquire. Nothing is acquired yet, so returning is
+>    free.
+> 4. Narrow the wait stage. Confirm the composite pass's external dependency names the same stage (it does today).
+> 5. Write one small function that turns a render size and a divisor into a size that is never zero. Call it from
+>    both places in `PostProcessManager`. Loop on `waitEvents` in `init` the way `recreateSwapchain` does.
+> 6. In `recreateSwapchain`, after the new swapchain exists, give the camera the new aspect and keep its other
+>    three values.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The hard part is the window between acquire and submit. A sketch of the shape:
+>
+> ```cpp
+> auto imageIndex = acquireImage();
+> if (!imageIndex) return;  // fence untouched: next frame's wait still passes
+>
+> try {
+>     m_commandManager->resetBuffer(m_currentFrame);  // safe: this slot's fence was waited above
+>     // ... debug UI, apply_debug_params, pass CPU work, camera UBO ...
+>     recordCommandBuffer(m_currentFrame, *imageIndex);
+> } catch (...) {
+>     // We hold an acquired image and a signalled imageAvailable semaphore, and will not submit.
+>     // Drop both, leave the fence signalled, and let the caller decide what to do with the error.
+>     abandon_acquired_frame();  // you write this: see the Solution
+>     throw;
+> }
+>
+> // Point of no return. Nothing between these two lines may throw.
+> m_syncObjects->resetFence(m_device->getDevice(), m_currentFrame);
+> submitFrame(*imageIndex);
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: AMD, Google
+> "You acquired an image, then recording threw. Can you just acquire again next frame with the same semaphore? Why not?" Pasted code hides this case; you only meet it if you broke the loop yourself.
 
-Work in this order, one change at a time.
-
-1. Move the fence reset down to just above the submit. That alone fixes the "waits for ever" half.
-2. Now think about the other half. After acquire, you hold an image and a signalled semaphore. If recording
-   throws you cannot simply try again next frame: acquiring with a semaphore that is already signalled is not
-   allowed. The cheap recovery is to throw the swapchain away. `recreateSwapchain` already waits for idle and
-   rebuilds; destroying the swapchain gives back the image. The semaphore for that frame slot must be rebuilt
-   too. `SyncObjects` has no call for that yet, so you add one.
-3. Add the early resize check between the fence wait and the acquire. Nothing is acquired yet, so returning is
-   free.
-4. Narrow the wait stage. Confirm the composite pass's external dependency names the same stage (it does today).
-5. Write one small function that turns a render size and a divisor into a size that is never zero. Call it from
-   both places in `PostProcessManager`. Loop on `waitEvents` in `init` the way `recreateSwapchain` does.
-6. In `recreateSwapchain`, after the new swapchain exists, give the camera the new aspect and keep its other
-   three values.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The hard part is the window between acquire and submit. A sketch of the shape:
-
-```cpp
-auto imageIndex = acquireImage();
-if (!imageIndex) return;  // fence untouched: next frame's wait still passes
-
-try {
-    m_commandManager->resetBuffer(m_currentFrame);  // safe: this slot's fence was waited above
-    // ... debug UI, apply_debug_params, pass CPU work, camera UBO ...
-    recordCommandBuffer(m_currentFrame, *imageIndex);
-} catch (...) {
-    // We hold an acquired image and a signalled imageAvailable semaphore, and will not submit.
-    // Drop both, leave the fence signalled, and let the caller decide what to do with the error.
-    abandon_acquired_frame();  // you write this: see the Solution
-    throw;
-}
-
-// Point of no return. Nothing between these two lines may throw.
-m_syncObjects->resetFence(m_device->getDevice(), m_currentFrame);
-submitFrame(*imageIndex);
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. `abandon_acquired_frame`, `recreateImageAvailable`, `derived_dim` and `aspect_ratio`
-are new names; none exists today.
-
-**1. The loop** (`Renderer_Frame.cpp`). Hint 3 is the body. Add the early resize check and narrow the stage:
-
-```cpp
-    // after waitForFence and the existing SWISH_DEBUG_UI block (SSAA apply, hot reload, profiler collect):
-    // Resize seen by the window: rebuild now, while nothing is acquired and no frame of this slot is in flight.
-    if (m_window->wasResized()) {
-        recreateSwapchain();  // clears the flag
-        return;
-    }
-
-    // submitFrame: only the composite (and HUD) pass writes the swapchain image, and only as a colour attachment.
-    VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-```
-
-Why move the reset and not the work: the CPU work could run before the acquire, but it advances state
-(auto-exposure, TAA jitter, an ImGui frame) for a frame that may then be skipped. One moved line is smaller.
-
-**2. Recovery** (`Renderer.cpp` and `SyncObjects`):
-
-```cpp
-// SyncObjects.cpp: a binary semaphore that was signalled and never waited on cannot be reused. Replace it.
-void SyncObjects::recreateImageAvailable(VkDevice device, uint32_t frameIndex) {
-    vkDestroySemaphore(device, m_imageAvailable[frameIndex], nullptr);
-    m_imageAvailable[frameIndex] = createBinarySemaphore(device);
-}
-
-// Renderer.cpp
-void Renderer::abandon_acquired_frame() {
-    recreateSwapchain();  // waits for idle, destroys the swapchain (which returns the acquired image), rebuilds
-    m_syncObjects->recreateImageAvailable(m_device->getDevice(), m_currentFrame);
-}
-```
-
-`recreateSwapchain` returns early if the window is closing (line 226); that is fine, shutdown follows. If
-`vkQueueSubmit` fails after the reset, the device is almost certainly lost. Treat that as fatal; do not add
-recovery for it.
-
-**3. Extents and aspect** (pure helpers, `RendererConfig.h`; `<algorithm>` for `std::max`):
-
-```cpp
-// A divided render-target dimension that is never zero (VUID-VkImageCreateInfo-extent-00944).
-[[nodiscard]] constexpr u32 derived_dim(u32 full, u32 divisor) noexcept { return std::max(1u, full / divisor); }
-
-// Width over height, safe for a minimised (0-high) window.
-[[nodiscard]] constexpr float aspect_ratio(u32 width, u32 height) noexcept {
-    return static_cast<float>(width) / static_cast<float>(std::max(1u, height));
-}
-
-// PostProcessManager.cpp: one private function, called from init() and recreate().
-void PostProcessManager::computeExtents(VkExtent2D swap) {
-    m_swapExtent    = swap;
-    m_renderExtent  = scaleExtent(swap);
-    m_bloomExtent   = {derived_dim(m_renderExtent.width, 4), derived_dim(m_renderExtent.height, 4)};
-    m_aoExtent      = {derived_dim(m_renderExtent.width, 2), derived_dim(m_renderExtent.height, 2)};
-    m_godraysExtent = m_aoExtent;
-}
-
-// Renderer::recreateSwapchain, after m_swapchain->init(...):
-if (m_camera) {
-    const VkExtent2D e = m_swapchain->getExtent();
-    // Keep fov/near/far as they are now (the cockpit FOV kick changes fov every frame).
-    m_camera->set_perspective(m_camera->get_fov(), aspect_ratio(e.width, e.height), m_camera->get_near(),
-                              m_camera->get_far());
-}
-```
-
-In `Renderer::init`, copy the `while (width == 0 || height == 0)` loop from `recreateSwapchain` above the
-`m_swapchain->init` call. In `AppInit.cpp` replace the three divisions with `aspect_ratio(...)`.
-
-**4. Test** (append to `tests/utils/test_renderer_RendererConfig.cpp`):
-
-```cpp
-static_assert(derived_dim(3, 4) == 1 && derived_dim(1920, 4) == 480);
-
-TEST_CASE("derived extents never reach zero", "[renderer]") {
-    for (u32 v = 0; v < 9; ++v) CHECK(derived_dim(v, 4) >= 1);
-    CHECK(aspect_ratio(1920, 0) == 1920.0f);  // finite, not inf
-    CHECK(aspect_ratio(1600, 900) > 1.77f);
-}
-```
-
-Not done here: VK-06 part 3 (a changed swapchain *format* on a monitor move). The cheap guard is to remember the
-format in `PostProcessManager` and throw a clear error if `recreate` sees a different one.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. `abandon_acquired_frame`, `recreateImageAvailable`, `derived_dim` and `aspect_ratio`
+> are new names; none exists today.
+>
+> **1. The loop** (`Renderer_Frame.cpp`). Hint 3 is the body. Add the early resize check and narrow the stage:
+>
+> ```cpp
+>     // after waitForFence and the existing SWISH_DEBUG_UI block (SSAA apply, hot reload, profiler collect):
+>     // Resize seen by the window: rebuild now, while nothing is acquired and no frame of this slot is in flight.
+>     if (m_window->wasResized()) {
+>         recreateSwapchain();  // clears the flag
+>         return;
+>     }
+>
+>     // submitFrame: only the composite (and HUD) pass writes the swapchain image, and only as a colour attachment.
+>     VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
+> ```
+>
+> Why move the reset and not the work: the CPU work could run before the acquire, but it advances state
+> (auto-exposure, TAA jitter, an ImGui frame) for a frame that may then be skipped. One moved line is smaller.
+>
+> **2. Recovery** (`Renderer.cpp` and `SyncObjects`):
+>
+> ```cpp
+> // SyncObjects.cpp: a binary semaphore that was signalled and never waited on cannot be reused. Replace it.
+> void SyncObjects::recreateImageAvailable(VkDevice device, uint32_t frameIndex) {
+>     vkDestroySemaphore(device, m_imageAvailable[frameIndex], nullptr);
+>     m_imageAvailable[frameIndex] = createBinarySemaphore(device);
+> }
+>
+> // Renderer.cpp
+> void Renderer::abandon_acquired_frame() {
+>     recreateSwapchain();  // waits for idle, destroys the swapchain (which returns the acquired image), rebuilds
+>     m_syncObjects->recreateImageAvailable(m_device->getDevice(), m_currentFrame);
+> }
+> ```
+>
+> `recreateSwapchain` returns early if the window is closing (line 226); that is fine, shutdown follows. If
+> `vkQueueSubmit` fails after the reset, the device is almost certainly lost. Treat that as fatal; do not add
+> recovery for it.
+>
+> **3. Extents and aspect** (pure helpers, `RendererConfig.h`; `<algorithm>` for `std::max`):
+>
+> ```cpp
+> // A divided render-target dimension that is never zero (VUID-VkImageCreateInfo-extent-00944).
+> [[nodiscard]] constexpr u32 derived_dim(u32 full, u32 divisor) noexcept { return std::max(1u, full / divisor); }
+>
+> // Width over height, safe for a minimised (0-high) window.
+> [[nodiscard]] constexpr float aspect_ratio(u32 width, u32 height) noexcept {
+>     return static_cast<float>(width) / static_cast<float>(std::max(1u, height));
+> }
+>
+> // PostProcessManager.cpp: one private function, called from init() and recreate().
+> void PostProcessManager::computeExtents(VkExtent2D swap) {
+>     m_swapExtent    = swap;
+>     m_renderExtent  = scaleExtent(swap);
+>     m_bloomExtent   = {derived_dim(m_renderExtent.width, 4), derived_dim(m_renderExtent.height, 4)};
+>     m_aoExtent      = {derived_dim(m_renderExtent.width, 2), derived_dim(m_renderExtent.height, 2)};
+>     m_godraysExtent = m_aoExtent;
+> }
+>
+> // Renderer::recreateSwapchain, after m_swapchain->init(...):
+> if (m_camera) {
+>     const VkExtent2D e = m_swapchain->getExtent();
+>     // Keep fov/near/far as they are now (the cockpit FOV kick changes fov every frame).
+>     m_camera->set_perspective(m_camera->get_fov(), aspect_ratio(e.width, e.height), m_camera->get_near(),
+>                               m_camera->get_far());
+> }
+> ```
+>
+> In `Renderer::init`, copy the `while (width == 0 || height == 0)` loop from `recreateSwapchain` above the
+> `m_swapchain->init` call. In `AppInit.cpp` replace the three divisions with `aspect_ratio(...)`.
+>
+> **4. Test** (append to `tests/utils/test_renderer_RendererConfig.cpp`):
+>
+> ```cpp
+> static_assert(derived_dim(3, 4) == 1 && derived_dim(1920, 4) == 480);
+>
+> TEST_CASE("derived extents never reach zero", "[renderer]") {
+>     for (u32 v = 0; v < 9; ++v) CHECK(derived_dim(v, 4) >= 1);
+>     CHECK(aspect_ratio(1920, 0) == 1920.0f);  // finite, not inf
+>     CHECK(aspect_ratio(1600, 900) > 1.77f);
+> }
+> ```
+>
+> Not done here: VK-06 part 3 (a changed swapchain *format* on a monitor move). The cheap guard is to remember the
+> format in `PostProcessManager` and throw a clear error if `recreate` sees a different one.
 
 ## Alternatives and trade-offs
 
@@ -305,6 +313,7 @@ one function instead of two copies, as with `Tunables.def` and `RoadParams.h`. S
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan guide: synchronization](https://docs.vulkan.org/guide/latest/synchronization.html), [guide: WSI](https://docs.vulkan.org/guide/latest/wsi.html), [vkWaitForFences](https://docs.vulkan.org/refpages/latest/refpages/source/vkWaitForFences.html), [vkAcquireNextImageKHR](https://docs.vulkan.org/refpages/latest/refpages/source/vkAcquireNextImageKHR.html)
 - Audit: [VK-21](../../docs/audit/vulkan-and-gpu/README.md#21-rendererdrawframe-resets-fence-before-throwing-work-and-stalls-geometry-on-swapchain-acquire),
   [VK-05](../../docs/audit/vulkan-and-gpu/README.md#5-small-window-resizes-create-zero-pixel-images-and-crash),
   [VK-06](../../docs/audit/vulkan-and-gpu/README.md#6-window-resize-never-updates-camera-aspect-ratio-or-swapchain-format)
@@ -318,3 +327,10 @@ one function instead of two copies, as with `Tunables.def` and `RoadParams.h`. S
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

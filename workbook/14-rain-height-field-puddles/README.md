@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `shaders/common/puddle.glsl` at line 19, then list every caller of `puddleAmount` and `puddle_amount`
+> - [ ] **Measure:** screenshots at rain 0, 0.35 and 1.0 after 60 s of rain (chase and hood, noon and midnight), plus one 60 s after rain stops
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** a road height and a water level, so the shared puddle mask comes from water depth
+> - [ ] **Done-check:** at rain 0.35, water shows as thin strips in the wheel tracks before any wide patch
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Today the puddles are blobs from a random pattern. They sit anywhere, like spilled paint. Real water behaves like
@@ -98,185 +108,184 @@ rain continues, and the hydroplane spots line up with visible pools."
 5. Should puddles "nest" (the wet area at a low water level is always inside the wet area at a higher level)?
    Why does the height-field model give that for free, and does the old noise threshold?
 
+> [!question] Interview nugget: Two Sigma, D. E. Shaw
+> "Wetness follows $\dot w = k\,(i - w)$ with $k = 0.08$ per second, stepped by explicit Euler. What is the time constant, and at what step size does it overshoot?" Read the three lines in `RainSystem::step` yourself and the answer is arithmetic.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The mask: `shaders/common/puddle.glsl` line 19.
+> - Its consumers: `shaders/lighting.frag` 407-419, `shaders/ssr.frag` 72, `src/scene/Entity/WetGrip.h` 111 and 142.
+> - The rut and where it is packed: `shaders/common/ruts.glsl` 21, `shaders/gbuffer.frag` 165.
+> - The wetness integrator: `src/renderer/RainSystem/RainSystem.cpp` 117.
+> - How the car could know its lateral offset: `CorridorAlignment::project` in
+>   `src/scene/Corridor/CorridorAlignment.h` line 142.
+> - The test to imitate: `tests/test_road_params.cpp` line 115.
+> - The listing to adapt: rain guide chapter 5, "A road height field and the water on it".
 
-- The mask: `shaders/common/puddle.glsl` line 19.
-- Its consumers: `shaders/lighting.frag` 407-419, `shaders/ssr.frag` 72, `src/scene/Entity/WetGrip.h` 111 and 142.
-- The rut and where it is packed: `shaders/common/ruts.glsl` 21, `shaders/gbuffer.frag` 165.
-- The wetness integrator: `src/renderer/RainSystem/RainSystem.cpp` 117.
-- How the car could know its lateral offset: `CorridorAlignment::project` in
-  `src/scene/Corridor/CorridorAlignment.h` line 142.
-- The test to imitate: `tests/test_road_params.cpp` line 115.
-- The listing to adapt: rain guide chapter 5, "A road height field and the water on it".
+> [!hint]- Hint 2: the approach
+>
+> Write the height as a sum of four terms: crown, rut, patch, grain. Then write the level **relative to the
+> crown**, so it follows the cross-fall. When you subtract, the crown term cancels. That is the trick: the depth no
+> longer needs the lateral offset, only the rut value (already in the road tag), the world position and the
+> accumulated wetness. It is an artistic cheat (real water would run to the kerb) and it is what keeps rut puddles.
+>
+> Order of work:
+>
+> 1. Put the constants in the task 04 header. Nothing else yet.
+> 2. Write the GLSL depth function next to `puddleAmount`. Keep `puddleAmount`'s name and signature for now and
+>    add the rut as a parameter, so call sites change by one argument.
+> 3. Swap `lighting.frag` to it. Remove the separate `rutWater` branch, since the rut is now inside the height.
+>    Look at the picture.
+> 4. Swap `ssr.frag`. Check mirrors and pools coincide.
+> 5. Port to C++. Write the grid test first, then the port.
+> 6. Give the CPU a rut value. Start with 0 (pools only where patches are low) and confirm the test. Then wire the
+>    real rut from the corridor projection.
+> 7. Last: the roof gate from task 13 on the level.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The cancellation, written out. Heights in millimetres, $|y|$ the lateral offset in metres:
+>
+> $$z = -20\,|y| \;-\; 6\,r \;+\; 3\,(n_1 - \tfrac12) \;+\; 0.8\,(n_2 - \tfrac12), \qquad
+> \ell = -20\,|y| \;-\; 7 \;+\; 9\,w_\text{acc}$$
+>
+> $$d = \max\bigl(0,\; 9\,w_\text{acc} - 7 + 6\,r - 3\,(n_1 - \tfrac12) - 0.8\,(n_2 - \tfrac12)\bigr)$$
+>
+> ```glsl
+> // r = rut 0..1 (decoded road tag), wetAcc = integrated wetness 0..1. Returns millimetres.
+> float waterDepthMm(vec2 worldXZ, float rut, float wetAcc) {
+>     vec2  p     = worldXZ * kPatchFreq;                    // same 7.7 m cells as the old mask
+>     float patch = puddleNoise(p) * 0.65 + puddleNoise(p * 2.7 + 11.0) * 0.35;
+>     float grain = puddleNoise(worldXZ * kGrainFreq);
+>     float level = kLevelDryMm + kFillMm * wetAcc;          // crown already cancelled
+>     float z     = -kRutDepthMm * rut + kPatchMm * (patch - 0.5) + kGrainMm * (grain - 0.5);
+>     return max(0.0, level - z);
+> }
+> ```
+>
+> Check by hand: dry ($w = 0$), deepest rut ($r = 1$), lowest patch: $-7 + 6 + 1.5 + 0.4 = 0.9$ mm. So with these
+> numbers a dry road would still hold water in its deepest spot. Either lower $\ell_0$ or multiply the result by a
+> wetness gate. Decide which and say why.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Citadel Securities, IMC
+> "Your GPU and CPU copies of the same hash disagree in the last bit. Why does `fract(sin(x) * 43758.5453)` amplify that, and how do you test parity?" You only learn where float error enters if you write the parity test and watch it fail.
 
-Write the height as a sum of four terms: crown, rut, patch, grain. Then write the level **relative to the
-crown**, so it follows the cross-fall. When you subtract, the crown term cancels. That is the trick: the depth no
-longer needs the lateral offset, only the rut value (already in the road tag), the world position and the
-accumulated wetness. It is an artistic cheat (real water would run to the kerb) and it is what keeps rut puddles.
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. File and constant names for the task 04 header are placeholders: use the names you chose.
+>
+> **Shared constants** (in the task 04 header, readable by both languages):
+>
+> ```c
+> // Road water model. Heights in millimetres, frequencies per WU.
+> #define SWISH_WATER_PATCH_FREQ   0.00013   // ~7.7 m cells (unchanged from puddle.glsl)
+> #define SWISH_WATER_GRAIN_FREQ   0.009     // ~0.11 m aggregate texture
+> #define SWISH_WATER_RUT_MM       6.0
+> #define SWISH_WATER_PATCH_MM     3.0
+> #define SWISH_WATER_GRAIN_MM     0.8
+> #define SWISH_WATER_LEVEL_DRY_MM (-9.0)    // below the deepest point (6 + 1.5 + 0.4 = 7.9): dry road holds nothing
+> #define SWISH_WATER_FILL_MM      11.0      // rise at wetAcc = 1
+> #define SWISH_WATER_COVER_MM     4.0       // puddleCoverage slider: +-2 mm around its 0.5 default
+> #define SWISH_WATER_FILM_MM      0.5       // film mask saturates here
+> #define SWISH_WATER_POOL_MM      3.0       // pool mask saturates here
+> #define SWISH_WATER_TREAD_MM     3.0       // water depth a tread can clear
+> ```
+>
+> Why `LEVEL_DRY` is -9 and not the guide's -7: the hand check in Hint 3. A level below the lowest point makes
+> "dry means no water" a property of the model instead of an extra gate.
+>
+> **GLSL** (`shaders/common/puddle.glsl`, replacing the body of `puddleAmount`):
+>
+> ```glsl
+> float waterDepthMm(vec2 worldXZ, float rut, float wetAcc, float coverage) {
+>     vec2  p     = worldXZ * SWISH_WATER_PATCH_FREQ;
+>     float patch = puddleNoise(p) * 0.65 + puddleNoise(p * 2.7 + 11.0) * 0.35;
+>     float grain = puddleNoise(worldXZ * SWISH_WATER_GRAIN_FREQ);
+>     float level = SWISH_WATER_LEVEL_DRY_MM + SWISH_WATER_FILL_MM * wetAcc
+>                 + SWISH_WATER_COVER_MM * (coverage - 0.5);
+>     float z     = -SWISH_WATER_RUT_MM * rut + SWISH_WATER_PATCH_MM * (patch - 0.5)
+>                 + SWISH_WATER_GRAIN_MM * (grain - 0.5);
+>     return max(0.0, level - z);
+> }
+> float waterFilm(float depthMm) { return smoothstep(0.0, SWISH_WATER_FILM_MM, depthMm); }
+> float waterPool(float depthMm) { return smoothstep(SWISH_WATER_FILM_MM, SWISH_WATER_POOL_MM, depthMm); }
+>
+> // Kept so call sites change by two arguments. road = the G-buffer road tag (>= 0.5 means asphalt).
+> float puddleAmount(vec2 worldXZ, float coverage, float road, float wetAcc) {
+>     if (coverage <= 0.0 || road < 0.5 || wetAcc <= 0.0) return 0.0;
+>     float rut = clamp((road - 0.55) / 0.45, 0.0, 1.0);     // same decode lighting.frag uses today
+>     return waterPool(waterDepthMm(worldXZ, rut, wetAcc, coverage));
+> }
+> ```
+>
+> In `lighting.frag` (around 407-419): call `puddleAmount(fragWorldPos.xz, SP_PUDDLE_COVERAGE, road, wetness * skyOpen)`
+> where `skyOpen` is the roof test from task 13 (use its real name). Delete the `* smoothstep(0.05, 0.5, wetness)`
+> factor and the `max(puddle, rutWater)` line: both are now inside the depth. Keep `SP_RUT_ROUGHNESS` only if you
+> still want ruts glossier than patches; otherwise retire `rutWater` and its two tunables in a later clean-up.
+> `ssr.frag` line 72 gets the same call. Coverage 0 still means "puddles off", so the debug toggle keeps working.
+>
+> **C++** (`src/scene/Entity/WetGrip.h`, replacing `puddle_amount` and `film_over_tread`):
+>
+> ```cpp
+> // Mirrors waterDepthMm() in shaders/common/puddle.glsl. rut in [0,1]; pass 0 when the lateral offset is unknown.
+> inline float water_depth_mm(float worldX, float worldZ, float rut, float wetAcc, float coverage) {
+>     const float px    = worldX * SWISH_WATER_PATCH_FREQ;
+>     const float pz    = worldZ * SWISH_WATER_PATCH_FREQ;
+>     const float patch = puddle_noise(px, pz) * 0.65f + puddle_noise(px * 2.7f + 11.0f, pz * 2.7f + 11.0f) * 0.35f;
+>     const float grain = puddle_noise(worldX * SWISH_WATER_GRAIN_FREQ, worldZ * SWISH_WATER_GRAIN_FREQ);
+>     const float level = SWISH_WATER_LEVEL_DRY_MM + SWISH_WATER_FILL_MM * wetAcc +
+>                         SWISH_WATER_COVER_MM * (coverage - 0.5f);
+>     const float z = -SWISH_WATER_RUT_MM * rut + SWISH_WATER_PATCH_MM * (patch - 0.5f) +
+>                     SWISH_WATER_GRAIN_MM * (grain - 0.5f);
+>     return std::max(0.0f, level - z);
+> }
+>
+> inline float water_pool(float depthMm) {
+>     const float t = std::clamp((depthMm - SWISH_WATER_FILM_MM) / (SWISH_WATER_POOL_MM - SWISH_WATER_FILM_MM), 0.0f, 1.0f);
+>     return t * t * (3.0f - 2.0f * t);
+> }
+>
+> // Now a real ratio: water depth over the depth a tread can clear. >= 1 opens the hydroplane gate.
+> inline float film_over_tread(float worldX, float worldZ, float wetness, float rut = 0.0f) {
+>     if (wetness <= 0.0f) return 0.0f;  // dry stays exactly inert (the HARD INVARIANT above)
+>     return water_depth_mm(worldX, worldZ, rut, wetness, kPuddleCoveragePhysics) / SWISH_WATER_TREAD_MM;
+> }
+> ```
+>
+> `puddle_amount(x, z, coverage)` has one more caller, `App.cpp` line 402. Keep a thin wrapper
+> `water_pool(water_depth_mm(...))` for it so the spray keeps compiling.
+>
+> **The rut on the CPU.** `rutAmount` needs the lateral offset and arc length. Port it to C++ beside
+> `puddle_noise` (same constants, from the shared header), then get `(s, lateral)` for the car from
+> `CorridorAlignment::project` (`CorridorAlignment.h` line 142). I did not open the code that owns the alignment
+> at run time; find where the car's station is already tracked (`CorridorDriver` is named in `scripts/arch/snap.sh`)
+> and pass the rut in from there. Do not make `CarEntity` search the corridor itself.
+>
+> **Tests** (`tests/test_car_physics.cpp`, tags `[car][wet][puddle]`):
+>
+> ```cpp
+> TEST_CASE("water_depth_mm matches the reference table", "[car][wet][puddle]") {
+>     // Table made once by an independent float32 port (a 20-line numpy script, pasted in a comment here).
+>     static constexpr float kRef[4][4] = {/* 16 values: x = 0, 2500, 5000, 7500 WU; z likewise; rut 0.5, wet 0.7 */};
+>     for (int i = 0; i < 4; ++i)
+>         for (int j = 0; j < 4; ++j)
+>             CHECK(water_depth_mm(2500.0f * i, 2500.0f * j, 0.5f, 0.7f, 0.501f) == Approx(kRef[i][j]).margin(1e-3));
+> }
+> TEST_CASE("pools nest as the level rises and vanish when dry", "[car][wet][puddle]") {
+>     for (float x = 0; x < 40000; x += 937) for (float z = 0; z < 40000; z += 1013) {
+>         CHECK(water_depth_mm(x, z, 1.0f, 0.0f, 0.501f) == 0.0f);
+>         CHECK(water_depth_mm(x, z, 0.3f, 0.4f, 0.501f) <= water_depth_mm(x, z, 0.3f, 0.8f, 0.501f));
+>         CHECK(water_depth_mm(x, z, 0.0f, 0.6f, 0.501f) <= water_depth_mm(x, z, 1.0f, 0.6f, 0.501f));
+>     }
+> }
+> ```
+>
+> The margin is 1e-3 mm, not exact equality, because `fract(sin(x) * 43758.5453)` is sensitive to the last bit of
+> `sin`. Keep sample coordinates small for the same reason. The existing tests at lines 936-990 assert things about
+> the old mask (for example "a shoreline never planes"); rewrite them as statements about depth.
 
-Order of work:
-
-1. Put the constants in the task 04 header. Nothing else yet.
-2. Write the GLSL depth function next to `puddleAmount`. Keep `puddleAmount`'s name and signature for now and
-   add the rut as a parameter, so call sites change by one argument.
-3. Swap `lighting.frag` to it. Remove the separate `rutWater` branch, since the rut is now inside the height.
-   Look at the picture.
-4. Swap `ssr.frag`. Check mirrors and pools coincide.
-5. Port to C++. Write the grid test first, then the port.
-6. Give the CPU a rut value. Start with 0 (pools only where patches are low) and confirm the test. Then wire the
-   real rut from the corridor projection.
-7. Last: the roof gate from task 13 on the level.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The cancellation, written out. Heights in millimetres, $|y|$ the lateral offset in metres:
-
-$$z = -20\,|y| \;-\; 6\,r \;+\; 3\,(n_1 - \tfrac12) \;+\; 0.8\,(n_2 - \tfrac12), \qquad
-\ell = -20\,|y| \;-\; 7 \;+\; 9\,w_\text{acc}$$
-
-$$d = \max\bigl(0,\; 9\,w_\text{acc} - 7 + 6\,r - 3\,(n_1 - \tfrac12) - 0.8\,(n_2 - \tfrac12)\bigr)$$
-
-```glsl
-// r = rut 0..1 (decoded road tag), wetAcc = integrated wetness 0..1. Returns millimetres.
-float waterDepthMm(vec2 worldXZ, float rut, float wetAcc) {
-    vec2  p     = worldXZ * kPatchFreq;                    // same 7.7 m cells as the old mask
-    float patch = puddleNoise(p) * 0.65 + puddleNoise(p * 2.7 + 11.0) * 0.35;
-    float grain = puddleNoise(worldXZ * kGrainFreq);
-    float level = kLevelDryMm + kFillMm * wetAcc;          // crown already cancelled
-    float z     = -kRutDepthMm * rut + kPatchMm * (patch - 0.5) + kGrainMm * (grain - 0.5);
-    return max(0.0, level - z);
-}
-```
-
-Check by hand: dry ($w = 0$), deepest rut ($r = 1$), lowest patch: $-7 + 6 + 1.5 + 0.4 = 0.9$ mm. So with these
-numbers a dry road would still hold water in its deepest spot. Either lower $\ell_0$ or multiply the result by a
-wetness gate. Decide which and say why.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. File and constant names for the task 04 header are placeholders: use the names you chose.
-
-**Shared constants** (in the task 04 header, readable by both languages):
-
-```c
-// Road water model. Heights in millimetres, frequencies per WU.
-#define SWISH_WATER_PATCH_FREQ   0.00013   // ~7.7 m cells (unchanged from puddle.glsl)
-#define SWISH_WATER_GRAIN_FREQ   0.009     // ~0.11 m aggregate texture
-#define SWISH_WATER_RUT_MM       6.0
-#define SWISH_WATER_PATCH_MM     3.0
-#define SWISH_WATER_GRAIN_MM     0.8
-#define SWISH_WATER_LEVEL_DRY_MM (-9.0)    // below the deepest point (6 + 1.5 + 0.4 = 7.9): dry road holds nothing
-#define SWISH_WATER_FILL_MM      11.0      // rise at wetAcc = 1
-#define SWISH_WATER_COVER_MM     4.0       // puddleCoverage slider: +-2 mm around its 0.5 default
-#define SWISH_WATER_FILM_MM      0.5       // film mask saturates here
-#define SWISH_WATER_POOL_MM      3.0       // pool mask saturates here
-#define SWISH_WATER_TREAD_MM     3.0       // water depth a tread can clear
-```
-
-Why `LEVEL_DRY` is -9 and not the guide's -7: the hand check in Hint 3. A level below the lowest point makes
-"dry means no water" a property of the model instead of an extra gate.
-
-**GLSL** (`shaders/common/puddle.glsl`, replacing the body of `puddleAmount`):
-
-```glsl
-float waterDepthMm(vec2 worldXZ, float rut, float wetAcc, float coverage) {
-    vec2  p     = worldXZ * SWISH_WATER_PATCH_FREQ;
-    float patch = puddleNoise(p) * 0.65 + puddleNoise(p * 2.7 + 11.0) * 0.35;
-    float grain = puddleNoise(worldXZ * SWISH_WATER_GRAIN_FREQ);
-    float level = SWISH_WATER_LEVEL_DRY_MM + SWISH_WATER_FILL_MM * wetAcc
-                + SWISH_WATER_COVER_MM * (coverage - 0.5);
-    float z     = -SWISH_WATER_RUT_MM * rut + SWISH_WATER_PATCH_MM * (patch - 0.5)
-                + SWISH_WATER_GRAIN_MM * (grain - 0.5);
-    return max(0.0, level - z);
-}
-float waterFilm(float depthMm) { return smoothstep(0.0, SWISH_WATER_FILM_MM, depthMm); }
-float waterPool(float depthMm) { return smoothstep(SWISH_WATER_FILM_MM, SWISH_WATER_POOL_MM, depthMm); }
-
-// Kept so call sites change by two arguments. road = the G-buffer road tag (>= 0.5 means asphalt).
-float puddleAmount(vec2 worldXZ, float coverage, float road, float wetAcc) {
-    if (coverage <= 0.0 || road < 0.5 || wetAcc <= 0.0) return 0.0;
-    float rut = clamp((road - 0.55) / 0.45, 0.0, 1.0);     // same decode lighting.frag uses today
-    return waterPool(waterDepthMm(worldXZ, rut, wetAcc, coverage));
-}
-```
-
-In `lighting.frag` (around 407-419): call `puddleAmount(fragWorldPos.xz, SP_PUDDLE_COVERAGE, road, wetness * skyOpen)`
-where `skyOpen` is the roof test from task 13 (use its real name). Delete the `* smoothstep(0.05, 0.5, wetness)`
-factor and the `max(puddle, rutWater)` line: both are now inside the depth. Keep `SP_RUT_ROUGHNESS` only if you
-still want ruts glossier than patches; otherwise retire `rutWater` and its two tunables in a later clean-up.
-`ssr.frag` line 72 gets the same call. Coverage 0 still means "puddles off", so the debug toggle keeps working.
-
-**C++** (`src/scene/Entity/WetGrip.h`, replacing `puddle_amount` and `film_over_tread`):
-
-```cpp
-// Mirrors waterDepthMm() in shaders/common/puddle.glsl. rut in [0,1]; pass 0 when the lateral offset is unknown.
-inline float water_depth_mm(float worldX, float worldZ, float rut, float wetAcc, float coverage) {
-    const float px    = worldX * SWISH_WATER_PATCH_FREQ;
-    const float pz    = worldZ * SWISH_WATER_PATCH_FREQ;
-    const float patch = puddle_noise(px, pz) * 0.65f + puddle_noise(px * 2.7f + 11.0f, pz * 2.7f + 11.0f) * 0.35f;
-    const float grain = puddle_noise(worldX * SWISH_WATER_GRAIN_FREQ, worldZ * SWISH_WATER_GRAIN_FREQ);
-    const float level = SWISH_WATER_LEVEL_DRY_MM + SWISH_WATER_FILL_MM * wetAcc +
-                        SWISH_WATER_COVER_MM * (coverage - 0.5f);
-    const float z = -SWISH_WATER_RUT_MM * rut + SWISH_WATER_PATCH_MM * (patch - 0.5f) +
-                    SWISH_WATER_GRAIN_MM * (grain - 0.5f);
-    return std::max(0.0f, level - z);
-}
-
-inline float water_pool(float depthMm) {
-    const float t = std::clamp((depthMm - SWISH_WATER_FILM_MM) / (SWISH_WATER_POOL_MM - SWISH_WATER_FILM_MM), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
-}
-
-// Now a real ratio: water depth over the depth a tread can clear. >= 1 opens the hydroplane gate.
-inline float film_over_tread(float worldX, float worldZ, float wetness, float rut = 0.0f) {
-    if (wetness <= 0.0f) return 0.0f;  // dry stays exactly inert (the HARD INVARIANT above)
-    return water_depth_mm(worldX, worldZ, rut, wetness, kPuddleCoveragePhysics) / SWISH_WATER_TREAD_MM;
-}
-```
-
-`puddle_amount(x, z, coverage)` has one more caller, `App.cpp` line 402. Keep a thin wrapper
-`water_pool(water_depth_mm(...))` for it so the spray keeps compiling.
-
-**The rut on the CPU.** `rutAmount` needs the lateral offset and arc length. Port it to C++ beside
-`puddle_noise` (same constants, from the shared header), then get `(s, lateral)` for the car from
-`CorridorAlignment::project` (`CorridorAlignment.h` line 142). I did not open the code that owns the alignment
-at run time; find where the car's station is already tracked (`CorridorDriver` is named in `scripts/arch/snap.sh`)
-and pass the rut in from there. Do not make `CarEntity` search the corridor itself.
-
-**Tests** (`tests/test_car_physics.cpp`, tags `[car][wet][puddle]`):
-
-```cpp
-TEST_CASE("water_depth_mm matches the reference table", "[car][wet][puddle]") {
-    // Table made once by an independent float32 port (a 20-line numpy script, pasted in a comment here).
-    static constexpr float kRef[4][4] = {/* 16 values: x = 0, 2500, 5000, 7500 WU; z likewise; rut 0.5, wet 0.7 */};
-    for (int i = 0; i < 4; ++i)
-        for (int j = 0; j < 4; ++j)
-            CHECK(water_depth_mm(2500.0f * i, 2500.0f * j, 0.5f, 0.7f, 0.501f) == Approx(kRef[i][j]).margin(1e-3));
-}
-TEST_CASE("pools nest as the level rises and vanish when dry", "[car][wet][puddle]") {
-    for (float x = 0; x < 40000; x += 937) for (float z = 0; z < 40000; z += 1013) {
-        CHECK(water_depth_mm(x, z, 1.0f, 0.0f, 0.501f) == 0.0f);
-        CHECK(water_depth_mm(x, z, 0.3f, 0.4f, 0.501f) <= water_depth_mm(x, z, 0.3f, 0.8f, 0.501f));
-        CHECK(water_depth_mm(x, z, 0.0f, 0.6f, 0.501f) <= water_depth_mm(x, z, 1.0f, 0.6f, 0.501f));
-    }
-}
-```
-
-The margin is 1e-3 mm, not exact equality, because `fract(sin(x) * 43758.5453)` is sensitive to the last bit of
-`sin`. Keep sample coordinates small for the same reason. The existing tests at lines 936-990 assert things about
-the old mask (for example "a shoreline never planes"); rewrite them as statements about depth.
-
-</details>
 
 ## Alternatives and trade-offs
 
@@ -317,6 +326,7 @@ twice (GLSL and C++), a test reads both and fails on drift, as `tests/test_road_
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [3Blue1Brown: differential equations](https://www.3blue1brown.com/topics/differential-equations), [Gaffer on Games: Integration basics](https://gafferongames.com/post/integration_basics/), [std::numeric_limits](https://en.cppreference.com/w/cpp/types/numeric_limits)
 - Rain guide, chapter 5 "The wet road", section "Where the water sits":
   [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf); source
   [tex/s5.tex](../../docs/rain/guide/tex/s5.tex). The decision table is in
@@ -332,3 +342,10 @@ twice (GLSL and C++), a test reads both and fails on drift, as `tests/test_road_
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `SpraySystem.cpp` at line 260 and `IBLManager.cpp` at line 51; list what each copy checks and what it skips
+> - [ ] **Measure:** count `ONE_TIME_SUBMIT` and `vkAllocateCommandBuffers` lines in `src` (today 8 and 10), and run `make test`
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** one RAII helper in `src/utils/vulkan/` that all eight copies use
+> - [ ] **Done-check:** `grep -rn "ONE_TIME_SUBMIT" src` prints one line, inside the new helper
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Most GPU work in Swish happens every frame. A few jobs happen once: upload a texture, zero a buffer, clear an
@@ -90,184 +100,182 @@ gain is less code, one place to fix, and failures that stop at the line that cau
 5. Three copies do not check results. If you add checks, which start-up failure that is silent today becomes a
    thrown exception? Is that better?
 
+> [!question] Interview nugget: Bloomberg, Anthropic
+> "What happens if a destructor throws while another exception is unwinding the stack? What is a destructor's default exception spec?" You remember this answer once your own `submit()` has tried to live in a destructor.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The eight copies: the first eight rows of "What exists today".
+> - The RAII shape to copy: [`RenderScope.h:42-67`](../../src/utils/vulkan/RenderScope.h).
+> - The header comment style and the error macro: [`Check.h:1-18`](../../src/utils/vulkan/Check.h).
+> - The audit's suggested signature: [VK-17](../../docs/audit/vulkan-and-gpu/README.md), search for `submit_immediate`.
+> - Barrier rows for the upload: [`Barrier.h:138-140`](../../src/utils/vulkan/Barrier.h); `SubresourceSpan` at lines 86-91.
+> - The typed-C++ plan for the same helper: chapter 17 in
+>   [`docs/tutorials/typed-cpp/00-index.md`](../../docs/tutorials/typed-cpp/00-index.md) (the M3 table) and the M3
+>   list in [`tasks/todo.md`](../../tasks/todo.md) ("Ch17 `OneTimeSubmit`").
 
-- The eight copies: the first eight rows of "What exists today".
-- The RAII shape to copy: [`RenderScope.h:42-67`](../../src/utils/vulkan/RenderScope.h).
-- The header comment style and the error macro: [`Check.h:1-18`](../../src/utils/vulkan/Check.h).
-- The audit's suggested signature: [VK-17](../../docs/audit/vulkan-and-gpu/README.md), search for `submit_immediate`.
-- Barrier rows for the upload: [`Barrier.h:138-140`](../../src/utils/vulkan/Barrier.h); `SubresourceSpan` at lines 86-91.
-- The typed-C++ plan for the same helper: chapter 17 in
-  [`docs/tutorials/typed-cpp/00-index.md`](../../docs/tutorials/typed-cpp/00-index.md) (the M3 table) and the M3
-  list in [`tasks/todo.md`](../../tasks/todo.md) ("Ch17 `OneTimeSubmit`").
+> [!hint]- Hint 2: the approach
+>
+> Split the routine into what can fail and what cannot.
+>
+> 1. Constructor: allocate and begin. Both can fail, both may throw. Nothing is leaked if they do, as long as a
+>    failed begin frees the buffer.
+> 2. An explicit `submit()`: end, submit, wait. These can fail, so they must not live in the destructor.
+> 3. Destructor: free the buffer. It cannot fail. If `submit()` was never called (an exception passed through),
+>    the commands are simply dropped. That is what you want: half a job should not run.
+> 4. Add a tiny lambda wrapper on top for the common case, so call sites are three lines.
+> 5. Convert the sites one file at a time, starting with a checked one (`WindshieldRainPass`) so behaviour is
+>    identical. Build and run after each. Do the three unchecked sites last and watch for a new throw.
+> 6. Only then merge the three texture-upload submits into one.
+>
+> Keep `vkQueueWaitIdle` in this task. Changing the wait to a fence is a behaviour change; see Alternatives.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The hard part is the split between `submit()` and the destructor:
+>
+> ```cpp
+> // End, submit and wait. Throws on failure, so it is a member, not the destructor.
+> void submit() {
+>     VK_CHECK(vkEndCommandBuffer(m_cmd));
+>     VkSubmitInfo si{};
+>     si.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+>     si.commandBufferCount = 1;
+>     si.pCommandBuffers    = &m_cmd;
+>     VK_CHECK(vkQueueSubmit(m_queue, 1, &si, VK_NULL_HANDLE));
+>     VK_CHECK(vkQueueWaitIdle(m_queue));
+> }
+>
+> // Never throws. Not submitted (an exception is unwinding)? The commands are dropped, not half-run.
+> ~OneTimeSubmit() { vkFreeCommandBuffers(m_device, m_pool, 1, &m_cmd); }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: NVIDIA, AMD
+> "`vkQueueWaitIdle` or a fence after a one-time submit: what does each wait for, and when does the difference hurt?" Answering needs the IBL call site you read yourself, not a summary of it.
 
-Split the routine into what can fail and what cannot.
-
-1. Constructor: allocate and begin. Both can fail, both may throw. Nothing is leaked if they do, as long as a
-   failed begin frees the buffer.
-2. An explicit `submit()`: end, submit, wait. These can fail, so they must not live in the destructor.
-3. Destructor: free the buffer. It cannot fail. If `submit()` was never called (an exception passed through),
-   the commands are simply dropped. That is what you want: half a job should not run.
-4. Add a tiny lambda wrapper on top for the common case, so call sites are three lines.
-5. Convert the sites one file at a time, starting with a checked one (`WindshieldRainPass`) so behaviour is
-   identical. Build and run after each. Do the three unchecked sites last and watch for a new throw.
-6. Only then merge the three texture-upload submits into one.
-
-Keep `vkQueueWaitIdle` in this task. Changing the wait to a fence is a behaviour change; see Alternatives.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The hard part is the split between `submit()` and the destructor:
-
-```cpp
-// End, submit and wait. Throws on failure, so it is a member, not the destructor.
-void submit() {
-    VK_CHECK(vkEndCommandBuffer(m_cmd));
-    VkSubmitInfo si{};
-    si.sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    si.commandBufferCount = 1;
-    si.pCommandBuffers    = &m_cmd;
-    VK_CHECK(vkQueueSubmit(m_queue, 1, &si, VK_NULL_HANDLE));
-    VK_CHECK(vkQueueWaitIdle(m_queue));
-}
-
-// Never throws. Not submitted (an exception is unwinding)? The commands are dropped, not half-run.
-~OneTimeSubmit() { vkFreeCommandBuffers(m_device, m_pool, 1, &m_cmd); }
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. Written from reading the eight sites.
-
-**1. `src/utils/vulkan/OneTimeSubmit.h`** (add the file header block in the style of `RenderScope.h`):
-
-```cpp
-#pragma once
-
-#include "Check.h"
-
-#include <vulkan/vulkan.h>
-
-#include <utility>
-
-namespace swish::vkx {
-
-class OneTimeSubmit {
-public:
-    OneTimeSubmit(VkDevice device, VkCommandPool pool, VkQueue queue)
-        : m_device(device), m_pool(pool), m_queue(queue) {
-        VkCommandBufferAllocateInfo ai{};
-        ai.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        ai.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        ai.commandPool        = pool;
-        ai.commandBufferCount = 1;
-        VK_CHECK(vkAllocateCommandBuffers(device, &ai, &m_cmd));
-
-        VkCommandBufferBeginInfo bi{};
-        bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        if (const VkResult r = vkBeginCommandBuffer(m_cmd, &bi); r != VK_SUCCESS) {
-            vkFreeCommandBuffers(device, pool, 1, &m_cmd);  // the destructor does not run when a constructor throws
-            VK_CHECK(r);
-        }
-    }
-
-    ~OneTimeSubmit() { vkFreeCommandBuffers(m_device, m_pool, 1, &m_cmd); }
-
-    OneTimeSubmit(const OneTimeSubmit&)            = delete;
-    OneTimeSubmit& operator=(const OneTimeSubmit&) = delete;
-
-    [[nodiscard]] VkCommandBuffer cmd() const { return m_cmd; }
-
-    void submit();  // body: Hint 3
-
-private:
-    VkDevice        m_device;
-    VkCommandPool   m_pool;
-    VkQueue         m_queue;
-    VkCommandBuffer m_cmd = VK_NULL_HANDLE;
-};
-
-// The common case: record with a lambda, then run it and wait.
-template <typename Fn>
-void submit_immediate(VkDevice device, VkCommandPool pool, VkQueue queue, Fn&& record) {
-    OneTimeSubmit once(device, pool, queue);
-    std::forward<Fn>(record)(once.cmd());
-    once.submit();
-}
-
-}  // namespace swish::vkx
-```
-
-Reasons:
-
-- A `class`, not a `struct`: it owns a resource and keeps a pairing invariant (owner rule in `CLAUDE.md`).
-- Deleted copy also deletes move. That is what `RenderScope` does. Nobody needs to move one.
-- `submit()` is explicit because it throws. The lambda wrapper hides it for normal use.
-- `vkQueueWaitIdle` is kept so behaviour is the same as all eight copies.
-- Check that `VK_CHECK` accepts a variable and not only a call expression; read the macro in `Check.h`.
-
-**2. A call site** (`SpraySystem.cpp:260-287` becomes):
-
-```cpp
-// Zero the buffer once so every particle starts dead (life = 0).
-vkx::submit_immediate(s.device, s.commandPool, s.graphicsQueue, [&](VkCommandBuffer cmd) {
-    vkCmdFillBuffer(cmd, m_particleBuffer.handle(), 0, VK_WHOLE_SIZE, 0);
-});
-```
-
-`IBLManager.cpp` has long bodies between begin and end. There the class reads better than a lambda:
-
-```cpp
-vkx::OneTimeSubmit once(m_device, m_svc.commandPool, m_svc.graphicsQueue);
-VkCommandBuffer    cmd = once.cmd();
-// ... the existing recording code, unchanged ...
-once.submit();  // where endOneTime(...) was
-```
-
-**3. Optional: one submit per texture** (`TextureManager.cpp:174-182`):
-
-```cpp
-vkx::submit_immediate(m_device, m_commandPool, m_graphicsQueue, [&](VkCommandBuffer cmd) {
-    const vkx::SubresourceSpan mips{0, levels, 0, 1};
-    vkx::image_barrier<VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL>(
-        cmd, tex.image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, mips);
-    resource::record_buffer_to_image(cmd, staging.handle(), tex.image.handle(), w, h, levels);
-    vkx::image_barrier<VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL>(
-        cmd, tex.image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, mips);
-});
-```
-
-`record_buffer_to_image` does not exist yet. It is lines 89-107 of `ResourceManager.cpp` moved into a function
-that takes a `VkCommandBuffer`. The span overload of `image_barrier` is used this way at `IBLManager.cpp:505`;
-check the argument order there. With this, `transitionImageLayout` has no callers and can be deleted, which
-removes the duplicate barrier logic the audit also lists.
-
-**4. Test** (`tests/utils/test_vulkan_OneTimeSubmit.cpp`). No device exists in the unit tests, so pin the type rules:
-
-```cpp
-#include "utils/vulkan/OneTimeSubmit.h"
-
-#include <type_traits>
-
-static_assert(!std::is_copy_constructible_v<swish::vkx::OneTimeSubmit>);
-static_assert(!std::is_move_constructible_v<swish::vkx::OneTimeSubmit>);
-static_assert(!std::is_default_constructible_v<swish::vkx::OneTimeSubmit>);
-```
-
-Check how the other `test_vulkan_*.cpp` files are registered.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. Written from reading the eight sites.
+>
+> **1. `src/utils/vulkan/OneTimeSubmit.h`** (add the file header block in the style of `RenderScope.h`):
+>
+> ```cpp
+> #pragma once
+>
+> #include "Check.h"
+>
+> #include <vulkan/vulkan.h>
+>
+> #include <utility>
+>
+> namespace swish::vkx {
+>
+> class OneTimeSubmit {
+> public:
+>     OneTimeSubmit(VkDevice device, VkCommandPool pool, VkQueue queue)
+>         : m_device(device), m_pool(pool), m_queue(queue) {
+>         VkCommandBufferAllocateInfo ai{};
+>         ai.sType              = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+>         ai.level              = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+>         ai.commandPool        = pool;
+>         ai.commandBufferCount = 1;
+>         VK_CHECK(vkAllocateCommandBuffers(device, &ai, &m_cmd));
+>
+>         VkCommandBufferBeginInfo bi{};
+>         bi.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+>         bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+>         if (const VkResult r = vkBeginCommandBuffer(m_cmd, &bi); r != VK_SUCCESS) {
+>             vkFreeCommandBuffers(device, pool, 1, &m_cmd);  // the destructor does not run when a constructor throws
+>             VK_CHECK(r);
+>         }
+>     }
+>
+>     ~OneTimeSubmit() { vkFreeCommandBuffers(m_device, m_pool, 1, &m_cmd); }
+>
+>     OneTimeSubmit(const OneTimeSubmit&)            = delete;
+>     OneTimeSubmit& operator=(const OneTimeSubmit&) = delete;
+>
+>     [[nodiscard]] VkCommandBuffer cmd() const { return m_cmd; }
+>
+>     void submit();  // body: Hint 3
+>
+> private:
+>     VkDevice        m_device;
+>     VkCommandPool   m_pool;
+>     VkQueue         m_queue;
+>     VkCommandBuffer m_cmd = VK_NULL_HANDLE;
+> };
+>
+> // The common case: record with a lambda, then run it and wait.
+> template <typename Fn>
+> void submit_immediate(VkDevice device, VkCommandPool pool, VkQueue queue, Fn&& record) {
+>     OneTimeSubmit once(device, pool, queue);
+>     std::forward<Fn>(record)(once.cmd());
+>     once.submit();
+> }
+>
+> }  // namespace swish::vkx
+> ```
+>
+> Reasons:
+>
+> - A `class`, not a `struct`: it owns a resource and keeps a pairing invariant (owner rule in `CLAUDE.md`).
+> - Deleted copy also deletes move. That is what `RenderScope` does. Nobody needs to move one.
+> - `submit()` is explicit because it throws. The lambda wrapper hides it for normal use.
+> - `vkQueueWaitIdle` is kept so behaviour is the same as all eight copies.
+> - Check that `VK_CHECK` accepts a variable and not only a call expression; read the macro in `Check.h`.
+>
+> **2. A call site** (`SpraySystem.cpp:260-287` becomes):
+>
+> ```cpp
+> // Zero the buffer once so every particle starts dead (life = 0).
+> vkx::submit_immediate(s.device, s.commandPool, s.graphicsQueue, [&](VkCommandBuffer cmd) {
+>     vkCmdFillBuffer(cmd, m_particleBuffer.handle(), 0, VK_WHOLE_SIZE, 0);
+> });
+> ```
+>
+> `IBLManager.cpp` has long bodies between begin and end. There the class reads better than a lambda:
+>
+> ```cpp
+> vkx::OneTimeSubmit once(m_device, m_svc.commandPool, m_svc.graphicsQueue);
+> VkCommandBuffer    cmd = once.cmd();
+> // ... the existing recording code, unchanged ...
+> once.submit();  // where endOneTime(...) was
+> ```
+>
+> **3. Optional: one submit per texture** (`TextureManager.cpp:174-182`):
+>
+> ```cpp
+> vkx::submit_immediate(m_device, m_commandPool, m_graphicsQueue, [&](VkCommandBuffer cmd) {
+>     const vkx::SubresourceSpan mips{0, levels, 0, 1};
+>     vkx::image_barrier<VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL>(
+>         cmd, tex.image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, mips);
+>     resource::record_buffer_to_image(cmd, staging.handle(), tex.image.handle(), w, h, levels);
+>     vkx::image_barrier<VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL>(
+>         cmd, tex.image.handle(), VK_IMAGE_ASPECT_COLOR_BIT, mips);
+> });
+> ```
+>
+> `record_buffer_to_image` does not exist yet. It is lines 89-107 of `ResourceManager.cpp` moved into a function
+> that takes a `VkCommandBuffer`. The span overload of `image_barrier` is used this way at `IBLManager.cpp:505`;
+> check the argument order there. With this, `transitionImageLayout` has no callers and can be deleted, which
+> removes the duplicate barrier logic the audit also lists.
+>
+> **4. Test** (`tests/utils/test_vulkan_OneTimeSubmit.cpp`). No device exists in the unit tests, so pin the type rules:
+>
+> ```cpp
+> #include "utils/vulkan/OneTimeSubmit.h"
+>
+> #include <type_traits>
+>
+> static_assert(!std::is_copy_constructible_v<swish::vkx::OneTimeSubmit>);
+> static_assert(!std::is_move_constructible_v<swish::vkx::OneTimeSubmit>);
+> static_assert(!std::is_default_constructible_v<swish::vkx::OneTimeSubmit>);
+> ```
+>
+> Check how the other `test_vulkan_*.cpp` files are registered.
 
 ## Alternatives and trade-offs
 
@@ -305,6 +313,7 @@ pattern: work that can fail (`submit`) does not belong in a destructor. See
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [RAII](https://en.cppreference.com/w/cpp/language/raii), [destructor](https://en.cppreference.com/w/cpp/language/destructor), [spec: command buffers](https://docs.vulkan.org/spec/latest/chapters/cmdbuffers.html), [vkQueueSubmit](https://docs.vulkan.org/refpages/latest/refpages/source/vkQueueSubmit.html)
 - Audit: [VK-17](../../docs/audit/vulkan-and-gpu/README.md#17-deduplicate-7-copies-of-immediate-command-buffer-submission-and-transitionimagelayout)
   and VK-09 (unchecked calls) in [`docs/audit/vulkan-and-gpu/README.md`](../../docs/audit/vulkan-and-gpu/README.md).
   Search for the id if the anchor does not jump.
@@ -318,3 +327,10 @@ pattern: work that can fail (`submit`) does not belong in a destructor. See
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

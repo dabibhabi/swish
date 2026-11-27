@@ -27,6 +27,7 @@ open: 2
 >   - [[#2. Coasting car never stops rolling resistance cut at $0.05\,\text{m/s}$, dead stop at $0.0005\,\text{m/s}$|CA-02]] Coasting car never stops: rolling resistance cut at…
 >   - [[#3. Assist zeroes the `atan` slip, but the default bicycle model uses the small-angle slip|CA-03]] Assist zeroes the `atan` slip, but the default bicycle model uses… · [[#Fix notes (2026-11-26) what was done, and why it works|fix notes]]
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -437,3 +438,15 @@ CHECK(std::abs(front_force(exact)) > 0.7f * capF);  // old: ~75 % of the peak fr
 None beyond the above. Checked and not reported: the stick reversal in `keyboard_stick_step` (the return rate is used through zero, then the rise rate; bounded to $[-1, 1]$), the gamepad deadzone/expo/trigger mapping (continuous, odd, clamped), the `UP`-over-`DOWN` precedence, and the assist fade band ($3$–$8\,\text{m/s}$, continuous). Stale `m_key_*` state after edit mode or a source switch lasts at most $1/R_{fall}$ ($\le 0.125\,\text{s}$ at the debug defaults) and was dropped as too small.
 
 ---
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Citadel Securities** (`CA-03`): "Small-angle slip uses v_y / v_x instead of atan(v_y / v_x). How large is the error at 30 degrees, and when is the approximation no longer safe?"
+> - [ ] **IMC** (`CA-02`): "Rolling resistance switches off below 0.05 m/s, and the car only stops at 0.0005 m/s. Why do dead bands in a stepped ODE cause creep, and how would you model static friction?"
+> - [ ] **Anthropic** (`CA-01`): "The brake ramp keeps decaying after release and engages reverse. How would you write a test that catches this state-machine bug?"
+>
+> Notes (optional):
+> -

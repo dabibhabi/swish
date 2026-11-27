@@ -7,6 +7,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/core/App/App.h` at line 70 and find every place that uses `m_car` in `src/core/App/*.cpp`
+> - [ ] **Measure:** chase-camera snaps at rain 0 and 1.0, `make test` green, and the Geometry pass time from task 01
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** one owner for all cars that hands out safe ids; the player is entity 0, plus a second parked Porsche
+> - [ ] **Done-check:** two differently painted Porsches on screen, and `tests/test_entity_manager.cpp` passes
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Today the game knows exactly one car, held in one variable. An **entity manager** is a coat check. You hand over
@@ -87,203 +97,201 @@ cars that share the Porsche mesh can share the slot.
 5. The velocity pass pairs "draw i this frame" with "model i last frame". What happens to that pairing in the
    frame a car spawns or despawns?
 
+> [!question] Interview nugget: MongoDB, Cockroach Labs
+> "A stale pointer crashes or reads a different object. Why does a stale handle not, and what does each lookup cost?" You can price it in compares and cache lines only if you wrote the lookup yourself.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - Ownership today: `App.h` line 70, `AppInit.cpp` `load_car` (419-502), teardown order comment at `App.h` lines 61-64.
+> - What the renderer accepts: `GeometryProducer.h` lines 60-72; `SceneGeometry::update_draw_calls` line 107.
+> - What a car gives: `CarEntity::get_draw_calls`, `get_glass_draw_calls`, and the previous-model accessor near
+>   `CarEntity.h` lines 297-305 (read the comment for the exact name).
+> - Paint: `DrawCall::color` and `DrawCall::isPaint` in `SceneTypes.h`; `CarEntity::paint_materials()` line 72.
+> - The pool advice: `docs/DESIGN_PATTERNS.md` section 3.4.
+> - New class scaffold: `make new-class NAME=EntityManager DIR=scene`.
 
-- Ownership today: `App.h` line 70, `AppInit.cpp` `load_car` (419-502), teardown order comment at `App.h` lines 61-64.
-- What the renderer accepts: `GeometryProducer.h` lines 60-72; `SceneGeometry::update_draw_calls` line 107.
-- What a car gives: `CarEntity::get_draw_calls`, `get_glass_draw_calls`, and the previous-model accessor near
-  `CarEntity.h` lines 297-305 (read the comment for the exact name).
-- Paint: `DrawCall::color` and `DrawCall::isPaint` in `SceneTypes.h`; `CarEntity::paint_materials()` line 72.
-- The pool advice: `docs/DESIGN_PATTERNS.md` section 3.4.
-- New class scaffold: `make new-class NAME=EntityManager DIR=scene`.
+> [!hint]- Hint 2: the approach
+>
+> Split the work in two layers. First a tiny generic container, a **slot map**: an array of slots, each with a
+> generation counter and an optional value, plus a list of free slot indices. A handle is `(index, generation)`.
+> `get` checks the generation. It knows nothing about cars and is trivially testable.
+>
+> Then `EntityManager`: a slot map of `unique_ptr<CarEntity>` plus three loops (update all, gather draws, gather
+> previous models). `App` keeps a handle for the player and asks for the pointer when it needs it, each frame,
+> never storing it.
+>
+> For rendering, do not touch the renderer. Concatenate every car's draw calls into one vector and pass it to the
+> existing `update_dynamic_draw_calls`. This works only while every car uses the uploaded Porsche mesh; say so in
+> a comment and assert it.
+>
+> Order: slot map and tests, manager with only the player (screenshot must match), second car parked, repaint,
+> previous-model pairing, despawn test.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The generation check is the whole trick. A slot's generation goes up every time it is freed, so old handles stop
+> matching.
+>
+> ```cpp
+> struct Handle {
+>     uint32_t index      = 0;
+>     uint32_t generation = 0;  // 0 = never valid; live slots start at 1
+>     friend bool operator==(Handle, Handle) = default;
+> };
+>
+> template <class T>
+> T* SlotMap<T>::get(Handle h) {
+>     if (h.index >= m_slots.size()) return nullptr;
+>     Slot& s = m_slots[h.index];
+>     return (s.generation == h.generation && s.value) ? &*s.value : nullptr;  // stale handle -> nullptr
+> }
+>
+> template <class T>
+> void SlotMap<T>::erase(Handle h) {
+>     if (!get(h)) return;         // double free is a no-op, not a crash
+>     Slot& s = m_slots[h.index];
+>     s.value.reset();
+>     ++s.generation;              // every outstanding handle to this slot is now dead
+>     m_free.push_back(h.index);   // LIFO reuse keeps the array dense
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Bloomberg
+> "Your generation is 32 bits. One slot is freed 2^32 times. What goes wrong, and how do you make it safe?" A pasted slot map never makes you ask this; writing `++s.generation` yourself does.
 
-Split the work in two layers. First a tiny generic container, a **slot map**: an array of slots, each with a
-generation counter and an optional value, plus a list of free slot indices. A handle is `(index, generation)`.
-`get` checks the generation. It knows nothing about cars and is trivially testable.
-
-Then `EntityManager`: a slot map of `unique_ptr<CarEntity>` plus three loops (update all, gather draws, gather
-previous models). `App` keeps a handle for the player and asks for the pointer when it needs it, each frame,
-never storing it.
-
-For rendering, do not touch the renderer. Concatenate every car's draw calls into one vector and pass it to the
-existing `update_dynamic_draw_calls`. This works only while every car uses the uploaded Porsche mesh; say so in
-a comment and assert it.
-
-Order: slot map and tests, manager with only the player (screenshot must match), second car parked, repaint,
-previous-model pairing, despawn test.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The generation check is the whole trick. A slot's generation goes up every time it is freed, so old handles stop
-matching.
-
-```cpp
-struct Handle {
-    uint32_t index      = 0;
-    uint32_t generation = 0;  // 0 = never valid; live slots start at 1
-    friend bool operator==(Handle, Handle) = default;
-};
-
-template <class T>
-T* SlotMap<T>::get(Handle h) {
-    if (h.index >= m_slots.size()) return nullptr;
-    Slot& s = m_slots[h.index];
-    return (s.generation == h.generation && s.value) ? &*s.value : nullptr;  // stale handle -> nullptr
-}
-
-template <class T>
-void SlotMap<T>::erase(Handle h) {
-    if (!get(h)) return;         // double free is a no-op, not a crash
-    Slot& s = m_slots[h.index];
-    s.value.reset();
-    ++s.generation;              // every outstanding handle to this slot is now dead
-    m_free.push_back(h.index);   // LIFO reuse keeps the array dense
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled. `CarEntity` member names come from `CarEntity.h`; check the exact name of the previous-model
-accessor there (the comment at lines 299-305 describes it).
-
-**`src/utils/containers/SlotMap.h`** (check `src/utils/README.md` for the right topic folder; std only):
-
-```cpp
-#pragma once
-#include <cstdint>
-#include <optional>
-#include <vector>
-
-namespace swish::util {
-
-struct Handle {
-    uint32_t index = 0, generation = 0;  // generation 0 = null handle
-    friend bool operator==(Handle, Handle) = default;
-};
-
-template <class T>
-class SlotMap {
-public:
-    Handle insert(T value) {
-        uint32_t i;
-        if (!m_free.empty()) { i = m_free.back(); m_free.pop_back(); }
-        else { i = static_cast<uint32_t>(m_slots.size()); m_slots.emplace_back(); }
-        m_slots[i].value = std::move(value);
-        return {i, m_slots[i].generation};
-    }
-    T*   get(Handle h);    // Hint 3
-    void erase(Handle h);  // Hint 3
-    // Slot order: deterministic, independent of spawn history within a slot. Replay files rely on it.
-    template <class F> void for_each(F&& f) {
-        for (uint32_t i = 0; i < m_slots.size(); ++i)
-            if (m_slots[i].value) f(Handle{i, m_slots[i].generation}, *m_slots[i].value);
-    }
-private:
-    struct Slot { uint32_t generation = 1; std::optional<T> value; };
-    std::vector<Slot>     m_slots;
-    std::vector<uint32_t> m_free;
-};
-
-}  // namespace swish::util
-```
-
-Why a slot array and not `std::unordered_map<id, T>`: iteration is in a fixed order, lookups are one index, and
-an id never needs hashing. Why `optional` and not placement new: simpler, and cars are few.
-
-**`src/scene/EntityManager/EntityManager.h`:**
-
-```cpp
-#pragma once
-#include "scene/Entity/CarEntity.h"
-#include "scene/SceneTypes.h"
-#include "utils/containers/SlotMap.h"
-
-#include <memory>
-#include <vector>
-
-namespace swish {
-
-using EntityId = util::Handle;
-
-// Owns every car. The first spawn is the player (slot 0). Scene layer: no renderer, no Vulkan.
-class EntityManager {
-public:
-    EntityId   spawn(std::unique_ptr<CarEntity> car) { return m_cars.insert(std::move(car)); }
-    void       despawn(EntityId id) { m_cars.erase(id); }
-    CarEntity* get(EntityId id) { auto* p = m_cars.get(id); return p ? p->get() : nullptr; }
-
-    // Everything except the player: the player's update stays in App (input, corridor, physics model).
-    void update_npcs(EntityId player, float dt) {
-        m_cars.for_each([&](EntityId id, std::unique_ptr<CarEntity>& c) { if (id != player) c->update(dt); });
-    }
-
-    // One list for the renderer's single dynamic slot. Valid only while every car uses the same uploaded mesh.
-    void gather_draws(std::vector<DrawCall>& draws, std::vector<Mat4>& prevModels) {
-        draws.clear(); prevModels.clear();
-        m_cars.for_each([&](EntityId, std::unique_ptr<CarEntity>& c) {
-            const auto d = c->get_draw_calls();  // also refreshes the car's previous-model cache
-            draws.insert(draws.end(), d.begin(), d.end());
-            const auto& p = c->get_prev_draw_models();  // check the name in CarEntity.h
-            prevModels.insert(prevModels.end(), p.begin(), p.end());
-        });
-    }
-
-private:
-    util::SlotMap<std::unique_ptr<CarEntity>> m_cars;  // unique_ptr: CarEntity is large and not movable-cheap
-};
-
-}  // namespace swish
-```
-
-**In `App`:** replace `std::unique_ptr<CarEntity> m_car;` with `EntityManager m_entities; EntityId m_player;`
-and, to keep the diff small, one private accessor `CarEntity* car() { return m_entities.get(m_player); }`.
-Rename `m_car->` to `car()->` mechanically. Declare `m_entities` where `m_car` was, so teardown order is
-unchanged (the comment at `App.h` 61-64 explains why order matters).
-
-**Second car** at the end of `load_car`:
-
-```cpp
-auto npc = m_modelManager->load_car(car_path);  // loads the GLB again: fine for one car, see Pitfalls
-npc->set_position(car()->get_position() + car()->get_forward() * util::units::m(30.0f) + right * util::units::m(5.5f));
-npc->halt();
-m_npc = m_entities.spawn(std::move(npc));
-```
-
-`right` is the player's right vector; check which accessor `CarEntity` offers. The offset uses `units::m`, never
-a typed `1000`.
-
-**Repaint:** after `gather_draws`, or better inside `CarEntity` behind a `set_paint_tint(Vec3)`, set
-`d.color.rgb` on draws where `d.isPaint`. Check how `gbuffer.frag` uses `color.a` first: the comment at
-`CarEntity.h` line 117 says alpha is a sentinel, so write only rgb.
-
-**Per frame**, replacing `App.cpp` line 436:
-
-```cpp
-m_entities.update_npcs(m_player, dt);
-m_entities.gather_draws(m_drawScratch, m_prevScratch);
-m_renderer->update_dynamic_draw_calls(m_drawScratch);
-// and pass m_prevScratch wherever the single car's previous models are passed today
-```
-
-Glass and windshield lists: glass may be concatenated the same way; the windshield list stays player-only
-because that pass draws the cockpit view.
-
-**Why not an ECS.** An ECS pays off with thousands of entities and many independent component types processed
-in bulk. Here there are tens of cars, all `CarEntity`, with one update function. A slot map gives stable ids,
-which is the only ECS feature the roadmap needs. Revisit when a second entity kind (pedestrian, cone, debris)
-shares systems with cars.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled. `CarEntity` member names come from `CarEntity.h`; check the exact name of the previous-model
+> accessor there (the comment at lines 299-305 describes it).
+>
+> **`src/utils/containers/SlotMap.h`** (check `src/utils/README.md` for the right topic folder; std only):
+>
+> ```cpp
+> #pragma once
+> #include <cstdint>
+> #include <optional>
+> #include <vector>
+>
+> namespace swish::util {
+>
+> struct Handle {
+>     uint32_t index = 0, generation = 0;  // generation 0 = null handle
+>     friend bool operator==(Handle, Handle) = default;
+> };
+>
+> template <class T>
+> class SlotMap {
+> public:
+>     Handle insert(T value) {
+>         uint32_t i;
+>         if (!m_free.empty()) { i = m_free.back(); m_free.pop_back(); }
+>         else { i = static_cast<uint32_t>(m_slots.size()); m_slots.emplace_back(); }
+>         m_slots[i].value = std::move(value);
+>         return {i, m_slots[i].generation};
+>     }
+>     T*   get(Handle h);    // Hint 3
+>     void erase(Handle h);  // Hint 3
+>     // Slot order: deterministic, independent of spawn history within a slot. Replay files rely on it.
+>     template <class F> void for_each(F&& f) {
+>         for (uint32_t i = 0; i < m_slots.size(); ++i)
+>             if (m_slots[i].value) f(Handle{i, m_slots[i].generation}, *m_slots[i].value);
+>     }
+> private:
+>     struct Slot { uint32_t generation = 1; std::optional<T> value; };
+>     std::vector<Slot>     m_slots;
+>     std::vector<uint32_t> m_free;
+> };
+>
+> }  // namespace swish::util
+> ```
+>
+> Why a slot array and not `std::unordered_map<id, T>`: iteration is in a fixed order, lookups are one index, and
+> an id never needs hashing. Why `optional` and not placement new: simpler, and cars are few.
+>
+> **`src/scene/EntityManager/EntityManager.h`:**
+>
+> ```cpp
+> #pragma once
+> #include "scene/Entity/CarEntity.h"
+> #include "scene/SceneTypes.h"
+> #include "utils/containers/SlotMap.h"
+>
+> #include <memory>
+> #include <vector>
+>
+> namespace swish {
+>
+> using EntityId = util::Handle;
+>
+> // Owns every car. The first spawn is the player (slot 0). Scene layer: no renderer, no Vulkan.
+> class EntityManager {
+> public:
+>     EntityId   spawn(std::unique_ptr<CarEntity> car) { return m_cars.insert(std::move(car)); }
+>     void       despawn(EntityId id) { m_cars.erase(id); }
+>     CarEntity* get(EntityId id) { auto* p = m_cars.get(id); return p ? p->get() : nullptr; }
+>
+>     // Everything except the player: the player's update stays in App (input, corridor, physics model).
+>     void update_npcs(EntityId player, float dt) {
+>         m_cars.for_each([&](EntityId id, std::unique_ptr<CarEntity>& c) { if (id != player) c->update(dt); });
+>     }
+>
+>     // One list for the renderer's single dynamic slot. Valid only while every car uses the same uploaded mesh.
+>     void gather_draws(std::vector<DrawCall>& draws, std::vector<Mat4>& prevModels) {
+>         draws.clear(); prevModels.clear();
+>         m_cars.for_each([&](EntityId, std::unique_ptr<CarEntity>& c) {
+>             const auto d = c->get_draw_calls();  // also refreshes the car's previous-model cache
+>             draws.insert(draws.end(), d.begin(), d.end());
+>             const auto& p = c->get_prev_draw_models();  // check the name in CarEntity.h
+>             prevModels.insert(prevModels.end(), p.begin(), p.end());
+>         });
+>     }
+>
+> private:
+>     util::SlotMap<std::unique_ptr<CarEntity>> m_cars;  // unique_ptr: CarEntity is large and not movable-cheap
+> };
+>
+> }  // namespace swish
+> ```
+>
+> **In `App`:** replace `std::unique_ptr<CarEntity> m_car;` with `EntityManager m_entities; EntityId m_player;`
+> and, to keep the diff small, one private accessor `CarEntity* car() { return m_entities.get(m_player); }`.
+> Rename `m_car->` to `car()->` mechanically. Declare `m_entities` where `m_car` was, so teardown order is
+> unchanged (the comment at `App.h` 61-64 explains why order matters).
+>
+> **Second car** at the end of `load_car`:
+>
+> ```cpp
+> auto npc = m_modelManager->load_car(car_path);  // loads the GLB again: fine for one car, see Pitfalls
+> npc->set_position(car()->get_position() + car()->get_forward() * util::units::m(30.0f) + right * util::units::m(5.5f));
+> npc->halt();
+> m_npc = m_entities.spawn(std::move(npc));
+> ```
+>
+> `right` is the player's right vector; check which accessor `CarEntity` offers. The offset uses `units::m`, never
+> a typed `1000`.
+>
+> **Repaint:** after `gather_draws`, or better inside `CarEntity` behind a `set_paint_tint(Vec3)`, set
+> `d.color.rgb` on draws where `d.isPaint`. Check how `gbuffer.frag` uses `color.a` first: the comment at
+> `CarEntity.h` line 117 says alpha is a sentinel, so write only rgb.
+>
+> **Per frame**, replacing `App.cpp` line 436:
+>
+> ```cpp
+> m_entities.update_npcs(m_player, dt);
+> m_entities.gather_draws(m_drawScratch, m_prevScratch);
+> m_renderer->update_dynamic_draw_calls(m_drawScratch);
+> // and pass m_prevScratch wherever the single car's previous models are passed today
+> ```
+>
+> Glass and windshield lists: glass may be concatenated the same way; the windshield list stays player-only
+> because that pass draws the cockpit view.
+>
+> **Why not an ECS.** An ECS pays off with thousands of entities and many independent component types processed
+> in bulk. Here there are tens of cars, all `CarEntity`, with one update function. A slot map gives stable ids,
+> which is the only ECS feature the roadmap needs. Revisit when a second entity kind (pedestrian, cone, debris)
+> shares systems with cars.
 
 ## Alternatives and trade-offs
 
@@ -319,8 +327,12 @@ ticket. Swish already does this with `MaterialId` (an index into `MaterialDescri
   `App` does the upload through the renderer.
 - Handle `{0, 0}` must never be valid, or a default-constructed handle silently means "the player".
 
+> [!question] Interview nugget: Google
+> "You spawn a car inside `for_each` and the slot vector grows. What happens to the reference you are iterating?" You know the answer cold once you have seen it fail under AddressSanitizer.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [RAII](https://en.cppreference.com/w/cpp/language/raii), [std::unique_ptr](https://en.cppreference.com/w/cpp/memory/unique_ptr), [std::vector (iterator invalidation)](https://en.cppreference.com/w/cpp/container/vector), [Data-Oriented Design and C++ (Acton)](https://www.youtube.com/watch?v=rX0ItVEVjHc)
 - [docs/research/traffic-ai/roadmap/README.md](../../docs/research/traffic-ai/roadmap/README.md): A0 groundwork, A1 first traffic
 - [docs/research/traffic-ai/replay/README.md](../../docs/research/traffic-ai/replay/README.md): pose provider, entity ids in the file format
 - [docs/DESIGN_PATTERNS.md](../../docs/DESIGN_PATTERNS.md) sections 1 (class versus struct), 3.4 (object pool)
@@ -332,3 +344,10 @@ ticket. Swish already does this with `MaterialId` (an index into `MaterialDescri
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

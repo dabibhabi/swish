@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/TaaPass/TaaPass.cpp` at lines 106-125 and find where it begins rendering without a render pass
+> - [ ] **Measure:** the `[Device]` log line on Mac and Arch, the render-pass and framebuffer counts, and eight screenshots (both paths)
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** `BloomBlurH` draws with dynamic rendering on the default path, the classic branch kept; then the rest, one pass per commit
+> - [ ] **Done-check:** `BloomBlurH` creates no `VkRenderPass` and no `VkFramebuffer`, and both paths' screenshots match
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 To draw into a picture, classic Vulkan makes you fill in two forms first. A **render pass** object says what
@@ -107,165 +117,163 @@ commit. Do not delete any classic branch before stage 6.
 4. A depth buffer is tested against but never written, and later passes still read it. Which store op keeps it valid?
 5. Vulkan 1.3 is the project's minimum. Which devices could ever need the classic path?
 
+> [!question] Interview nugget: AMD
+> "On a tile-based GPU, what do load op LOAD, CLEAR and DONT_CARE each cost? When is DONT_CARE a correctness bug?" Timing the change on your own Mac is what turns this from trivia into an answer.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The worked example: `TaaPass.cpp:106-125` (begin), `:144-147` (end), `:291-303` (pipeline), `:74-76` (what is skipped).
+> - The builders: `Rendering.h:53-64` (`color_attachment`), `:95-140` (`RenderingInfo`), `:143-148`.
+> - The shared record path to extend: `FullscreenPass.h:54-70`, and `FullscreenDraw` at `:31-40`.
+> - What the classic bloom pass asks for: `PostProcessManager_Passes.cpp:28-35, 39` (CLEAR, final layout).
+> - The bloom blur pipeline: `PostProcessManager_Pipelines.cpp:13-24, 41-42`. The switch: `Pipeline.h:34-39`.
+> - Depth: the default that is wrong, `Rendering.h:67-69` (VK-08); store ops in `ForwardPass.h:30-34` (VK-23).
+> - Tests for the pure builders: `tests/utils/test_vulkan_Rendering.cpp`.
 
-- The worked example: `TaaPass.cpp:106-125` (begin), `:144-147` (end), `:291-303` (pipeline), `:74-76` (what is skipped).
-- The builders: `Rendering.h:53-64` (`color_attachment`), `:95-140` (`RenderingInfo`), `:143-148`.
-- The shared record path to extend: `FullscreenPass.h:54-70`, and `FullscreenDraw` at `:31-40`.
-- What the classic bloom pass asks for: `PostProcessManager_Passes.cpp:28-35, 39` (CLEAR, final layout).
-- The bloom blur pipeline: `PostProcessManager_Pipelines.cpp:13-24, 41-42`. The switch: `Pipeline.h:34-39`.
-- Depth: the default that is wrong, `Rendering.h:67-69` (VK-08); store ops in `ForwardPass.h:30-34` (VK-23).
-- Tests for the pure builders: `tests/utils/test_vulkan_Rendering.cpp`.
+> [!hint]- Hint 2: the approach
+>
+> What dynamic rendering removes: the render pass object, the framebuffer object, the compatibility rule that
+> ties them to the pipeline, subpass dependencies, and the framebuffer rebuild on resize.
+>
+> What it does not remove: layout transitions and waiting. Both were partly hidden in the render pass. With task
+> 26 done, the pass declares "colour write" on its target and the registry puts the image in the right layout
+> before `record`, on both paths. So the dynamic branch needs no barrier code.
+>
+> Three facts move. The **formats** go into the pipeline (`PipelineConfig::dynamicColorFormats`). The **image
+> view** and the **load and store ops** go into the begin call. The **layouts** go to the tracker.
+>
+> Load and store are real costs on a tile-based GPU (Apple silicon). Load copies the old picture into tile
+> memory before drawing. Clear is nearly free. "Don't care" is free and only honest when every pixel is
+> overwritten. Store "don't care" lets the driver throw the result away; on a buffer someone reads later that is
+> a bug (VK-23, task 18). Keep the classic pass's ops first so the two paths match; change an op as its own step.
+>
+> Order for one pass: capture the flag in `init`; build the pipeline one of two ways; create the render pass and
+> framebuffer only on the classic path; in `describe`, hand over both kinds of handle. A null render pass selects
+> the dynamic branch.
+>
+> When to delete the classic path: when it has no user. Dynamic rendering is a required feature of a Vulkan 1.3
+> implementation (check "Feature Requirements" in the specification) and Swish requires 1.3, so the switch is
+> only a debugging aid. Weigh that aid against every pass carrying two branches.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The branch inside `FullscreenPass::record`. `FullscreenDraw` gains two fields: `VkImageView target` and
+> `VkAttachmentLoadOp load` (default `VK_ATTACHMENT_LOAD_OP_CLEAR`, what `makePass` uses today).
+>
+> ```cpp
+> const auto draw = [&] {
+>     vkCmdBindPipeline(c.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipeline);
+>     vkx::set_viewport_scissor(c.cmd, d.extent);
+>     vkCmdBindDescriptorSets(c.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.layout, 0, d.setCount, d.sets.data(), 0, nullptr);
+>     if constexpr (!std::is_empty_v<Push>)
+>         vkCmdPushConstants(c.cmd, d.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push), &p);
+>     vkCmdDraw(c.cmd, 3, 1, 0, 0);
+> };
+> if (d.renderPass != VK_NULL_HANDLE) {  // classic
+>     vkx::RenderScope scope(c.cmd, d.renderPass, d.framebuffer, d.extent, d.clear);
+>     draw();
+> } else {  // dynamic: the target is already COLOR_ATTACHMENT_OPTIMAL (task 26 put it there)
+>     vkx::RenderingInfo ri(d.extent);
+>     ri.color(vkx::color_attachment(d.target, d.load, VK_ATTACHMENT_STORE_OP_STORE, d.clear.color));
+>     vkx::RenderingScope scope(c.cmd, ri);  // the RAII twin you write in stage 1
+>     draw();
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: NVIDIA
+> "With no render pass, how does the driver learn the attachment formats when it compiles the pipeline? What if they do not match at draw time?" Build the pipeline yourself and you will have read that validation error, not just heard of it.
 
-What dynamic rendering removes: the render pass object, the framebuffer object, the compatibility rule that
-ties them to the pipeline, subpass dependencies, and the framebuffer rebuild on resize.
-
-What it does not remove: layout transitions and waiting. Both were partly hidden in the render pass. With task
-26 done, the pass declares "colour write" on its target and the registry puts the image in the right layout
-before `record`, on both paths. So the dynamic branch needs no barrier code.
-
-Three facts move. The **formats** go into the pipeline (`PipelineConfig::dynamicColorFormats`). The **image
-view** and the **load and store ops** go into the begin call. The **layouts** go to the tracker.
-
-Load and store are real costs on a tile-based GPU (Apple silicon). Load copies the old picture into tile
-memory before drawing. Clear is nearly free. "Don't care" is free and only honest when every pixel is
-overwritten. Store "don't care" lets the driver throw the result away; on a buffer someone reads later that is
-a bug (VK-23, task 18). Keep the classic pass's ops first so the two paths match; change an op as its own step.
-
-Order for one pass: capture the flag in `init`; build the pipeline one of two ways; create the render pass and
-framebuffer only on the classic path; in `describe`, hand over both kinds of handle. A null render pass selects
-the dynamic branch.
-
-When to delete the classic path: when it has no user. Dynamic rendering is a required feature of a Vulkan 1.3
-implementation (check "Feature Requirements" in the specification) and Swish requires 1.3, so the switch is
-only a debugging aid. Weigh that aid against every pass carrying two branches.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The branch inside `FullscreenPass::record`. `FullscreenDraw` gains two fields: `VkImageView target` and
-`VkAttachmentLoadOp load` (default `VK_ATTACHMENT_LOAD_OP_CLEAR`, what `makePass` uses today).
-
-```cpp
-const auto draw = [&] {
-    vkCmdBindPipeline(c.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.pipeline);
-    vkx::set_viewport_scissor(c.cmd, d.extent);
-    vkCmdBindDescriptorSets(c.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.layout, 0, d.setCount, d.sets.data(), 0, nullptr);
-    if constexpr (!std::is_empty_v<Push>)
-        vkCmdPushConstants(c.cmd, d.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(Push), &p);
-    vkCmdDraw(c.cmd, 3, 1, 0, 0);
-};
-if (d.renderPass != VK_NULL_HANDLE) {  // classic
-    vkx::RenderScope scope(c.cmd, d.renderPass, d.framebuffer, d.extent, d.clear);
-    draw();
-} else {  // dynamic: the target is already COLOR_ATTACHMENT_OPTIMAL (task 26 put it there)
-    vkx::RenderingInfo ri(d.extent);
-    ri.color(vkx::color_attachment(d.target, d.load, VK_ATTACHMENT_STORE_OP_STORE, d.clear.color));
-    vkx::RenderingScope scope(c.cmd, ri);  // the RAII twin you write in stage 1
-    draw();
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Written from reading the code, never built or run. It may contain mistakes. It covers stages 1 and 2 and
-assumes tasks 25 and 26 are done (the pass owns its objects; `declare` drives the barriers). Hint 3 is the
-`FullscreenPass` half.
-
-```cpp
-// src/utils/vulkan/Rendering.h, added below end_rendering(). Mirrors RenderScope.h:42-67.
-class RenderingScope {
-public:
-    RenderingScope(VkCommandBuffer cmd, const RenderingInfo& info) : m_cmd(cmd) { begin_rendering(cmd, info); }
-    ~RenderingScope() { end_rendering(m_cmd); }
-    RenderingScope(const RenderingScope&)            = delete;
-    RenderingScope& operator=(const RenderingScope&) = delete;
-
-private:
-    VkCommandBuffer m_cmd;
-};
-```
-
-```cpp
-// src/renderer/Passes/BloomPasses.cpp, BloomBlurPass after tasks 25 and 26.
-// Members: m_dynamic, m_renderPass, m_framebuffer, m_target, m_pipeline, m_layout, m_setLayout, m_set, m_extent.
-void init(const PassInitCtx& c) override {
-    const RendererServices& s = c.services;
-    m_dynamic = s.dynamicRendering;  // false under SWISH_CLASSIC_VULKAN=1
-    m_extent  = resolve_extent(SizeRule::RenderQuarter, c.renderExtent);  // task 25
-    m_layout  = pipeline::create_layout(s.device, {m_setLayout},
-                                        {vkx::push_range<PostProcessParams>(VK_SHADER_STAGE_FRAGMENT_BIT)});
-    if (!m_dynamic) {  // classic only: same ops as makePass (colour CLEAR, STORE)
-        vkx::ColorPassDesc d;
-        d.color      = {.format = kHdrFormat, .load = VK_ATTACHMENT_LOAD_OP_CLEAR};
-        m_renderPass = vkx::make_color_pass(s.device, d);  // plus the dependency task 09 added
-    }
-    PipelineConfig cfg{};
-    cfg.vertShaderPath   = util::paths::shader_dir() + "/fullscreen.vert.spv";
-    cfg.fragShaderPath   = util::paths::shader_dir() + "/bloom_blur.frag.spv";
-    cfg.noVertexInput    = true;  // plus cull none and no depth test/write, as PostProcessManager_Pipelines.cpp:13-24
-    cfg.pipelineLayout   = m_layout;
-    cfg.dynamicRendering = m_dynamic;
-    if (m_dynamic) cfg.dynamicColorFormats = {kHdrFormat};  // formats replace the render pass
-    m_pipeline = pipeline::create_graphics(s.device, s.pipelineCache, cfg, m_renderPass, m_extent);  // null when dynamic
-    onResize(c);
-}
-
-void onResize(const PassInitCtx& c) override {
-    m_extent = resolve_extent(SizeRule::RenderQuarter, c.renderExtent);
-    m_target = c.images.view(m_horizontal ? Img::BloomBlurH : Img::BloomBlurV, 0);
-    if (!m_dynamic) { /* destroy the old framebuffer, create one on m_target: the only path-specific resize work */ }
-    /* rewrite m_set to sample the input view, as in task 25 */
-}
-
-void declare(PassDeclaration& d) const override {  // identical on both paths
-    d.use(m_horizontal ? Img::BloomExtract : Img::BloomBlurH, vkx::Usage::Sampled)
-        .use(m_horizontal ? Img::BloomBlurH : Img::BloomBlurV, vkx::Usage::ColorWrite)
-        .auto_barriers();
-}
-
-void describe(const FrameCtx&, FullscreenDraw& d, PostProcessParams& pp) const override {
-    d.renderPass  = m_renderPass;   // both null on the dynamic path
-    d.framebuffer = m_framebuffer;
-    d.target      = m_target;
-    d.extent      = m_extent;
-    d.clear       = clear_color(0.0f, 0.0f, 0.0f, 1.0f);
-    d.pipeline    = m_pipeline;
-    d.layout      = m_layout;
-    d.sets[0]     = m_set;
-    // pp.texel_x / pp.texel_y exactly as today (BloomPasses.cpp:75-76), from m_extent
-}
-// cleanup(): destroy m_framebuffer and m_renderPass only if not null, then pipeline and layouts as before.
-```
-
-Reasons for each choice:
-
-- **The branch lives in `FullscreenPass`, once.** Every fullscreen post pass shares that `record`. Stage 3 is
-  then only `init` and `describe` edits per pass.
-- **A null render pass is the signal.** No new flag, and `FrameCtx` has no services to ask.
-  `pipeline::create_graphics` already ignores the render pass argument when `dynamicRendering` is set.
-- **CLEAR is kept in stage 2.** It is what the classic pass does, so the two paths compare pixel for pixel.
-  "Don't care" is cheaper for a full-screen overwrite; try it afterwards as one measured change.
-- **No barrier code in the pass.** Task 26's "colour write" usage has layout `COLOR_ATTACHMENT_OPTIMAL`, which
-  is the default of `color_attachment` and the classic pass's final layout. One declaration serves both paths.
-- **Depth waits for stage 4.** `vkx::depth_attachment` defaults to a layout the device does not enable (VK-08);
-  pass the `DEPTH_STENCIL_...` layout explicitly or fix the default. Read-only depth: LOAD with STORE (VK-23).
-
-Unsure points: whether `shader_dir()` ends in a slash (`PostProcessManager_Pipelines.cpp:16` adds one,
-`TaaPass.cpp:295` does not; copy the call site you replace). `kHdrFormat`, `resolve_extent` and `SizeRule` are
-task 25 names; `d.use(...)` and `vkx::Usage` are task 26 names. Whether `VK_ATTACHMENT_STORE_OP_NONE` behaves
-well on MoltenVK was not checked; STORE is the safe choice.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Written from reading the code, never built or run. It may contain mistakes. It covers stages 1 and 2 and
+> assumes tasks 25 and 26 are done (the pass owns its objects; `declare` drives the barriers). Hint 3 is the
+> `FullscreenPass` half.
+>
+> ```cpp
+> // src/utils/vulkan/Rendering.h, added below end_rendering(). Mirrors RenderScope.h:42-67.
+> class RenderingScope {
+> public:
+>     RenderingScope(VkCommandBuffer cmd, const RenderingInfo& info) : m_cmd(cmd) { begin_rendering(cmd, info); }
+>     ~RenderingScope() { end_rendering(m_cmd); }
+>     RenderingScope(const RenderingScope&)            = delete;
+>     RenderingScope& operator=(const RenderingScope&) = delete;
+>
+> private:
+>     VkCommandBuffer m_cmd;
+> };
+> ```
+>
+> ```cpp
+> // src/renderer/Passes/BloomPasses.cpp, BloomBlurPass after tasks 25 and 26.
+> // Members: m_dynamic, m_renderPass, m_framebuffer, m_target, m_pipeline, m_layout, m_setLayout, m_set, m_extent.
+> void init(const PassInitCtx& c) override {
+>     const RendererServices& s = c.services;
+>     m_dynamic = s.dynamicRendering;  // false under SWISH_CLASSIC_VULKAN=1
+>     m_extent  = resolve_extent(SizeRule::RenderQuarter, c.renderExtent);  // task 25
+>     m_layout  = pipeline::create_layout(s.device, {m_setLayout},
+>                                         {vkx::push_range<PostProcessParams>(VK_SHADER_STAGE_FRAGMENT_BIT)});
+>     if (!m_dynamic) {  // classic only: same ops as makePass (colour CLEAR, STORE)
+>         vkx::ColorPassDesc d;
+>         d.color      = {.format = kHdrFormat, .load = VK_ATTACHMENT_LOAD_OP_CLEAR};
+>         m_renderPass = vkx::make_color_pass(s.device, d);  // plus the dependency task 09 added
+>     }
+>     PipelineConfig cfg{};
+>     cfg.vertShaderPath   = util::paths::shader_dir() + "/fullscreen.vert.spv";
+>     cfg.fragShaderPath   = util::paths::shader_dir() + "/bloom_blur.frag.spv";
+>     cfg.noVertexInput    = true;  // plus cull none and no depth test/write, as PostProcessManager_Pipelines.cpp:13-24
+>     cfg.pipelineLayout   = m_layout;
+>     cfg.dynamicRendering = m_dynamic;
+>     if (m_dynamic) cfg.dynamicColorFormats = {kHdrFormat};  // formats replace the render pass
+>     m_pipeline = pipeline::create_graphics(s.device, s.pipelineCache, cfg, m_renderPass, m_extent);  // null when dynamic
+>     onResize(c);
+> }
+>
+> void onResize(const PassInitCtx& c) override {
+>     m_extent = resolve_extent(SizeRule::RenderQuarter, c.renderExtent);
+>     m_target = c.images.view(m_horizontal ? Img::BloomBlurH : Img::BloomBlurV, 0);
+>     if (!m_dynamic) { /* destroy the old framebuffer, create one on m_target: the only path-specific resize work */ }
+>     /* rewrite m_set to sample the input view, as in task 25 */
+> }
+>
+> void declare(PassDeclaration& d) const override {  // identical on both paths
+>     d.use(m_horizontal ? Img::BloomExtract : Img::BloomBlurH, vkx::Usage::Sampled)
+>         .use(m_horizontal ? Img::BloomBlurH : Img::BloomBlurV, vkx::Usage::ColorWrite)
+>         .auto_barriers();
+> }
+>
+> void describe(const FrameCtx&, FullscreenDraw& d, PostProcessParams& pp) const override {
+>     d.renderPass  = m_renderPass;   // both null on the dynamic path
+>     d.framebuffer = m_framebuffer;
+>     d.target      = m_target;
+>     d.extent      = m_extent;
+>     d.clear       = clear_color(0.0f, 0.0f, 0.0f, 1.0f);
+>     d.pipeline    = m_pipeline;
+>     d.layout      = m_layout;
+>     d.sets[0]     = m_set;
+>     // pp.texel_x / pp.texel_y exactly as today (BloomPasses.cpp:75-76), from m_extent
+> }
+> // cleanup(): destroy m_framebuffer and m_renderPass only if not null, then pipeline and layouts as before.
+> ```
+>
+> Reasons for each choice:
+>
+> - **The branch lives in `FullscreenPass`, once.** Every fullscreen post pass shares that `record`. Stage 3 is
+>   then only `init` and `describe` edits per pass.
+> - **A null render pass is the signal.** No new flag, and `FrameCtx` has no services to ask.
+>   `pipeline::create_graphics` already ignores the render pass argument when `dynamicRendering` is set.
+> - **CLEAR is kept in stage 2.** It is what the classic pass does, so the two paths compare pixel for pixel.
+>   "Don't care" is cheaper for a full-screen overwrite; try it afterwards as one measured change.
+> - **No barrier code in the pass.** Task 26's "colour write" usage has layout `COLOR_ATTACHMENT_OPTIMAL`, which
+>   is the default of `color_attachment` and the classic pass's final layout. One declaration serves both paths.
+> - **Depth waits for stage 4.** `vkx::depth_attachment` defaults to a layout the device does not enable (VK-08);
+>   pass the `DEPTH_STENCIL_...` layout explicitly or fix the default. Read-only depth: LOAD with STORE (VK-23).
+>
+> Unsure points: whether `shader_dir()` ends in a slash (`PostProcessManager_Pipelines.cpp:16` adds one,
+> `TaaPass.cpp:295` does not; copy the call site you replace). `kHdrFormat`, `resolve_extent` and `SizeRule` are
+> task 25 names; `d.use(...)` and `vkx::Usage` are task 26 names. Whether `VK_ATTACHMENT_STORE_OP_NONE` behaves
+> well on MoltenVK was not checked; STORE is the safe choice.
 
 ## Alternatives and trade-offs
 
@@ -306,7 +314,12 @@ edits the same `PipelineConfig`; keep its field names. None is written yet (M3 i
 - ImGui has its own backend: check the vendored `imgui_impl_vulkan.h` before planning `DebugUI.cpp:261`; do not edit vendored headers.
 - Judging by one machine. MoltenVK turns each scope into a Metal render pass; NVIDIA does not. Measure on both.
 
+> [!question] Interview nugget: Anthropic
+> "`RenderingInfo` holds a pointer into its own array. What happens when you copy or move it, and how do you stop that?" Self-pointers are a classic follow-up; you can answer it only if you read `Rendering.h` yourself.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [dynamic rendering proposal](https://docs.vulkan.org/features/latest/features/proposals/VK_KHR_dynamic_rendering.html), [vkCmdBeginRendering](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBeginRendering.html), [Vulkan spec: render pass](https://docs.vulkan.org/spec/latest/chapters/renderpass.html), [A trip through the graphics pipeline (Giesen)](https://fgiesen.wordpress.com/2011/07/09/a-trip-through-the-graphics-pipeline-2011-index/)
 
 - Vulkan specification, "Render Pass" chapter (dynamic render pass instances) and "Feature Requirements": <https://docs.vulkan.org/spec/latest/index.html>
 - Vulkan Guide, the `VK_KHR_dynamic_rendering` page (reach it from the index): <https://docs.vulkan.org/guide/latest/index.html>, source at <https://github.com/KhronosGroup/Vulkan-Guide>
@@ -318,3 +331,10 @@ edits the same `PipelineConfig`; keep its field names. None is written yet (M3 i
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

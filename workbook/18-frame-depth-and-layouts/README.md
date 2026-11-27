@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `ForwardPass.h` at line 32 and read the depth attachment's `.store` value
+> - [ ] **Measure:** sync-validation logs at rain 0, rain 1.0, classic path, no dynamic geometry, three resizes
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** fix VK-23 to VK-28 one at a time, with a validation run after each
+> - [ ] **Done-check:** none of the predicted VUIDs or depth/TAA `SYNC-HAZARD` lines remain in any log
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Six small mistakes, all of the kind "it works on my GPU". Most are about the **depth image**: a hidden picture
@@ -103,215 +113,214 @@ All six findings were checked against the code on 2026-11-26. **All six are stil
 4. An image is created `UNDEFINED`. A render pass with a `finalLayout` moves it. What if the pass is skipped?
 5. `clamp(NaN, lo, hi)`: is the result defined? Why does "the clamp bounds it" not hold for garbage memory?
 
+> [!question] Interview nugget: AMD
+> "Your pass only reads depth and stores DONT_CARE. What may a tile-based GPU skip, and why does your desktop never show it?" You cannot argue a bug your hardware hides unless you traced the load and store ops yourself.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> #### VK-23
+>
+> The three `.store` lines in the table. `AttachmentDesc` defaults: [`RenderPass.h:43-49`](../../src/utils/vulkan/RenderPass.h).
+>
+> #### VK-24
+>
+> `HdrFinalizePass.cpp:36-64`; a home for a pure function: [`Photometry.h`](../../src/utils/light/Photometry.h).
+>
+> #### VK-25
+>
+> The shadow sampler at `PostProcessManager.cpp:188` is the model. `SamplerDesc`: [`Samplers.h:33-40`](../../src/utils/vulkan/Samplers.h).
+> Binding sites: `PostProcessManager_Descriptors.cpp:119, 133`, `TaaPass.cpp:269`, `DofPass.cpp:223`.
+>
+> #### VK-26
+>
+> `VelocityPass.cpp:43-51` and `66-84`.
+>
+> #### VK-27
+>
+> `TaaPass.cpp:205-216` and `306-333`. A clear done right: [`WindshieldRainPass.cpp:557-565`](../../src/renderer/WindshieldRainPass/WindshieldRainPass.cpp).
+> Barrier rows for it: `Barrier.h:139-140`. Shader: `taa.frag:68` (`cur`) and `83`.
+>
+> #### VK-28
+>
+> `Barrier.h:64-74` and `129`; `GeometryProducer.cpp:267-275`; tests in
+> [`test_vulkan_Barrier.cpp`](../../tests/utils/test_vulkan_Barrier.cpp).
 
-#### VK-23
+> [!hint]- Hint 2: the approach
+>
+> Do them in this order, one commit-sized step each, validation run after each.
+>
+> #### VK-23
+>
+> Change the three store ops to "store". Nothing else. Update the builder test so it mirrors the real passes.
+>
+> #### VK-24
+>
+> Move the adaptation step into a pure function (previous value, raw sample, rate). A non-finite sample is
+> skipped; a non-finite previous value is replaced by the start value; the result is clamped. Test, then call it.
+>
+> #### VK-25
+>
+> One nearest, clamp-to-edge sampler per owner (post-process manager, TAA, DoF). Bind it wherever the view is the
+> scene depth. Full-resolution passes sample at pixel centres, so they see the same value as before.
+>
+> #### VK-26
+>
+> Always begin and end the velocity render pass when TAA is on; only the draws are conditional. The clear then
+> writes zeros ("no motion") and the final layout is right.
+>
+> #### VK-27
+>
+> Give the history images transfer-destination usage and clear them in `primeHistory`. Add an external dependency
+> to the classic render pass that waits for earlier fragment reads. In the shader, swap a non-finite history
+> sample for the current colour before the clamp.
+>
+> #### VK-28
+>
+> Widen the row's destination: early fragment tests plus fragment shader, depth-attachment read plus shader read.
+> Add the same-bit assertion. Write a pure "aspect for this depth format" helper. Keep task 09's VK-04 rows.
 
-The three `.store` lines in the table. `AttachmentDesc` defaults: [`RenderPass.h:43-49`](../../src/utils/vulkan/RenderPass.h).
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> #### VK-24
+>
+> The hardest piece, because the order of the checks matters. The other five need no snippet beyond Hint 2.
+>
+> ```cpp
+> // util::light (Photometry.h). Pure. Needs <algorithm> and <cmath>. isfinite dies under -ffast-math (not set today?).
+> inline constexpr float kAdaptStartNits = 19000.0f;  // the value HdrFinalizePass starts from today
+> inline constexpr float kAdaptMinNits   = 1.0e-3f;
+> inline constexpr float kAdaptMaxNits   = 1.0e6f;
+>
+> [[nodiscard]] inline float adapt_luminance(float adapted, float rawNits, float rate) {
+>     if (!std::isfinite(adapted)) adapted = kAdaptStartNits;  // already latched: recover
+>     if (!std::isfinite(rawNits)) return adapted;             // bad sample: skip this frame
+>     const float target = std::clamp(rawNits, kAdaptMinNits, kAdaptMaxNits);
+>     return std::clamp(adapted + (target - adapted) * rate, kAdaptMinNits, kAdaptMaxNits);
+> }
+> ```
 
-#### VK-24
+> [!question] Interview nugget: IMC, D. E. Shaw
+> "Your exponential smoother latched on NaN. What do `std::max(NaN, x)` and `std::max(x, NaN)` return, and where must the finite check go?" The order of those checks is easy to read and hard to rebuild unless your own failing test showed it.
 
-`HdrFinalizePass.cpp:36-64`; a home for a pure function: [`Photometry.h`](../../src/utils/light/Photometry.h).
-
-#### VK-25
-
-The shadow sampler at `PostProcessManager.cpp:188` is the model. `SamplerDesc`: [`Samplers.h:33-40`](../../src/utils/vulkan/Samplers.h).
-Binding sites: `PostProcessManager_Descriptors.cpp:119, 133`, `TaaPass.cpp:269`, `DofPass.cpp:223`.
-
-#### VK-26
-
-`VelocityPass.cpp:43-51` and `66-84`.
-
-#### VK-27
-
-`TaaPass.cpp:205-216` and `306-333`. A clear done right: [`WindshieldRainPass.cpp:557-565`](../../src/renderer/WindshieldRainPass/WindshieldRainPass.cpp).
-Barrier rows for it: `Barrier.h:139-140`. Shader: `taa.frag:68` (`cur`) and `83`.
-
-#### VK-28
-
-`Barrier.h:64-74` and `129`; `GeometryProducer.cpp:267-275`; tests in
-[`test_vulkan_Barrier.cpp`](../../tests/utils/test_vulkan_Barrier.cpp).
-
-</details>
-
-<details><summary>Hint 2: the approach</summary>
-
-Do them in this order, one commit-sized step each, validation run after each.
-
-#### VK-23
-
-Change the three store ops to "store". Nothing else. Update the builder test so it mirrors the real passes.
-
-#### VK-24
-
-Move the adaptation step into a pure function (previous value, raw sample, rate). A non-finite sample is
-skipped; a non-finite previous value is replaced by the start value; the result is clamped. Test, then call it.
-
-#### VK-25
-
-One nearest, clamp-to-edge sampler per owner (post-process manager, TAA, DoF). Bind it wherever the view is the
-scene depth. Full-resolution passes sample at pixel centres, so they see the same value as before.
-
-#### VK-26
-
-Always begin and end the velocity render pass when TAA is on; only the draws are conditional. The clear then
-writes zeros ("no motion") and the final layout is right.
-
-#### VK-27
-
-Give the history images transfer-destination usage and clear them in `primeHistory`. Add an external dependency
-to the classic render pass that waits for earlier fragment reads. In the shader, swap a non-finite history
-sample for the current colour before the clamp.
-
-#### VK-28
-
-Widen the row's destination: early fragment tests plus fragment shader, depth-attachment read plus shader read.
-Add the same-bit assertion. Write a pure "aspect for this depth format" helper. Keep task 09's VK-04 rows.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-#### VK-24
-
-The hardest piece, because the order of the checks matters. The other five need no snippet beyond Hint 2.
-
-```cpp
-// util::light (Photometry.h). Pure. Needs <algorithm> and <cmath>. isfinite dies under -ffast-math (not set today?).
-inline constexpr float kAdaptStartNits = 19000.0f;  // the value HdrFinalizePass starts from today
-inline constexpr float kAdaptMinNits   = 1.0e-3f;
-inline constexpr float kAdaptMaxNits   = 1.0e6f;
-
-[[nodiscard]] inline float adapt_luminance(float adapted, float rawNits, float rate) {
-    if (!std::isfinite(adapted)) adapted = kAdaptStartNits;  // already latched: recover
-    if (!std::isfinite(rawNits)) return adapted;             // bad sample: skip this frame
-    const float target = std::clamp(rawNits, kAdaptMinNits, kAdaptMaxNits);
-    return std::clamp(adapted + (target - adapted) * rate, kAdaptMinNits, kAdaptMaxNits);
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. Line numbers are from 2026-11-26.
-
-#### VK-23
-
-At `ForwardPass.h:32`, `VelocityPass.cpp:178`, `WindshieldRainPass.cpp:417`:
-
-```cpp
-.store   = VK_ATTACHMENT_STORE_OP_STORE,  // read-only pass, but later passes still read this depth
-```
-
-`STORE` is valid everywhere. `STORE_OP_NONE` is more exact but needs a version or extension check (see the
-audit). Change lines 67 and 76 of `test_vulkan_RenderPass.cpp` to match.
-
-#### VK-24
-
-Hint 3 is the function. In `HdrFinalizePass.cpp`, lines 48-51 become:
-
-```cpp
-const float pre  = std::max(m_slotPreExposure[u.frameIndex], 1.0e-6f);
-const float raw  = glm::dot(avg, Vec3(0.2126f, 0.7152f, 0.0722f)) / pre;
-const float rate = glm::clamp(1.0f - std::exp(-u.dt * std::max(u.tune.aeSpeed, 0.0f)), 0.0f, 1.0f);
-m_adaptedNits    = ul::adapt_luminance(m_adaptedNits, raw, rate);
-```
-
-and line 141 becomes `float m_adaptedNits = ul::kAdaptStartNits;` (one source for the number). Test:
-
-```cpp
-TEST_CASE("adapt_luminance never latches on inf or NaN", "[light]") {
-    float a = ul::adapt_luminance(200.0f, std::numeric_limits<float>::infinity(), 0.1f);
-    CHECK(std::isfinite(a));
-    CHECK(std::isfinite(a = ul::adapt_luminance(a, 200.0f, 0.1f)));  // the frame that used to give NaN
-    CHECK(std::isfinite(ul::adapt_luminance(a, std::nanf(""), 0.1f)));
-    CHECK(std::isfinite(ul::adapt_luminance(std::nanf(""), 200.0f, 0.1f)));
-}
-```
-
-#### VK-25
-
-```cpp
-// PostProcessManager::createSampler (add the member; destroy it where m_sampler is destroyed)
-m_depthSampler = vkx::make_sampler(m_device, {.filter = VK_FILTER_NEAREST});  // depth must not be blended
-// PostProcessManager_Descriptors.cpp:133, inside writeDeclared
-const VkSampler samp = (in.img == Img::HdrDepth) ? m_depthSampler : m_sampler;
-infos[n]             = {samp, view(in.img, frame), in.layout};
-```
-
-`writeSingleLayout` (line 119, the AO depth sets) needs the same sampler; I did not read its body. In
-`TaaPass.cpp:269` and `DofPass.cpp:223` use a second, nearest sampler created and destroyed next to `m_sampler`.
-AO is half resolution, so its centre tap was an average of four depth texels. It becomes one: correct, and a
-small visible change wherever AO runs.
-
-#### VK-26
-
-```cpp
-void VelocityPass::record(const FrameCtx& c) {
-    if (!c.tune.taaEnabled || !c.camera) return;  // TaaPass::record returns on the same test
-    const SceneGeometry& car = c.res.geometry->dynamic();
-    // ... unchanged call to draw(...) ...
-}
-// in draw(): delete the early return at line 69, keep begin/end unconditional, and wrap only the
-// bind + draw loop:
-if (!draws.empty() && carVBO != VK_NULL_HANDLE) { /* bind pipeline, buffers, draw loop */ }
-vkCmdEndRenderPass(cmd);
-```
-
-Check that `get_vertex_buffer()` returns `VK_NULL_HANDLE`, and does not assert, when there is no geometry.
-
-#### VK-27
-
-```cpp
-// createImages, line 207: add VK_IMAGE_USAGE_TRANSFER_DST_BIT, or vkCmdClearColorImage is invalid.
-// createRenderPass (classic path): wait for earlier fragment reads and colour writes of this image
-const std::array<VkSubpassDependency, 1> deps = {vkx::subpass_dependency(
-    VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT)};
-d.dependencies = deps;
-// primeHistory, per image (with task 11 this is one vkx::submit_immediate lambda)
-const VkClearColorValue       zero{};
-const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-vkx::image_barrier_auto(cmd, m_sync2, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
-                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
-vkCmdClearColorImage(cmd, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range);
-vkx::image_barrier_auto(cmd, m_sync2, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-```
-```glsl
-// taa.frag, replacing line 83
-vec3 rawHist = texture(history, prevUV).rgb;
-if (any(isnan(rawHist)) || any(isinf(rawHist))) rawHist = cur;  // never feed a bad texel back into history
-vec3 histYC = clamp(rgb2ycocg(rawHist), nmin, nmax);
-```
-
-The audit's fix omits the usage flag. The image is also a copy source later in its frame (`TaaPass.cpp:152-165`);
-if validation still reports a hazard, add `TRANSFER` to the source stages. Fix the comment at lines 307-308.
-
-#### VK-28
-
-```cpp
-// Barrier.h, with the other VKX_SAME_BIT lines
-VKX_SAME_BIT(VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
-// row at line 129: the next users depth-TEST it (early tests) as well as sample it
-{DEPTH_L, DEPTHRO,
- masks(LATE, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, EARLY | FRAG,
-       VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT)},
-// a pure helper (Barrier.h or ImageView.h), unit-tested for the three candidate formats
-constexpr VkImageAspectFlags depth_aspect(VkFormat f) {
-    const bool stencil = f == VK_FORMAT_D32_SFLOAT_S8_UINT || f == VK_FORMAT_D24_UNORM_S8_UINT;
-    return VK_IMAGE_ASPECT_DEPTH_BIT | (stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0u);
-}
-```
-
-`GeometryProducer.cpp:274` then passes `vkx::depth_aspect(format)`. I did not find where `GeometryProducer` can
-read the format; `VelocityPass.cpp:58` caches `resource::findDepthFormat(...)`. Sampling views stay depth-only.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. Line numbers are from 2026-11-26.
+>
+> #### VK-23
+>
+> At `ForwardPass.h:32`, `VelocityPass.cpp:178`, `WindshieldRainPass.cpp:417`:
+>
+> ```cpp
+> .store   = VK_ATTACHMENT_STORE_OP_STORE,  // read-only pass, but later passes still read this depth
+> ```
+>
+> `STORE` is valid everywhere. `STORE_OP_NONE` is more exact but needs a version or extension check (see the
+> audit). Change lines 67 and 76 of `test_vulkan_RenderPass.cpp` to match.
+>
+> #### VK-24
+>
+> Hint 3 is the function. In `HdrFinalizePass.cpp`, lines 48-51 become:
+>
+> ```cpp
+> const float pre  = std::max(m_slotPreExposure[u.frameIndex], 1.0e-6f);
+> const float raw  = glm::dot(avg, Vec3(0.2126f, 0.7152f, 0.0722f)) / pre;
+> const float rate = glm::clamp(1.0f - std::exp(-u.dt * std::max(u.tune.aeSpeed, 0.0f)), 0.0f, 1.0f);
+> m_adaptedNits    = ul::adapt_luminance(m_adaptedNits, raw, rate);
+> ```
+>
+> and line 141 becomes `float m_adaptedNits = ul::kAdaptStartNits;` (one source for the number). Test:
+>
+> ```cpp
+> TEST_CASE("adapt_luminance never latches on inf or NaN", "[light]") {
+>     float a = ul::adapt_luminance(200.0f, std::numeric_limits<float>::infinity(), 0.1f);
+>     CHECK(std::isfinite(a));
+>     CHECK(std::isfinite(a = ul::adapt_luminance(a, 200.0f, 0.1f)));  // the frame that used to give NaN
+>     CHECK(std::isfinite(ul::adapt_luminance(a, std::nanf(""), 0.1f)));
+>     CHECK(std::isfinite(ul::adapt_luminance(std::nanf(""), 200.0f, 0.1f)));
+> }
+> ```
+>
+> #### VK-25
+>
+> ```cpp
+> // PostProcessManager::createSampler (add the member; destroy it where m_sampler is destroyed)
+> m_depthSampler = vkx::make_sampler(m_device, {.filter = VK_FILTER_NEAREST});  // depth must not be blended
+> // PostProcessManager_Descriptors.cpp:133, inside writeDeclared
+> const VkSampler samp = (in.img == Img::HdrDepth) ? m_depthSampler : m_sampler;
+> infos[n]             = {samp, view(in.img, frame), in.layout};
+> ```
+>
+> `writeSingleLayout` (line 119, the AO depth sets) needs the same sampler; I did not read its body. In
+> `TaaPass.cpp:269` and `DofPass.cpp:223` use a second, nearest sampler created and destroyed next to `m_sampler`.
+> AO is half resolution, so its centre tap was an average of four depth texels. It becomes one: correct, and a
+> small visible change wherever AO runs.
+>
+> #### VK-26
+>
+> ```cpp
+> void VelocityPass::record(const FrameCtx& c) {
+>     if (!c.tune.taaEnabled || !c.camera) return;  // TaaPass::record returns on the same test
+>     const SceneGeometry& car = c.res.geometry->dynamic();
+>     // ... unchanged call to draw(...) ...
+> }
+> // in draw(): delete the early return at line 69, keep begin/end unconditional, and wrap only the
+> // bind + draw loop:
+> if (!draws.empty() && carVBO != VK_NULL_HANDLE) { /* bind pipeline, buffers, draw loop */ }
+> vkCmdEndRenderPass(cmd);
+> ```
+>
+> Check that `get_vertex_buffer()` returns `VK_NULL_HANDLE`, and does not assert, when there is no geometry.
+>
+> #### VK-27
+>
+> ```cpp
+> // createImages, line 207: add VK_IMAGE_USAGE_TRANSFER_DST_BIT, or vkCmdClearColorImage is invalid.
+> // createRenderPass (classic path): wait for earlier fragment reads and colour writes of this image
+> const std::array<VkSubpassDependency, 1> deps = {vkx::subpass_dependency(
+>     VK_SUBPASS_EXTERNAL, 0, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+>     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+>     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT)};
+> d.dependencies = deps;
+> // primeHistory, per image (with task 11 this is one vkx::submit_immediate lambda)
+> const VkClearColorValue       zero{};
+> const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+> vkx::image_barrier_auto(cmd, m_sync2, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+>                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+> vkCmdClearColorImage(cmd, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range);
+> vkx::image_barrier_auto(cmd, m_sync2, img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+>                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+> ```
+>
+> ```glsl
+> // taa.frag, replacing line 83
+> vec3 rawHist = texture(history, prevUV).rgb;
+> if (any(isnan(rawHist)) || any(isinf(rawHist))) rawHist = cur;  // never feed a bad texel back into history
+> vec3 histYC = clamp(rgb2ycocg(rawHist), nmin, nmax);
+> ```
+>
+> The audit's fix omits the usage flag. The image is also a copy source later in its frame (`TaaPass.cpp:152-165`);
+> if validation still reports a hazard, add `TRANSFER` to the source stages. Fix the comment at lines 307-308.
+>
+> #### VK-28
+>
+> ```cpp
+> // Barrier.h, with the other VKX_SAME_BIT lines
+> VKX_SAME_BIT(VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+> // row at line 129: the next users depth-TEST it (early tests) as well as sample it
+> {DEPTH_L, DEPTHRO,
+>  masks(LATE, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, EARLY | FRAG,
+>        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT)},
+> // a pure helper (Barrier.h or ImageView.h), unit-tested for the three candidate formats
+> constexpr VkImageAspectFlags depth_aspect(VkFormat f) {
+>     const bool stencil = f == VK_FORMAT_D32_SFLOAT_S8_UINT || f == VK_FORMAT_D24_UNORM_S8_UINT;
+>     return VK_IMAGE_ASPECT_DEPTH_BIT | (stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0u);
+> }
+> ```
+>
+> `GeometryProducer.cpp:274` then passes `vkx::depth_aspect(format)`. I did not find where `GeometryProducer` can
+> read the format; `VelocityPass.cpp:58` caches `resource::findDepthFormat(...)`. Sampling views stay depth-only.
 
 ## Alternatives and trade-offs
 
@@ -341,7 +350,12 @@ test. The method is **measure, then change**: one message, one fix, one re-run. 
 - Binding the nearest sampler to colour inputs as well. DoF and TAA need linear for colour.
 - Clearing the TAA history without the transfer-destination usage flag. Validation rejects the clear.
 
+> [!question] Interview nugget: NVIDIA
+> "An image is created UNDEFINED and only a render pass moves it to a readable layout. What happens the frame that pass is skipped?" Answering means knowing your frame graph's skip paths, which you learn only by walking them.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [Vulkan spec: render pass](https://docs.vulkan.org/spec/latest/chapters/renderpass.html), [VkAttachmentStoreOp](https://docs.vulkan.org/refpages/latest/refpages/source/VkAttachmentStoreOp.html), [std::isfinite](https://en.cppreference.com/w/cpp/numeric/math/isfinite), [std::max](https://en.cppreference.com/w/cpp/algorithm/max)
 
 - Audit: [VK-23](../../docs/audit/vulkan-and-gpu/README.md#23-read-only-depth-passes-use-store_op_dont_care-on-shared-scene-depth),
   and VK-24 to VK-28 after it in [`docs/audit/vulkan-and-gpu/README.md`](../../docs/audit/vulkan-and-gpu/README.md).
@@ -354,3 +368,10 @@ test. The method is **measure, then change**: one message, one fix, one re-run. 
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

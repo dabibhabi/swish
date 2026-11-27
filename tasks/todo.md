@@ -9,6 +9,26 @@
 > shipped: `git log` and [`CHANGELOG.md`](../CHANGELOG.md). Current user goal:
 > [`docs/user-goals/CURRENT.md`](../docs/user-goals/CURRENT.md).
 
+## Workbook: interview nuggets, fundamentals, readability, Arch sync (decided 2026-11-27, grilling session; plan drafted by AI)
+
+Decisions:
+- Audit: one "Interview nuggets" callout at the end of each of the 12 `docs/audit/<topic>/README.md` (outside the generated nav).
+- Nuggets name companies with an NYC base that hire for low-level work: HFT (Jane Street, HRT, Citadel Securities, Jump, Tower, Optiver, DRW), GPU (NVIDIA, AMD), low-level DB/storage (Bloomberg, KX, Cockroach Labs, Materialize, MongoDB, Datadog), plus Anthropic and Google. No game companies. Company facts only with a source; otherwise phrased as "the kind of question a <team> would probe".
+- Per task: 2-3 one-line `[!question]` nuggets scattered (Think about it first; end of Hint 3 / Solution; Pitfalls).
+- Readability: `[!todo] Start here` box at the top of each task; README gets a first-session walkthrough and a weekly rhythm.
+- Links: `workbook/FUNDAMENTALS.md` (study list, exact URLs, DevDocs) and a "Fundamentals" line per task's Resources. Every link checked (browser for bot-blocked sites).
+- `workbook/INTERVIEWS.md`: sourced company facts (AI policies, interview emphasis) and why over-reliance on AI fails these interviews.
+- AI rule: first-reply nudge on a workbook task adds a one-line interview nugget (CLAUDE.md + memory).
+- Arch sync: `scripts/arch/sync_workbook.sh push|pull [-n]`, rsync `--update` (newer wins), `workbook/` + the 12 audit topic READMEs into `arch@archnyc:~/Current_Projects/swish`; run push once.
+
+- [x] INTERVIEWS.md + FUNDAMENTALS.md
+- [x] 29 task pages: Start here box, 2-3 nuggets, Fundamentals links
+- [x] README first-session + rhythm; TEMPLATE updated
+- [x] 12 audit topic nuggets
+- [x] CLAUDE.md + memory rule
+- [x] sync script + first push
+- [x] links verified, changelog
+
 ## NPC traffic AI (planned 2026-11-26, grilling session; plan drafted by AI)
 
 Idea doc: [docs/nice-to-have/npc-traffic-ai/README.md](../docs/nice-to-have/npc-traffic-ai/README.md). Showcase (sketch of the behaviour): https://claude.ai/artifact/D4rBLmmjaSbjbQVrknWVEE (private).

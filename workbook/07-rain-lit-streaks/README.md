@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `shaders/rain.frag:64-69` and `shaders/rain.vert:14-19` and find why a streak cannot follow the camera exposure.
+> - [ ] **Measure:** the eight snapshots (rain 0 and 1.0, noon and midnight, chase and hood), the Rain pass time, and $p_{HG}$ at 0, 90 and 180 degrees by hand.
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** each streak takes its brightness from sky light and the nearest lights, depending on the viewing angle, pre-exposed.
+> - [ ] **Done-check:** midnight at rain 1.0: streaks near invisible in the dark, visible in the headlights, brightest round lamps.
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Every rain streak in Swish is painted with the same pale blue, at noon and at midnight, next to a lamp and in
@@ -97,179 +107,177 @@ will be faint. Noon will look the same as before."
 4. You are in the chase camera behind the car. What is $\theta$ for rain in your own headlight beam, roughly?
    Which of your three numbers applies? Now do the same for a lamp ahead of you.
 
+> [!question] Interview nugget: Two Sigma, IMC
+> "Show that Henyey-Greenstein integrates to 1 over the sphere. What is the mean cosine of the scattering angle, and why is it g?" You can do the substitution at a whiteboard only if you once did it on paper yourself.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - `rain.vert` lines 14-19 (includes and UBO), 65 (`worldPos`), 86 (`len`); `rain.frag` lines 18-20 and 64-69.
+> - `lighting.frag` lines 797-822: the cone, the cutoff, metres, the window.
+> - `camera.glsl` line 21: the define that adds `weather` to the block.
+> - `forward_lights.glsl` from task 06, and `fwd.ambient`.
+> - `RainUBO` in `RainSystem.h`, and both fills in `RainSystem.cpp` near line 142.
+> - `RainPhysics.h` and `tests/test_rain.cpp` for the CPU twin; `Tunables.def`, the `"wet"` group near line 56.
+> - Rain guide chapter 3, equation for $p_{HG}$ and the listing "a lit streak".
 
-- `rain.vert` lines 14-19 (includes and UBO), 65 (`worldPos`), 86 (`len`); `rain.frag` lines 18-20 and 64-69.
-- `lighting.frag` lines 797-822: the cone, the cutoff, metres, the window.
-- `camera.glsl` line 21: the define that adds `weather` to the block.
-- `forward_lights.glsl` from task 06, and `fwd.ambient`.
-- `RainUBO` in `RainSystem.h`, and both fills in `RainSystem.cpp` near line 142.
-- `RainPhysics.h` and `tests/test_rain.cpp` for the CPU twin; `Tunables.def`, the `"wet"` group near line 56.
-- Rain guide chapter 3, equation for $p_{HG}$ and the listing "a lit streak".
+> [!hint]- Hint 2: the approach
+>
+> Work in real units all the way. A light has an intensity $I$ in candela. At a drop $d$ metres away the
+> illuminance is $E = I / d^2$ lux, times the spot cone, times the range window. The drop sends a fraction of
+> that toward the eye: $L = E \cdot p(\theta)$, in cd/m². Multiply by the pre-exposure. One artistic gain
+> stands for "how much water is in one streak".
+>
+> The ambient part needs no phase function. Light that arrives evenly from every direction is scattered evenly
+> too, because the phase function integrates to 1. Task 06 already hands you that value pre-exposed and tinted
+> with today's streak colour, so daytime rain keeps its look.
+>
+> Do it per vertex, at the middle of the streak. All four corners of one quad get the same value.
+> Order of work: the CPU twin and its test; a shared GLSL header (tasks 16 and 17 will include it); the define
+> and the new output in `rain.vert`; one line in `rain.frag`; the UBO row and tunables. Look after each step.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The sign of the cosine is the usual mistake. `l` points from the drop **to** the light, so the light travels
+> along `-l`. `V` points from the drop to the camera.
+>
+> ```glsl
+> // (not compiled) c = +1 when the light shines through the drop straight at the camera.
+> const float kInv4Pi = 0.07957747;  // 1 / (4 pi)
+> float phaseHG(float c, float g) {
+>     float d = max(1.0 + g * g - 2.0 * g * c, 1.0e-4);
+>     return kInv4Pi * (1.0 - g * g) / (d * sqrt(d));
+> }
+> float phaseRain(float c, float g, float back) { return mix(phaseHG(c, g), phaseHG(c, -0.3), back); }
+>
+> // inside the loop over fwd.lights:
+> vec3  toL = s.positionRange.xyz - P;
+> float dWu = length(toL);
+> vec3  l   = toL / max(dWu, 0.001);
+> float c   = dot(-l, V);                      // not dot(l, V)
+> float dM  = dWu * camera.weather.w;          // metres. Dividing by WU squared is wrong by a factor of 10^6
+> ```
+>
+> Check: `phaseRain(c, 0.8, 0.1)` is 3.23, 0.0186 and 0.0255 at `c` = 1, 0 and -1. The back lobe lifts the last
+> one five-fold. That is the faint sparkle in your own beams.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: D. E. Shaw, Jane Street
+> "Your numerical check of that integral comes out 2 percent low at g = 0.8. Is it the step count, the endpoints or the sharp peak? How do you find out?" A test you wrote and watched fail teaches you where quadrature breaks; a pasted one just passes.
 
-Work in real units all the way. A light has an intensity $I$ in candela. At a drop $d$ metres away the
-illuminance is $E = I / d^2$ lux, times the spot cone, times the range window. The drop sends a fraction of
-that toward the eye: $L = E \cdot p(\theta)$, in cd/m². Multiply by the pre-exposure. One artistic gain
-stands for "how much water is in one streak".
-
-The ambient part needs no phase function. Light that arrives evenly from every direction is scattered evenly
-too, because the phase function integrates to 1. Task 06 already hands you that value pre-exposed and tinted
-with today's streak colour, so daytime rain keeps its look.
-
-Do it per vertex, at the middle of the streak. All four corners of one quad get the same value.
-Order of work: the CPU twin and its test; a shared GLSL header (tasks 16 and 17 will include it); the define
-and the new output in `rain.vert`; one line in `rain.frag`; the UBO row and tunables. Look after each step.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The sign of the cosine is the usual mistake. `l` points from the drop **to** the light, so the light travels
-along `-l`. `V` points from the drop to the camera.
-
-```glsl
-// (not compiled) c = +1 when the light shines through the drop straight at the camera.
-const float kInv4Pi = 0.07957747;  // 1 / (4 pi)
-float phaseHG(float c, float g) {
-    float d = max(1.0 + g * g - 2.0 * g * c, 1.0e-4);
-    return kInv4Pi * (1.0 - g * g) / (d * sqrt(d));
-}
-float phaseRain(float c, float g, float back) { return mix(phaseHG(c, g), phaseHG(c, -0.3), back); }
-
-// inside the loop over fwd.lights:
-vec3  toL = s.positionRange.xyz - P;
-float dWu = length(toL);
-vec3  l   = toL / max(dWu, 0.001);
-float c   = dot(-l, V);                      // not dot(l, V)
-float dM  = dWu * camera.weather.w;          // metres. Dividing by WU squared is wrong by a factor of 10^6
-```
-
-Check: `phaseRain(c, 0.8, 0.1)` is 3.23, 0.0186 and 0.0255 at `c` = 1, 0 and -1. The back lobe lifts the last
-one five-fold. That is the faint sparkle in your own beams.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-**1. CPU twin** in `src/renderer/RainSystem/RainPhysics.h`, so a test can pin the numbers.
-
-```cpp
-// Henyey-Greenstein, 1/sr. c = cos(light travel, ray to the eye). GLSL copy: shaders/common/scatter.glsl.
-inline float phase_hg(float c, float g) {
-    constexpr float kInv4Pi = 0.07957747f;  // this header is std-only (see the note in task 05)
-    const float     d       = std::max(1.0f + g * g - 2.0f * g * c, 1.0e-4f);
-    return kInv4Pi * (1.0f - g * g) / (d * std::sqrt(d));
-}
-```
-
-Test in `tests/test_rain.cpp`: 3.58, 0.0136 and 0.0049 at `c` = 1, 0, -1 with `g` = 0.8 (`Approx`, 1 % margin),
-and a sum over 2000 steps of $2\pi\,p(\cos\theta)\sin\theta\,\Delta\theta$ equal to 1 within 1 %.
-
-**2. Shared GLSL**, new file `shaders/common/scatter.glsl`. Tasks 16 and 17 include it too.
-
-```glsl
-// scatter.glsl -- light that water in the air sends to the eye (rain streaks; later splashes and spray).
-// The includer must #define CAMERA_UBO_WEATHER before its first #include of camera.glsl.
-#ifndef SWISH_SCATTER_GLSL
-#define SWISH_SCATTER_GLSL
-#include "camera.glsl"
-#include "forward_lights.glsl"
-
-const float kInv4Pi = 0.07957747;  // 1 / (4 pi)
-float phaseHG(float c, float g) {
-    float d = max(1.0 + g * g - 2.0 * g * c, 1.0e-4);
-    return kInv4Pi * (1.0 - g * g) / (d * sqrt(d));
-}
-float phaseRain(float c, float g, float back) { return mix(phaseHG(c, g), phaseHG(c, -0.3), back); }
-
-// Pre-exposed radiance scattered to the eye from the forward lights. V = unit vector from P to the camera.
-vec3 scatterLights(vec3 P, vec3 V, float g, float back) {
-    vec3 L = vec3(0.0);
-    for (uint i = 0u; i < fwd.count.x; ++i) {
-        vec3  toL  = fwd.lights[i].positionRange.xyz - P;
-        float dWu  = length(toL);
-        vec3  l    = toL / max(dWu, 0.001);
-        vec3  axis = fwd.lights[i].directionCosOuter.xyz;
-        // Same cone and low-beam cutoff as lighting.frag:812-813. A point light has cosOuter -2: cone = 1.
-        float cone = smoothstep(fwd.lights[i].directionCosOuter.w, fwd.lights[i].params.x, dot(-l, axis));
-        if (fwd.lights[i].params.y > 0.5) cone *= mix(1.0, 0.06, smoothstep(-0.01, 0.03, (-l).y - axis.y));
-        float win = clamp(1.0 - pow(dWu / fwd.lights[i].positionRange.w, 4.0), 0.0, 1.0);
-        float dM  = dWu * camera.weather.w;
-        // 0.5 m floor: one streak right at a lamp head must not become a white bar.
-        float lux = fwd.lights[i].colorIntensity.a * cone * win * win / max(dM * dM, 0.25);
-        L += fwd.lights[i].colorIntensity.rgb * (lux * camera.weather.z) * phaseRain(dot(-l, V), g, back);
-    }
-    return L;
-}
-#endif
-```
-
-Why a shared header: the cone and window now exist twice (here and in `lighting.frag`); splash and spray
-copies would drift. Why 0.25: a surface cannot sit inside a lamp, a rain drop can.
-
-**3. `rain.vert`.** Replace the include on line 14 and widen the UBO:
-
-```glsl
-#define CAMERA_UBO_WEATHER
-#include "camera.glsl"
-#include "scatter.glsl"
-layout(set = 1, binding = 0) uniform RainUBO {
-    vec4 windAndTime;
-    vec4 params;
-    vec4 light;        // x = light gain, y = HG g, z = back-lobe weight, w = ambient gain
-} rain;
-layout(location = 3) out vec3 fragLight;
-```
-
-and at the end of `main`:
-
-```glsl
-    // One value per streak, at its middle (the head is worldPos; the tail trails by len against vel).
-    vec3 mid  = worldPos - normalize(vel) * (0.5 * len);
-    vec3 V    = normalize(camera.camPos.xyz - mid);
-    fragLight = fwd.ambient.rgb * rain.light.w                                    // even light: no phase term
-              + scatterLights(mid, V, rain.light.y, rain.light.z) * rain.light.x;
-```
-
-`fwd.ambient` is already pre-exposed (task 06). Do not multiply it by `camera.weather.z` again.
-
-**4. `rain.frag`.** Add `layout(location = 3) in vec3 fragLight;` and replace lines 64-69 with
-`outColor = vec4(fragLight * alpha * 1.15, alpha);`. The `1.15` stays so noon rain matches the "before" shot.
-
-**5. C++.** In `RainSystem.h` add `Vec4 light;` as the third row of `RainUBO`, fix the stale `params.z`
-comment, and add `static_assert(sizeof(RainUBO) == 48, "std140: three vec4 rows, mirrors rain.vert");`. Add a
-member `Vec4 m_light{1.0f, 0.8f, 0.1f, 1.0f};`. In `beginFrame`, outside the `#ifdef` (the renderer's `tune()`
-returns its `DebugParams` in both builds, so release gets the defaults):
-
-```cpp
-m_light = Vec4(u.tune.rainLitGain, u.tune.rainPhaseG, u.tune.rainBackLobe, u.tune.rainAmbientGain);
-```
-
-Where the two UBOs are filled (line 142 on): `ubo.light = m_light;` and `farUbo.light = m_light;`. The
-descriptor range already uses `sizeof(RainUBO)`, so nothing else changes.
-
-**6. Tunables**, `src/debug/Tunables.def`, in the `"wet"` group:
-
-```cpp
-TUNE_F(rainLitGain, "wet", "rain_lit_gain", 1.0f, 0.0f, 20.0f, "Rain: gain on local lights", "%.2f", 2, NOPUSH, NOREL)
-TUNE_F(rainAmbientGain, "wet", "rain_ambient_gain", 1.0f, 0.0f, 4.0f, "Rain: gain on sky light", "%.2f", 2, NOPUSH, NOREL)
-TUNE_F(rainPhaseG, "wet", "rain_phase_g", 0.8f, 0.0f, 0.95f, "Rain: forward scatter g", "%.2f", 2, NOPUSH, NOREL)
-TUNE_F(rainBackLobe, "wet", "rain_back_lobe", 0.1f, 0.0f, 0.5f, "Rain: back lobe weight", "%.2f", 2, NOPUSH, NOREL)
-```
-
-**A sanity number.** Headlight 382 cd, a drop 5 m ahead: $E = 382/25 = 15$ lux; seen from behind $p = 0.0255$,
-so $L = 0.39$ cd/m² before the alpha. A 1 300 cd street lamp 8 m beyond a drop, seen through it:
-$20 \times 3.2 = 65$ cd/m². That 170-fold gap between the two cases is the whole look.
-
-Unsure: whether 1.0 is the right light gain. Tune it at midnight; record it in the tuning notes.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> **1. CPU twin** in `src/renderer/RainSystem/RainPhysics.h`, so a test can pin the numbers.
+>
+> ```cpp
+> // Henyey-Greenstein, 1/sr. c = cos(light travel, ray to the eye). GLSL copy: shaders/common/scatter.glsl.
+> inline float phase_hg(float c, float g) {
+>     constexpr float kInv4Pi = 0.07957747f;  // this header is std-only (see the note in task 05)
+>     const float     d       = std::max(1.0f + g * g - 2.0f * g * c, 1.0e-4f);
+>     return kInv4Pi * (1.0f - g * g) / (d * std::sqrt(d));
+> }
+> ```
+>
+> Test in `tests/test_rain.cpp`: 3.58, 0.0136 and 0.0049 at `c` = 1, 0, -1 with `g` = 0.8 (`Approx`, 1 % margin),
+> and a sum over 2000 steps of $2\pi\,p(\cos\theta)\sin\theta\,\Delta\theta$ equal to 1 within 1 %.
+>
+> **2. Shared GLSL**, new file `shaders/common/scatter.glsl`. Tasks 16 and 17 include it too.
+>
+> ```glsl
+> // scatter.glsl -- light that water in the air sends to the eye (rain streaks; later splashes and spray).
+> // The includer must #define CAMERA_UBO_WEATHER before its first #include of camera.glsl.
+> #ifndef SWISH_SCATTER_GLSL
+> #define SWISH_SCATTER_GLSL
+> #include "camera.glsl"
+> #include "forward_lights.glsl"
+>
+> const float kInv4Pi = 0.07957747;  // 1 / (4 pi)
+> float phaseHG(float c, float g) {
+>     float d = max(1.0 + g * g - 2.0 * g * c, 1.0e-4);
+>     return kInv4Pi * (1.0 - g * g) / (d * sqrt(d));
+> }
+> float phaseRain(float c, float g, float back) { return mix(phaseHG(c, g), phaseHG(c, -0.3), back); }
+>
+> // Pre-exposed radiance scattered to the eye from the forward lights. V = unit vector from P to the camera.
+> vec3 scatterLights(vec3 P, vec3 V, float g, float back) {
+>     vec3 L = vec3(0.0);
+>     for (uint i = 0u; i < fwd.count.x; ++i) {
+>         vec3  toL  = fwd.lights[i].positionRange.xyz - P;
+>         float dWu  = length(toL);
+>         vec3  l    = toL / max(dWu, 0.001);
+>         vec3  axis = fwd.lights[i].directionCosOuter.xyz;
+>         // Same cone and low-beam cutoff as lighting.frag:812-813. A point light has cosOuter -2: cone = 1.
+>         float cone = smoothstep(fwd.lights[i].directionCosOuter.w, fwd.lights[i].params.x, dot(-l, axis));
+>         if (fwd.lights[i].params.y > 0.5) cone *= mix(1.0, 0.06, smoothstep(-0.01, 0.03, (-l).y - axis.y));
+>         float win = clamp(1.0 - pow(dWu / fwd.lights[i].positionRange.w, 4.0), 0.0, 1.0);
+>         float dM  = dWu * camera.weather.w;
+>         // 0.5 m floor: one streak right at a lamp head must not become a white bar.
+>         float lux = fwd.lights[i].colorIntensity.a * cone * win * win / max(dM * dM, 0.25);
+>         L += fwd.lights[i].colorIntensity.rgb * (lux * camera.weather.z) * phaseRain(dot(-l, V), g, back);
+>     }
+>     return L;
+> }
+> #endif
+> ```
+>
+> Why a shared header: the cone and window now exist twice (here and in `lighting.frag`); splash and spray
+> copies would drift. Why 0.25: a surface cannot sit inside a lamp, a rain drop can.
+>
+> **3. `rain.vert`.** Replace the include on line 14 and widen the UBO:
+>
+> ```glsl
+> #define CAMERA_UBO_WEATHER
+> #include "camera.glsl"
+> #include "scatter.glsl"
+> layout(set = 1, binding = 0) uniform RainUBO {
+>     vec4 windAndTime;
+>     vec4 params;
+>     vec4 light;        // x = light gain, y = HG g, z = back-lobe weight, w = ambient gain
+> } rain;
+> layout(location = 3) out vec3 fragLight;
+> ```
+>
+> and at the end of `main`:
+>
+> ```glsl
+>     // One value per streak, at its middle (the head is worldPos; the tail trails by len against vel).
+>     vec3 mid  = worldPos - normalize(vel) * (0.5 * len);
+>     vec3 V    = normalize(camera.camPos.xyz - mid);
+>     fragLight = fwd.ambient.rgb * rain.light.w                                    // even light: no phase term
+>               + scatterLights(mid, V, rain.light.y, rain.light.z) * rain.light.x;
+> ```
+>
+> `fwd.ambient` is already pre-exposed (task 06). Do not multiply it by `camera.weather.z` again.
+>
+> **4. `rain.frag`.** Add `layout(location = 3) in vec3 fragLight;` and replace lines 64-69 with
+> `outColor = vec4(fragLight * alpha * 1.15, alpha);`. The `1.15` stays so noon rain matches the "before" shot.
+>
+> **5. C++.** In `RainSystem.h` add `Vec4 light;` as the third row of `RainUBO`, fix the stale `params.z`
+> comment, and add `static_assert(sizeof(RainUBO) == 48, "std140: three vec4 rows, mirrors rain.vert");`. Add a
+> member `Vec4 m_light{1.0f, 0.8f, 0.1f, 1.0f};`. In `beginFrame`, outside the `#ifdef` (the renderer's `tune()`
+> returns its `DebugParams` in both builds, so release gets the defaults):
+>
+> ```cpp
+> m_light = Vec4(u.tune.rainLitGain, u.tune.rainPhaseG, u.tune.rainBackLobe, u.tune.rainAmbientGain);
+> ```
+>
+> Where the two UBOs are filled (line 142 on): `ubo.light = m_light;` and `farUbo.light = m_light;`. The
+> descriptor range already uses `sizeof(RainUBO)`, so nothing else changes.
+>
+> **6. Tunables**, `src/debug/Tunables.def`, in the `"wet"` group:
+>
+> ```cpp
+> TUNE_F(rainLitGain, "wet", "rain_lit_gain", 1.0f, 0.0f, 20.0f, "Rain: gain on local lights", "%.2f", 2, NOPUSH, NOREL)
+> TUNE_F(rainAmbientGain, "wet", "rain_ambient_gain", 1.0f, 0.0f, 4.0f, "Rain: gain on sky light", "%.2f", 2, NOPUSH, NOREL)
+> TUNE_F(rainPhaseG, "wet", "rain_phase_g", 0.8f, 0.0f, 0.95f, "Rain: forward scatter g", "%.2f", 2, NOPUSH, NOREL)
+> TUNE_F(rainBackLobe, "wet", "rain_back_lobe", 0.1f, 0.0f, 0.5f, "Rain: back lobe weight", "%.2f", 2, NOPUSH, NOREL)
+> ```
+>
+> **A sanity number.** Headlight 382 cd, a drop 5 m ahead: $E = 382/25 = 15$ lux; seen from behind $p = 0.0255$,
+> so $L = 0.39$ cd/m² before the alpha. A 1 300 cd street lamp 8 m beyond a drop, seen through it:
+> $20 \times 3.2 = 65$ cd/m². That 170-fold gap between the two cases is the whole look.
+>
+> Unsure: whether 1.0 is the right light gain. Tune it at midnight; record it in the tuning notes.
 
 ## Alternatives and trade-offs
 
@@ -302,8 +310,12 @@ pre-exposure. Every constant you avoid is a slider you do not have to retune at 
   the lucky case. The define must come before the first include of `camera.glsl`, even an indirect one.
 - Turning the gain up until your own beams look dramatic. They should be faint. Check a lamp ahead first.
 
+> [!question] Interview nugget: NVIDIA, AMD
+> "Per vertex costs 8 lights times 4 corners times 16 384 quads. Per pixel costs 8 lights times covered pixels times overdraw. Estimate both at 1080p and pick one." Your own task 01 numbers, before and after, are the answer you can defend.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [PBR Book: phase functions](https://pbr-book.org/4ed/Volume_Scattering/Phase_Functions), [PBR Book: transmittance](https://pbr-book.org/4ed/Volume_Scattering/Transmittance), [Real-Time Rendering resources](https://www.realtimerendering.com/), [Giesen: A trip through the graphics pipeline](https://fgiesen.wordpress.com/2011/07/09/a-trip-through-the-graphics-pipeline-2011-index/)
 - Rain guide, chapter 3 "Falling rain" (why a drop is bright, the phase function, the lit-streak listing, the
   per-vertex decision): [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf), source
   [tex/s3.tex](../../docs/rain/guide/tex/s3.tex). Plain version and the maths table:
@@ -318,3 +330,10 @@ pre-exposure. Every constant you avoid is a slider you do not have to retune at 
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

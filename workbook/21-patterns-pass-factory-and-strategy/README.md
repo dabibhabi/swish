@@ -7,6 +7,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `PassList.cpp` and find the three places that include `PassList.def`
+> - [ ] **Measure:** Rain pass GPU time at rain 0 and 1.0; far-rain screenshots at rain 1.0, day and night
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** a far-rain strategy with two techniques, picked by one tunable
+> - [ ] **Done-check:** with the default value, rain 1.0 day and night match the "before" pair
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Two ideas. A **factory** is a function whose only job is to make a thing, so the caller does not need to know
@@ -81,168 +91,166 @@ pattern is too much, which is most of the time.
 5. The set of techniques is two, known at compile time, chosen at run time. Which of virtual interface,
    `std::variant`, enum plus `switch`, and tag dispatch fits those three facts?
 
+> [!question] Interview nugget: Jump Trading, Tower Research
+> "This virtual call now runs once per raindrop, not once per frame. What does it cost, when does the predictor hide it, and what stops inlining?" You can reason about dispatch cost only after you have looked at what the compiler emitted for your own interface.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The factory side: `PassList.def`, the three `#include "renderer/Passes/PassList.def"` sites in `PassList.cpp`,
+>   and `make_rain_pass` at `RainSystem.cpp` line 469.
+> - The far layer today: `RainSystem.cpp` lines 37-41 (constants), 147-153 (UBO), 195-198 (draw).
+> - What a pass may touch in `record`: `FrameCtx` in `IRenderPass.h` lines 104-116.
+> - Tunable format: the header comment of `Tunables.def` and the `rain_splash` group at lines 62-77.
+> - The project's own guidance on tags versus runtime flags: `docs/DESIGN_PATTERNS.md` section 2.
+> - The pipeline preset from task 20 (`forward_additive`).
 
-- The factory side: `PassList.def`, the three `#include "renderer/Passes/PassList.def"` sites in `PassList.cpp`,
-  and `make_rain_pass` at `RainSystem.cpp` line 469.
-- The far layer today: `RainSystem.cpp` lines 37-41 (constants), 147-153 (UBO), 195-198 (draw).
-- What a pass may touch in `record`: `FrameCtx` in `IRenderPass.h` lines 104-116.
-- Tunable format: the header comment of `Tunables.def` and the `rain_splash` group at lines 62-77.
-- The project's own guidance on tags versus runtime flags: `docs/DESIGN_PATTERNS.md` section 2.
-- The pipeline preset from task 20 (`forward_additive`).
+> [!hint]- Hint 2: the approach
+>
+> Draw the socket first: what does the pass need from "a far-rain technique"? Three moments: create GPU objects,
+> record draws inside the already-open render pass, destroy. That is the whole interface. Keep it private to the
+> rain system; nothing else should know it exists.
+>
+> Move the existing far draw behind that interface unchanged and confirm the picture is identical. Only then write
+> the second technique. Hold both, built at init, and pick one per frame from the tunable. Building both avoids
+> creating pipelines mid-frame.
+>
+> Order: interface, move existing code, screenshot (must match), tunable, second technique, measure, write the
+> "when not to" note.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The hard part is the boundary: what the strategy receives, so that it can draw without reaching back into
+> `RainSystem`'s private members.
+>
+> ```cpp
+> // What a far-rain technique may see while recording. Plain data: no pointer back to RainSystem.
+> struct FarRainDraw {
+>     VkCommandBuffer  cmd;
+>     uint32_t         frameIndex;
+>     VkPipelineLayout quadLayout;     // the near-rain layout (set 0 camera, set 1 rain UBO)
+>     VkDescriptorSet  farSet;         // rain UBO scaled for the far layer
+>     uint32_t         instanceCount;  // already scaled by intensity
+>     float            intensity;      // [0,1]
+>     float            time;           // seconds
+> };
+>
+> class IFarRain {
+> public:
+>     virtual ~IFarRain() = default;
+>     virtual void init(const PassInitCtx& ctx, VkRenderPass forwardPass) = 0;
+>     virtual void record(const FarRainDraw& d)                           = 0;  // render pass is already open
+>     virtual void cleanup(VkDevice device)                               = 0;
+> };
+> ```
+>
+> Passing a struct of exactly what is needed is the test of the design. If the list grows past ten fields, the
+> seam is in the wrong place.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Datadog
+> "Why not let each pass register itself with a static object? Name the failure mode and how an explicit list avoids it." Static initialisation order is a classic follow-up, and expanding the X-macro by hand is what makes the list's value obvious.
 
-Draw the socket first: what does the pass need from "a far-rain technique"? Three moments: create GPU objects,
-record draws inside the already-open render pass, destroy. That is the whole interface. Keep it private to the
-rain system; nothing else should know it exists.
-
-Move the existing far draw behind that interface unchanged and confirm the picture is identical. Only then write
-the second technique. Hold both, built at init, and pick one per frame from the tunable. Building both avoids
-creating pipelines mid-frame.
-
-Order: interface, move existing code, screenshot (must match), tunable, second technique, measure, write the
-"when not to" note.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The hard part is the boundary: what the strategy receives, so that it can draw without reaching back into
-`RainSystem`'s private members.
-
-```cpp
-// What a far-rain technique may see while recording. Plain data: no pointer back to RainSystem.
-struct FarRainDraw {
-    VkCommandBuffer  cmd;
-    uint32_t         frameIndex;
-    VkPipelineLayout quadLayout;     // the near-rain layout (set 0 camera, set 1 rain UBO)
-    VkDescriptorSet  farSet;         // rain UBO scaled for the far layer
-    uint32_t         instanceCount;  // already scaled by intensity
-    float            intensity;      // [0,1]
-    float            time;           // seconds
-};
-
-class IFarRain {
-public:
-    virtual ~IFarRain() = default;
-    virtual void init(const PassInitCtx& ctx, VkRenderPass forwardPass) = 0;
-    virtual void record(const FarRainDraw& d)                           = 0;  // render pass is already open
-    virtual void cleanup(VkDevice device)                               = 0;
-};
-```
-
-Passing a struct of exactly what is needed is the test of the design. If the list grows past ten fields, the
-seam is in the wrong place.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled. Member names of `RainSystem` are from the files above; the scrolling-layer shader is a sketch.
-
-**Part 1: the registry as a factory.** `PassList.def` is a table of `(Name, factory)` rows with no meaning of
-its own. Each includer defines `PASS` to mean something, includes the file, and undefines it. `PassList.cpp`
-does this three times: to *declare* every factory, to *call* every factory in order into a `PassRegistry`, and
-to *query* a throwaway instance for its image declarations. A new pass is one `.cpp` with a class and a
-`make_foo_pass()` plus one list line; nothing else is edited. The factory hides the concrete type: the registry
-only ever sees `IRenderPass`. The list hides nothing about order, on purpose, because order is the command
-buffer order.
-
-**Part 2: the strategy.** New private header `src/renderer/RainSystem/FarRain.h` with the interface from Hint 3,
-then two implementations in `FarRain.cpp`:
-
-```cpp
-#include "FarRain.h"
-
-#include "renderer/Pipeline/PipelinePresets.h"  // task 20
-#include "utils/vulkan/PushConstants.h"
-
-namespace swish {
-
-// A: what RainSystem did before. Same pipeline as near rain, far UBO, same instance buffer (already bound).
-class FarRainQuads final : public IFarRain {
-public:
-    void init(const PassInitCtx&, VkRenderPass) override {}  // borrows the near-rain pipeline: nothing to build
-    void record(const FarRainDraw& d) override {
-        vkCmdBindDescriptorSets(d.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.quadLayout, 1, 1, &d.farSet, 0, nullptr);
-        vkCmdDrawIndexed(d.cmd, 6, d.instanceCount, 0, 0, 0);
-    }
-    void cleanup(VkDevice) override {}
-};
-
-// B: three fullscreen-ish layers; rain_far_layers.frag scrolls a hashed streak pattern per layer.
-class FarRainLayers final : public IFarRain {
-public:
-    struct Push {  // 16 bytes: MoltenVK rule, checked by push_range<T>
-        float intensity, time, layer, pad;
-    };
-    void init(const PassInitCtx& ctx, VkRenderPass forwardPass) override {
-        const VkDevice dev = ctx.services.device;
-        m_layout = pipeline::create_layout(dev, {ctx.cameraSetLayout}, {vkx::push_range<Push>(VK_SHADER_STAGE_FRAGMENT_BIT)});
-        PipelineConfig cfg = pipeline::procedural_quad(pipeline::forward_additive("rain_far_layers", m_layout));
-        cfg.enableDepthTest = true;  // layers sit at fixed view depths; the car and bridges still occlude them
-        m_pipeline = pipeline::create_graphics(dev, ctx.services.pipelineCache, cfg, forwardPass, ctx.renderExtent);
-    }
-    void record(const FarRainDraw& d) override {
-        if (d.intensity <= 0.0f) return;  // rain 0 draws nothing
-        vkCmdBindPipeline(d.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
-        for (int layer = 0; layer < 3; ++layer) {
-            const Push p{d.intensity, d.time, static_cast<float>(layer), 0.0f};
-            vkCmdPushConstants(d.cmd, m_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(p), &p);
-            vkCmdDraw(d.cmd, 3, 1, 0, 0);  // one big triangle; the vertex shader places it at the layer depth
-        }
-    }
-    void cleanup(VkDevice dev) override {
-        vkDestroyPipeline(dev, m_pipeline, nullptr);
-        vkDestroyPipelineLayout(dev, m_layout, nullptr);
-    }
-
-private:
-    VkPipelineLayout m_layout   = VK_NULL_HANDLE;
-    VkPipeline       m_pipeline = VK_NULL_HANDLE;
-};
-
-std::unique_ptr<IFarRain> make_far_rain_quads() { return std::make_unique<FarRainQuads>(); }
-std::unique_ptr<IFarRain> make_far_rain_layers() { return std::make_unique<FarRainLayers>(); }
-
-}  // namespace swish
-```
-
-Caveat: strategy B binds its own pipeline, so `RainSystem::record` must draw far first (it does) and then bind
-the near pipeline, vertex and instance buffers again before the near draw. Check the bind order in
-`RainSystem.cpp` lines 178-204; today the buffers are bound once before both draws.
-
-**Selection.** One line in `Tunables.def`, next to the other rain rows. The file has only `TUNE_B` and `TUNE_F`
-(do not add a new arity; `SsrPass.cpp` re-includes the file), so with two choices use a bool:
-
-```cpp
-TUNE_B(rainFarLayers, "rain", "far_layers", false, "Far rain: scrolling layers##rain", NOREL)
-```
-
-Check the TOML group name the other rain keys use before choosing `"rain"`. In `RainSystem`:
-
-```cpp
-std::array<std::unique_ptr<IFarRain>, 2> m_far;  // [0] quads (default), [1] layers; both built in init
-// record():
-IFarRain& far = *m_far[ctx.tune.rainFarLayers ? 1 : 0];
-far.record({cmd, frameIndex, m_pipeLayout, m_descSetsFar[frameIndex], drawCount, m_intensity, m_time});
-```
-
-`FrameCtx::tune` is the default `DebugParams{}` in release, so release always takes index 0 and draws exactly
-what it drew before. Whether to also build strategy B in release is your call: building it costs one pipeline
-and changes nothing on screen; skipping it needs `#ifdef SWISH_DEBUG_UI` around slot 1.
-
-**When this is over-engineering.** Two variants, one call site, no separate GPU state: use `if`. Example: SSR on
-or off in `SsrPass`. Variant known at compile time and each needs different code in several files: tag dispatch
-(`utils/meta/Tags.h`), as the tunables do for bool versus float. A strategy earns its place only when each
-variant owns state (here, a pipeline) and the caller should not grow with each one.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled. Member names of `RainSystem` are from the files above; the scrolling-layer shader is a sketch.
+>
+> **Part 1: the registry as a factory.** `PassList.def` is a table of `(Name, factory)` rows with no meaning of
+> its own. Each includer defines `PASS` to mean something, includes the file, and undefines it. `PassList.cpp`
+> does this three times: to *declare* every factory, to *call* every factory in order into a `PassRegistry`, and
+> to *query* a throwaway instance for its image declarations. A new pass is one `.cpp` with a class and a
+> `make_foo_pass()` plus one list line; nothing else is edited. The factory hides the concrete type: the registry
+> only ever sees `IRenderPass`. The list hides nothing about order, on purpose, because order is the command
+> buffer order.
+>
+> **Part 2: the strategy.** New private header `src/renderer/RainSystem/FarRain.h` with the interface from Hint 3,
+> then two implementations in `FarRain.cpp`:
+>
+> ```cpp
+> #include "FarRain.h"
+>
+> #include "renderer/Pipeline/PipelinePresets.h"  // task 20
+> #include "utils/vulkan/PushConstants.h"
+>
+> namespace swish {
+>
+> // A: what RainSystem did before. Same pipeline as near rain, far UBO, same instance buffer (already bound).
+> class FarRainQuads final : public IFarRain {
+> public:
+>     void init(const PassInitCtx&, VkRenderPass) override {}  // borrows the near-rain pipeline: nothing to build
+>     void record(const FarRainDraw& d) override {
+>         vkCmdBindDescriptorSets(d.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, d.quadLayout, 1, 1, &d.farSet, 0, nullptr);
+>         vkCmdDrawIndexed(d.cmd, 6, d.instanceCount, 0, 0, 0);
+>     }
+>     void cleanup(VkDevice) override {}
+> };
+>
+> // B: three fullscreen-ish layers; rain_far_layers.frag scrolls a hashed streak pattern per layer.
+> class FarRainLayers final : public IFarRain {
+> public:
+>     struct Push {  // 16 bytes: MoltenVK rule, checked by push_range<T>
+>         float intensity, time, layer, pad;
+>     };
+>     void init(const PassInitCtx& ctx, VkRenderPass forwardPass) override {
+>         const VkDevice dev = ctx.services.device;
+>         m_layout = pipeline::create_layout(dev, {ctx.cameraSetLayout}, {vkx::push_range<Push>(VK_SHADER_STAGE_FRAGMENT_BIT)});
+>         PipelineConfig cfg = pipeline::procedural_quad(pipeline::forward_additive("rain_far_layers", m_layout));
+>         cfg.enableDepthTest = true;  // layers sit at fixed view depths; the car and bridges still occlude them
+>         m_pipeline = pipeline::create_graphics(dev, ctx.services.pipelineCache, cfg, forwardPass, ctx.renderExtent);
+>     }
+>     void record(const FarRainDraw& d) override {
+>         if (d.intensity <= 0.0f) return;  // rain 0 draws nothing
+>         vkCmdBindPipeline(d.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
+>         for (int layer = 0; layer < 3; ++layer) {
+>             const Push p{d.intensity, d.time, static_cast<float>(layer), 0.0f};
+>             vkCmdPushConstants(d.cmd, m_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(p), &p);
+>             vkCmdDraw(d.cmd, 3, 1, 0, 0);  // one big triangle; the vertex shader places it at the layer depth
+>         }
+>     }
+>     void cleanup(VkDevice dev) override {
+>         vkDestroyPipeline(dev, m_pipeline, nullptr);
+>         vkDestroyPipelineLayout(dev, m_layout, nullptr);
+>     }
+>
+> private:
+>     VkPipelineLayout m_layout   = VK_NULL_HANDLE;
+>     VkPipeline       m_pipeline = VK_NULL_HANDLE;
+> };
+>
+> std::unique_ptr<IFarRain> make_far_rain_quads() { return std::make_unique<FarRainQuads>(); }
+> std::unique_ptr<IFarRain> make_far_rain_layers() { return std::make_unique<FarRainLayers>(); }
+>
+> }  // namespace swish
+> ```
+>
+> Caveat: strategy B binds its own pipeline, so `RainSystem::record` must draw far first (it does) and then bind
+> the near pipeline, vertex and instance buffers again before the near draw. Check the bind order in
+> `RainSystem.cpp` lines 178-204; today the buffers are bound once before both draws.
+>
+> **Selection.** One line in `Tunables.def`, next to the other rain rows. The file has only `TUNE_B` and `TUNE_F`
+> (do not add a new arity; `SsrPass.cpp` re-includes the file), so with two choices use a bool:
+>
+> ```cpp
+> TUNE_B(rainFarLayers, "rain", "far_layers", false, "Far rain: scrolling layers##rain", NOREL)
+> ```
+>
+> Check the TOML group name the other rain keys use before choosing `"rain"`. In `RainSystem`:
+>
+> ```cpp
+> std::array<std::unique_ptr<IFarRain>, 2> m_far;  // [0] quads (default), [1] layers; both built in init
+> // record():
+> IFarRain& far = *m_far[ctx.tune.rainFarLayers ? 1 : 0];
+> far.record({cmd, frameIndex, m_pipeLayout, m_descSetsFar[frameIndex], drawCount, m_intensity, m_time});
+> ```
+>
+> `FrameCtx::tune` is the default `DebugParams{}` in release, so release always takes index 0 and draws exactly
+> what it drew before. Whether to also build strategy B in release is your call: building it costs one pipeline
+> and changes nothing on screen; skipping it needs `#ifdef SWISH_DEBUG_UI` around slot 1.
+>
+> **When this is over-engineering.** Two variants, one call site, no separate GPU state: use `if`. Example: SSR on
+> or off in `SsrPass`. Variant known at compile time and each needs different code in several files: tag dispatch
+> (`utils/meta/Tags.h`), as the tunables do for bool versus float. A strategy earns its place only when each
+> variant owns state (here, a pipeline) and the caller should not grow with each one.
 
 ## Alternatives and trade-offs
 
@@ -277,6 +285,7 @@ context, each pass a strategy for "one step of the frame") and as `IPassObserver
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [Refactoring Guru: Strategy](https://refactoring.guru/design-patterns/strategy), [Refactoring Guru: Factory Method](https://refactoring.guru/design-patterns/factory-method), [virtual functions](https://en.cppreference.com/w/cpp/language/virtual), [std::variant](https://en.cppreference.com/w/cpp/utility/variant)
 - [docs/DESIGN_PATTERNS.md](../../docs/DESIGN_PATTERNS.md) sections 2 (tag dispatch), 3.2 (factory), 7 (rules)
 - [docs/RECIPES.md](../../docs/RECIPES.md): add a render pass, add a tunable
 - [docs/render-pipeline.md](../../docs/render-pipeline.md): the frame, pass by pass
@@ -288,3 +297,10 @@ context, each pass a strategy for "one step of the frame") and as `IPassObserver
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

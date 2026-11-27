@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/ShaderHotReload/ShaderHotReload.cpp:190-204` and find what is recompiled when a file in `shaders/common/` changes.
+> - [ ] **Measure:** time a `composite.frag` save until the picture changes, then time the freeze after touching `shaders/common/hash.glsl`.
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** recompile only the shaders that depend on a changed file, and safely rebuild only the pipelines that use them.
+> - [ ] **Done-check:** saving `ssr.frag`, `godrays.frag`, `bloom_blur.frag` and `rain.frag` changes the picture without a restart; a syntax error keeps the old picture.
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 A shader is a small program that runs on the graphics card. Today, if you change one, you must quit Swish,
@@ -103,231 +113,228 @@ Who loads which shader (from a search for `.spv"` in `src/renderer`):
 5. The new `.spv` is on disk even when pipeline creation failed. What happens at the next window resize, when
    every pipeline is recreated from disk?
 
+> [!question] Interview nugget: NVIDIA, AMD
+> "`vkDeviceWaitIdle` before destroying the old pipeline works. What does it cost per reload, and how would a retire list keyed by frame-in-flight slot remove the stall?" You can sketch the retire list only if you have reasoned through the in-use case yourself.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The decision you are replacing: `ShaderHotReload.cpp:199-204` and `:228-231`.
+> - The model rebuild: `PostProcessManager_Pipelines.cpp:29-35`.
+> - The seven pipelines and their parameters: `PostProcessManager_Pipelines.cpp:38-58`.
+> - Where hooks are registered: `Renderer.cpp:105`.
+> - Pipeline creation in other owners: search for `pipeline::create_graphics` (for example
+>   `RainSystem.cpp:446` and `:465`, `GlassPass.cpp:167`, `DeferredLightingPipeline.cpp:82`).
+> - The injectable edges for tests: `ShaderHotReloadDeps` at `ShaderHotReload.h:93-97`.
+> - How includes are spelled: `shaders/lighting.frag:158`, `shaders/ssr.frag:51`.
 
-- The decision you are replacing: `ShaderHotReload.cpp:199-204` and `:228-231`.
-- The model rebuild: `PostProcessManager_Pipelines.cpp:29-35`.
-- The seven pipelines and their parameters: `PostProcessManager_Pipelines.cpp:38-58`.
-- Where hooks are registered: `Renderer.cpp:105`.
-- Pipeline creation in other owners: search for `pipeline::create_graphics` (for example
-  `RainSystem.cpp:446` and `:465`, `GlassPass.cpp:167`, `DeferredLightingPipeline.cpp:82`).
-- The injectable edges for tests: `ShaderHotReloadDeps` at `ShaderHotReload.h:93-97`.
-- How includes are spelled: `shaders/lighting.frag:158`, `shaders/ssr.frag:51`.
+> [!hint]- Hint 2: the approach
+>
+> Two maps, built separately.
+>
+> **Source map (who must recompile).** For each shader source, find the set of files it includes, following
+> includes of includes. When a file under `common/` changes, recompile the sources whose set contains it. Make
+> the lookup a pure function that takes file *contents*, and add one injectable "read file" edge so the tests
+> stay GPU-free and disk-free.
+>
+> **Pipeline map (who must rebuild).** Keep the existing registry keyed by stem. Register one hook per pipeline
+> per shader it loads. `fullscreen` gets a hook from every fullscreen pipeline. After an include change, trigger
+> the stems that recompiled, not all hooks.
+>
+> **Safe swap.** Every rebuild follows the composite recipe: create the new pipeline from the new `.spv`; if
+> that throws, change nothing; else wait until the GPU is idle, destroy the old one, store the new one. To avoid
+> one device wait per pipeline, a rebuild may also push the old handle onto a "retire" list that is destroyed
+> after a single wait at the end of the poll.
+>
+> **Order of work.** (1) Dependency lookup and its test. (2) Change `poll_now` and fix the old include test.
+> (3) Generalise the composite rebuild to a table of the seven post pipelines. (4) Register them. (5) One
+> forward owner (rain). (6) The rest, one per sitting. (7) The VK-12 output directory.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The transitive include lookup, pure and testable. `read` returns the text of a file, or an empty string.
+>
+> ```cpp
+> // Names in `#include "x.glsl"` lines of `text` (no path resolution: common/ files are included by bare name).
+> std::vector<std::string> direct_includes(std::string_view text) {
+>     std::vector<std::string> out;
+>     for (usize at = text.find("#include"); at != std::string_view::npos; at = text.find("#include", at + 1)) {
+>         const usize open  = text.find('"', at);
+>         const usize close = open == std::string_view::npos ? open : text.find('"', open + 1);
+>         const usize eol   = text.find('\n', at);
+>         if (close == std::string_view::npos || (eol != std::string_view::npos && close > eol)) continue;
+>         out.emplace_back(text.substr(open + 1, close - open - 1));
+>     }
+>     return out;
+> }
+>
+> // True when `source` includes `includeName`, directly or through other includes found under `commonDir`.
+> bool depends_on(const fs::path& source, const std::string& includeName, const fs::path& commonDir,
+>                 const std::function<std::string(const fs::path&)>& read) {
+>     std::set<std::string>    seen;
+>     std::vector<std::string> todo = direct_includes(read(source));
+>     while (!todo.empty()) {
+>         std::string name = std::move(todo.back());
+>         todo.pop_back();
+>         if (!seen.insert(name).second) continue;  // also stops include cycles
+>         if (name == includeName) return true;
+>         for (std::string& n : direct_includes(read(commonDir / name))) todo.push_back(std::move(n));
+>     }
+>     return false;
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Anthropic, Google
+> "Your include walk meets `a.glsl` including `b.glsl` including `a.glsl`. How does it stop, and what does it cost for S shaders and I includes?" If you wrote the `seen` set yourself, you know exactly why it is there.
 
-Two maps, built separately.
-
-**Source map (who must recompile).** For each shader source, find the set of files it includes, following
-includes of includes. When a file under `common/` changes, recompile the sources whose set contains it. Make
-the lookup a pure function that takes file *contents*, and add one injectable "read file" edge so the tests
-stay GPU-free and disk-free.
-
-**Pipeline map (who must rebuild).** Keep the existing registry keyed by stem. Register one hook per pipeline
-per shader it loads. `fullscreen` gets a hook from every fullscreen pipeline. After an include change, trigger
-the stems that recompiled, not all hooks.
-
-**Safe swap.** Every rebuild follows the composite recipe: create the new pipeline from the new `.spv`; if
-that throws, change nothing; else wait until the GPU is idle, destroy the old one, store the new one. To avoid
-one device wait per pipeline, a rebuild may also push the old handle onto a "retire" list that is destroyed
-after a single wait at the end of the poll.
-
-**Order of work.** (1) Dependency lookup and its test. (2) Change `poll_now` and fix the old include test.
-(3) Generalise the composite rebuild to a table of the seven post pipelines. (4) Register them. (5) One
-forward owner (rain). (6) The rest, one per sitting. (7) The VK-12 output directory.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The transitive include lookup, pure and testable. `read` returns the text of a file, or an empty string.
-
-```cpp
-// Names in `#include "x.glsl"` lines of `text` (no path resolution: common/ files are included by bare name).
-std::vector<std::string> direct_includes(std::string_view text) {
-    std::vector<std::string> out;
-    for (usize at = text.find("#include"); at != std::string_view::npos; at = text.find("#include", at + 1)) {
-        const usize open  = text.find('"', at);
-        const usize close = open == std::string_view::npos ? open : text.find('"', open + 1);
-        const usize eol   = text.find('\n', at);
-        if (close == std::string_view::npos || (eol != std::string_view::npos && close > eol)) continue;
-        out.emplace_back(text.substr(open + 1, close - open - 1));
-    }
-    return out;
-}
-
-// True when `source` includes `includeName`, directly or through other includes found under `commonDir`.
-bool depends_on(const fs::path& source, const std::string& includeName, const fs::path& commonDir,
-                const std::function<std::string(const fs::path&)>& read) {
-    std::set<std::string>    seen;
-    std::vector<std::string> todo = direct_includes(read(source));
-    while (!todo.empty()) {
-        std::string name = std::move(todo.back());
-        todo.pop_back();
-        if (!seen.insert(name).second) continue;  // also stops include cycles
-        if (name == includeName) return true;
-        for (std::string& n : direct_includes(read(commonDir / name))) todo.push_back(std::move(n));
-    }
-    return false;
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Written from reading the code. Not compiled, never run. New names are mine. Member names of
-`PostProcessManager` are taken from `PostProcessManager_Pipelines.cpp`; check them in `PostProcessManager.h`.
-
-**1. Dependency lookup.** Put `direct_includes` and `depends_on` from Hint 3 in `ShaderHotReload.cpp` (declared
-in the header next to the other pure helpers). Add `std::function<std::string(const std::filesystem::path&)>
-read;` to `ShaderHotReloadDeps` and fill it in `default_hot_reload_deps` with an `std::ifstream` read.
-
-Reason for text scanning over glslc depfiles: the hot-reload command line deliberately omits `-MD -MF`
-(`ShaderHotReload.h:55`), and I could not confirm from the code that the build's `.d` files survive in the build
-directory under Ninja. A 20-line scan has no such doubt. It does not understand `#if` around an include, which
-only costs an extra recompile.
-
-**2. `poll_now`**, replacing `ShaderHotReload.cpp:191-204`:
-
-```cpp
-    std::vector<fs::path> toBuild;
-    const fs::path        common = m_cfg.shaderDir / "common";
-    for (const fs::path& p : changed) {
-        if (is_shader_source(p)) {
-            toBuild.push_back(p);
-        } else if (is_shared_include(m_cfg.shaderDir, p)) {
-            const std::string inc = p.filename().string();
-            for (const FileStamp& f : scan)
-                if (is_shader_source(f.path) && depends_on(f.path, inc, common, m_deps.read))
-                    toBuild.push_back(f.path);
-        }
-    }
-    std::sort(toBuild.begin(), toBuild.end());
-    toBuild.erase(std::unique(toBuild.begin(), toBuild.end()), toBuild.end());
-```
-
-and the dispatch at `:226-241` loses its `includeChanged` branch: always loop `okStems` and `trigger(stem)`.
-
-Reason: one code path. A stem whose compile failed is not in `okStems`, so its pipelines are not touched. That
-is the "keep the old pipeline if compile fails" rule, already true for single files and now true for includes.
-
-**3. A table of the fullscreen pipelines** in `PostProcessManager` (debug only), generalising
-`rebuild_composite_pipeline`:
-
-```cpp
-#ifdef SWISH_DEBUG_UI
-// One row per fullscreen pipeline this class owns: the fragment file and everything needed to rebuild it.
-struct FullscreenSlot {
-    const char*      frag;
-    VkPipeline*      pipeline;
-    VkRenderPass     renderPass;
-    VkPipelineLayout layout;
-    VkExtent2D       extent;
-};
-
-std::array<PostProcessManager::FullscreenSlot, 7> PostProcessManager::fullscreen_slots() {
-    return {{
-        {"bloom_extract.frag", &m_bloomExtractPipeline, m_bloomRenderPass, m_postProcessLayout, m_bloomExtent},
-        {"bloom_blur.frag", &m_bloomBlurPipeline, m_bloomRenderPass, m_postProcessLayout, m_bloomExtent},
-        {"ssao.frag", &m_ssaoPipeline, m_aoRenderPass, m_ssaoLayout, m_aoExtent},
-        {"ao_blur.frag", &m_aoBlurPipeline, m_aoRenderPass, m_postProcessLayout, m_aoExtent},
-        {"ssr.frag", &m_ssrPipeline, m_lightingRenderPass, m_ssrLayout, m_renderExtent},
-        {"godrays.frag", &m_godraysPipeline, m_bloomRenderPass, m_godraysLayout, m_godraysExtent},
-        {"composite.frag", &m_compositePipeline, m_compositeRenderPass, m_compositeLayout, m_swapExtent},
-    }};
-}
-
-// stem "ssr" rebuilds ssr.frag's pipeline; stem "fullscreen" rebuilds all seven. Throws before changing anything
-// if a new pipeline cannot be created.
-void PostProcessManager::rebuild_fullscreen_pipelines(std::string_view stem) {
-    std::vector<std::pair<VkPipeline*, VkPipeline>> fresh;  // (slot, new pipeline)
-    try {
-        for (const FullscreenSlot& s : fullscreen_slots()) {
-            const std::string_view frag(s.frag);
-            if (stem != "fullscreen" && frag.substr(0, frag.find('.')) != stem) continue;
-            fresh.emplace_back(s.pipeline, makeFullscreenPipeline(s.frag, s.renderPass, s.layout, s.extent));
-        }
-    } catch (...) {
-        for (auto& [slot, p] : fresh) vkDestroyPipeline(m_device, p, nullptr);  // never bound: safe to destroy now
-        throw;
-    }
-    if (fresh.empty()) return;
-    vkDeviceWaitIdle(m_device);  // the other frame in flight may still be drawing with the old pipelines
-    for (auto& [slot, p] : fresh) {
-        if (*slot != VK_NULL_HANDLE) vkDestroyPipeline(m_device, *slot, nullptr);
-        *slot = p;
-    }
-}
-#endif
-```
-
-Reasons:
-
-- **Create first, destroy after.** If creation throws (missing file, interface mismatch reported by the
-  driver), nothing has changed. `PipelineRebuild::trigger` catches the exception and the panel shows it.
-- **All or nothing for `fullscreen`.** Seven new pipelines are made before any old one is touched, so a failure
-  on the fifth does not leave a half-swapped set.
-- **One `vkDeviceWaitIdle` for the batch.** Safe and simple. It stalls for a few milliseconds, which is fine
-  for a debug tool.
-- **A table.** The same seven rows could also drive `createPipelines` (`:38-58`), so the list exists once. That
-  is optional and touches release code, so do it as a separate step with a screenshot check.
-
-**4. Registration** in `Renderer.cpp`, replacing line 105:
-
-```cpp
-    for (const char* stem : {"bloom_extract", "bloom_blur", "ssao", "ao_blur", "ssr", "godrays", "composite",
-                             "fullscreen"})
-        m_shaderReload.register_rebuild(stem, [this, stem] { m_postProcess->rebuild_fullscreen_pipelines(stem); });
-```
-
-`rebuild_composite_pass` and `PassRebuild.h` then have no caller. The audit (VK-18) already calls
-`PassRebuild.h` redundant; delete it in the same change if nothing else includes it.
-
-**5. An owner outside `PostProcessManager`** (rain, as the pattern for the others). `RainSystem::createPipeline`
-assigns `m_pipeline` and then `m_splashPipeline` (`RainSystem.cpp:446, 465`), so save and restore around it:
-
-```cpp
-#ifdef SWISH_DEBUG_UI
-void RainSystem::rebuild_pipelines(VkDevice device, VkPipelineCache cache, VkDescriptorSetLayout cameraSetLayout) {
-    const VkPipeline oldRain = m_pipeline, oldSplash = m_splashPipeline;
-    m_pipeline = m_splashPipeline = VK_NULL_HANDLE;
-    try {
-        createPipeline(device, cache, cameraSetLayout);
-    } catch (...) {
-        if (m_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, m_pipeline, nullptr);  // half-built: drop it
-        m_pipeline       = oldRain;
-        m_splashPipeline = oldSplash;
-        throw;
-    }
-    vkDeviceWaitIdle(device);
-    vkDestroyPipeline(device, oldRain, nullptr);
-    vkDestroyPipeline(device, oldSplash, nullptr);
-}
-#endif
-```
-
-Check first whether `createPipeline` also creates the pipeline *layout*; if it does, split that out, or the
-rebuild leaks a layout each time. Register it under stems `rain` and `rain_splash`. `WindshieldRainPass`,
-`DeferredLightingPipeline`, `TaaPass`, `DofPass` and the pyramid also need a `fullscreen` hook.
-
-**6. VK-12 output directory.** In `default_hot_reload_config` set `c.outputDir = util::paths::shader_dir();`
-(`utils/io/AppPaths.h:29`) so the watcher writes where the loaders read.
-
-**7. Tests** in `tests/utils/test_renderer_ShaderHotReload.cpp`: a `direct_includes` case (two includes, one
-commented-looking line, one with no closing quote); a `depends_on` case with a fake `read` map where
-`a.frag` includes `x.glsl` which includes `y.glsl`; and rewrite the case at line 236 to expect only the
-dependent shader to recompile and only its hook to run. That test change is an intended behaviour change, not
-a golden.
-
-**Not covered:** `ibl_*.frag` are bake-time shaders. A reload would need a re-bake; log "restart needed" for
-those stems and leave it.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Written from reading the code. Not compiled, never run. New names are mine. Member names of
+> `PostProcessManager` are taken from `PostProcessManager_Pipelines.cpp`; check them in `PostProcessManager.h`.
+>
+> **1. Dependency lookup.** Put `direct_includes` and `depends_on` from Hint 3 in `ShaderHotReload.cpp` (declared
+> in the header next to the other pure helpers). Add a `read` member of type `std::function<std::string(const std::filesystem::path&)>` to `ShaderHotReloadDeps` and fill it in `default_hot_reload_deps` with an `std::ifstream` read.
+>
+> Reason for text scanning over glslc depfiles: the hot-reload command line deliberately omits `-MD -MF`
+> (`ShaderHotReload.h:55`), and I could not confirm from the code that the build's `.d` files survive in the build
+> directory under Ninja. A 20-line scan has no such doubt. It does not understand `#if` around an include, which
+> only costs an extra recompile.
+>
+> **2. `poll_now`**, replacing `ShaderHotReload.cpp:191-204`:
+>
+> ```cpp
+>     std::vector<fs::path> toBuild;
+>     const fs::path        common = m_cfg.shaderDir / "common";
+>     for (const fs::path& p : changed) {
+>         if (is_shader_source(p)) {
+>             toBuild.push_back(p);
+>         } else if (is_shared_include(m_cfg.shaderDir, p)) {
+>             const std::string inc = p.filename().string();
+>             for (const FileStamp& f : scan)
+>                 if (is_shader_source(f.path) && depends_on(f.path, inc, common, m_deps.read))
+>                     toBuild.push_back(f.path);
+>         }
+>     }
+>     std::sort(toBuild.begin(), toBuild.end());
+>     toBuild.erase(std::unique(toBuild.begin(), toBuild.end()), toBuild.end());
+> ```
+>
+> and the dispatch at `:226-241` loses its `includeChanged` branch: always loop `okStems` and `trigger(stem)`.
+>
+> Reason: one code path. A stem whose compile failed is not in `okStems`, so its pipelines are not touched. That
+> is the "keep the old pipeline if compile fails" rule, already true for single files and now true for includes.
+>
+> **3. A table of the fullscreen pipelines** in `PostProcessManager` (debug only), generalising
+> `rebuild_composite_pipeline`:
+>
+> ```cpp
+> #ifdef SWISH_DEBUG_UI
+> // One row per fullscreen pipeline this class owns: the fragment file and everything needed to rebuild it.
+> struct FullscreenSlot {
+>     const char*      frag;
+>     VkPipeline*      pipeline;
+>     VkRenderPass     renderPass;
+>     VkPipelineLayout layout;
+>     VkExtent2D       extent;
+> };
+>
+> std::array<PostProcessManager::FullscreenSlot, 7> PostProcessManager::fullscreen_slots() {
+>     return {{
+>         {"bloom_extract.frag", &m_bloomExtractPipeline, m_bloomRenderPass, m_postProcessLayout, m_bloomExtent},
+>         {"bloom_blur.frag", &m_bloomBlurPipeline, m_bloomRenderPass, m_postProcessLayout, m_bloomExtent},
+>         {"ssao.frag", &m_ssaoPipeline, m_aoRenderPass, m_ssaoLayout, m_aoExtent},
+>         {"ao_blur.frag", &m_aoBlurPipeline, m_aoRenderPass, m_postProcessLayout, m_aoExtent},
+>         {"ssr.frag", &m_ssrPipeline, m_lightingRenderPass, m_ssrLayout, m_renderExtent},
+>         {"godrays.frag", &m_godraysPipeline, m_bloomRenderPass, m_godraysLayout, m_godraysExtent},
+>         {"composite.frag", &m_compositePipeline, m_compositeRenderPass, m_compositeLayout, m_swapExtent},
+>     }};
+> }
+>
+> // stem "ssr" rebuilds ssr.frag's pipeline; stem "fullscreen" rebuilds all seven. Throws before changing anything
+> // if a new pipeline cannot be created.
+> void PostProcessManager::rebuild_fullscreen_pipelines(std::string_view stem) {
+>     std::vector<std::pair<VkPipeline*, VkPipeline>> fresh;  // (slot, new pipeline)
+>     try {
+>         for (const FullscreenSlot& s : fullscreen_slots()) {
+>             const std::string_view frag(s.frag);
+>             if (stem != "fullscreen" && frag.substr(0, frag.find('.')) != stem) continue;
+>             fresh.emplace_back(s.pipeline, makeFullscreenPipeline(s.frag, s.renderPass, s.layout, s.extent));
+>         }
+>     } catch (...) {
+>         for (auto& [slot, p] : fresh) vkDestroyPipeline(m_device, p, nullptr);  // never bound: safe to destroy now
+>         throw;
+>     }
+>     if (fresh.empty()) return;
+>     vkDeviceWaitIdle(m_device);  // the other frame in flight may still be drawing with the old pipelines
+>     for (auto& [slot, p] : fresh) {
+>         if (*slot != VK_NULL_HANDLE) vkDestroyPipeline(m_device, *slot, nullptr);
+>         *slot = p;
+>     }
+> }
+> #endif
+> ```
+>
+> Reasons:
+>
+> - **Create first, destroy after.** If creation throws (missing file, interface mismatch reported by the
+>   driver), nothing has changed. `PipelineRebuild::trigger` catches the exception and the panel shows it.
+> - **All or nothing for `fullscreen`.** Seven new pipelines are made before any old one is touched, so a failure
+>   on the fifth does not leave a half-swapped set.
+> - **One `vkDeviceWaitIdle` for the batch.** Safe and simple. It stalls for a few milliseconds, which is fine
+>   for a debug tool.
+> - **A table.** The same seven rows could also drive `createPipelines` (`:38-58`), so the list exists once. That
+>   is optional and touches release code, so do it as a separate step with a screenshot check.
+>
+> **4. Registration** in `Renderer.cpp`, replacing line 105:
+>
+> ```cpp
+>     for (const char* stem : {"bloom_extract", "bloom_blur", "ssao", "ao_blur", "ssr", "godrays", "composite",
+>                              "fullscreen"})
+>         m_shaderReload.register_rebuild(stem, [this, stem] { m_postProcess->rebuild_fullscreen_pipelines(stem); });
+> ```
+>
+> `rebuild_composite_pass` and `PassRebuild.h` then have no caller. The audit (VK-18) already calls
+> `PassRebuild.h` redundant; delete it in the same change if nothing else includes it.
+>
+> **5. An owner outside `PostProcessManager`** (rain, as the pattern for the others). `RainSystem::createPipeline`
+> assigns `m_pipeline` and then `m_splashPipeline` (`RainSystem.cpp:446, 465`), so save and restore around it:
+>
+> ```cpp
+> #ifdef SWISH_DEBUG_UI
+> void RainSystem::rebuild_pipelines(VkDevice device, VkPipelineCache cache, VkDescriptorSetLayout cameraSetLayout) {
+>     const VkPipeline oldRain = m_pipeline, oldSplash = m_splashPipeline;
+>     m_pipeline = m_splashPipeline = VK_NULL_HANDLE;
+>     try {
+>         createPipeline(device, cache, cameraSetLayout);
+>     } catch (...) {
+>         if (m_pipeline != VK_NULL_HANDLE) vkDestroyPipeline(device, m_pipeline, nullptr);  // half-built: drop it
+>         m_pipeline       = oldRain;
+>         m_splashPipeline = oldSplash;
+>         throw;
+>     }
+>     vkDeviceWaitIdle(device);
+>     vkDestroyPipeline(device, oldRain, nullptr);
+>     vkDestroyPipeline(device, oldSplash, nullptr);
+> }
+> #endif
+> ```
+>
+> Check first whether `createPipeline` also creates the pipeline *layout*; if it does, split that out, or the
+> rebuild leaks a layout each time. Register it under stems `rain` and `rain_splash`. `WindshieldRainPass`,
+> `DeferredLightingPipeline`, `TaaPass`, `DofPass` and the pyramid also need a `fullscreen` hook.
+>
+> **6. VK-12 output directory.** In `default_hot_reload_config` set `c.outputDir = util::paths::shader_dir();`
+> (`utils/io/AppPaths.h:29`) so the watcher writes where the loaders read.
+>
+> **7. Tests** in `tests/utils/test_renderer_ShaderHotReload.cpp`: a `direct_includes` case (two includes, one
+> commented-looking line, one with no closing quote); a `depends_on` case with a fake `read` map where
+> `a.frag` includes `x.glsl` which includes `y.glsl`; and rewrite the case at line 236 to expect only the
+> dependent shader to recompile and only its hook to run. That test change is an intended behaviour change, not
+> a golden.
+>
+> **Not covered:** `ibl_*.frag` are bake-time shaders. A reload would need a re-bake; log "restart needed" for
+> those stems and leave it.
 
 ## Alternatives and trade-offs
 
@@ -366,8 +373,12 @@ the logic testable without a GPU. See [docs/DESIGN_PATTERNS.md](../../docs/DESIG
 - Changing shader source in later tasks changes `tests/golden/release_spv.sha256`. That is an intended change
   with a changelog entry, never a regenerate-to-pass.
 
+> [!question] Interview nugget: Bloomberg
+> "Your editor saves by writing a temp file and renaming it over the original. Does an mtime watcher see that? How do you make it robust?" Testing it against your own editor is what makes the answer stick.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan spec: pipelines](https://docs.vulkan.org/spec/latest/chapters/pipelines.html), [vkCreateGraphicsPipelines](https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateGraphicsPipelines.html), [vkDestroyPipeline](https://docs.vulkan.org/refpages/latest/refpages/source/vkDestroyPipeline.html), [vkDeviceWaitIdle](https://docs.vulkan.org/refpages/latest/refpages/source/vkDeviceWaitIdle.html)
 - Vulkan specification, "Pipelines" (creation and destruction rules): <https://docs.vulkan.org/spec/latest/chapters/pipelines.html>
 - Vulkan Guide, object lifetime: <https://docs.vulkan.org/guide/latest/index.html>
 - Audit VK-12 and VK-18: [docs/audit/vulkan-and-gpu/README.md](../../docs/audit/vulkan-and-gpu/README.md)
@@ -378,3 +389,10 @@ the logic testable without a GPU. See [docs/DESIGN_PATTERNS.md](../../docs/DESIG
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

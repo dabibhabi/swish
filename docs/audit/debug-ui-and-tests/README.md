@@ -44,6 +44,7 @@ open: 21
 >   - [[#11. Delete 7 dead `DebugParams` fields + `envGlossExp` + 5 unread `SceneParamsUBO` `vec4` rows (~80 lines)|DT-11]] Delete 7 dead `DebugParams` fields + `envGlossExp` + 5 unread…
 >   - [[#12. Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated Python-math copy (~60 lines)|DT-12]] Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated…
 >   - [[#21. Ripple rain clock is cast to `float` before its 1 h wrap, so ripples stutter and then freeze on long runs|DT-21]] Ripple rain clock is cast to `float` before its 1 h wrap, so ripples…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -948,3 +949,17 @@ const float  rainClock = static_cast<float>(std::fmod(secs, 3600.0));
 - **Repro:** [`scratch/audit-round4-repro/db/rainclock.cpp`](../../../scratch/audit-round4-repro/db/rainclock.cpp) (600 frames at 60 fps) prints `10 h: per-frame clock step min 11719 us max 19531 us`, `48 h: ... min 0 us max 31250 us, frozen frames 4/599`, `100 h: ... frozen frames 301/599`, and `fixed: 16666..16667 us` at every age.
 - **Smallest fix:** Take the elapsed time as `duration<double>`, `fmod` it in `double`, then cast to `float` (two lines).
 - **If we skip it:** On soak or kiosk runs of the debug build, puddle ripples first jitter (after about 10 h) and then visibly stall (after 2 days or more). The release build is unaffected (no set 4).
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Datadog** (`DT-04`): "Tests write 23 .bin files into the working directory and race under ctest -j. How do you make them hermetic?"
+> - [ ] **Anthropic** (`DT-02`): "A preset name comes from the user and becomes a file path. How do you stop path traversal, and how do you write the file atomically?"
+> - [ ] **Google** (`DT-07`): "What makes a test tautological? How would you prove that a test can fail?"
+> - [ ] **Jane Street** (`DT-18`): "Truncating a string by bytes splits a 2-byte UTF-8 glyph. How do you find a safe cut point?"
+> - [ ] **Hudson River Trading** (`DT-18`): "draw_map() allocates over 60 vectors per frame. How would you find that with a profiler, and how do you remove it?"
+>
+> Notes (optional):
+> -

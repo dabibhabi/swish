@@ -7,6 +7,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `RainSystem.cpp` at line 405 and count the lines that build the rain pipeline
+> - [ ] **Measure:** the two `grep` counts, the shader hashes, and the rain 0 / rain 1.0 cockpit screenshots
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** the shape you chose in writing, so the rain pipeline reads in about ten lines
+> - [ ] **Done-check:** a deliberately wrong pipeline fails at compile time or throws at init with a clear message
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 A Vulkan pipeline is a long order form: which shaders, how to blend, whether to test depth, which way triangles
@@ -82,171 +92,169 @@ form should be hard to fill in wrongly before they start.
 4. The vertex layout is 24 of rain's 33 lines. Is that a pipeline problem or a vertex-struct problem?
 5. If dynamic rendering (task 27) removes `VkRenderPass`, which part of your design changes?
 
+> [!question] Interview nugget: Anthropic
+> "Designated initialisers already give defaults plus overrides. What would a fluent builder add, and what would it cost?" An AI will happily write the builder; only your own written trade-off lets you say why you did not.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - `PipelineConfig` in `src/renderer/Pipeline/Pipeline.h` lines 12-41 and how `create_graphics` reads it
+>   (`Pipeline.cpp` lines 40-50 for vertex input, 102-121 for blending).
+> - The three call sites to convert: `RainSystem.cpp` 405-447 and 450-466, `SpraySystem.cpp` 419-435.
+> - A preset that already exists: `PostProcessManager::makeFullscreenPipeline`.
+> - How the scene vertex describes itself: `Vertex::getBindingDescription()` used in `GlassPass.cpp` line 153.
+> - The compile-time check to imitate: `vkx::push_range<T>` in `src/utils/vulkan/PushConstants.h`.
+> - The "aggregate plus factory" style the project prefers: `vkx::ColorPassDesc` in `src/utils/vulkan/RenderPass.h`.
 
-- `PipelineConfig` in `src/renderer/Pipeline/Pipeline.h` lines 12-41 and how `create_graphics` reads it
-  (`Pipeline.cpp` lines 40-50 for vertex input, 102-121 for blending).
-- The three call sites to convert: `RainSystem.cpp` 405-447 and 450-466, `SpraySystem.cpp` 419-435.
-- A preset that already exists: `PostProcessManager::makeFullscreenPipeline`.
-- How the scene vertex describes itself: `Vertex::getBindingDescription()` used in `GlassPass.cpp` line 153.
-- The compile-time check to imitate: `vkx::push_range<T>` in `src/utils/vulkan/PushConstants.h`.
-- The "aggregate plus factory" style the project prefers: `vkx::ColorPassDesc` in `src/utils/vulkan/RenderPass.h`.
+> [!hint]- Hint 2: the approach
+>
+> Separate the two problems. The blend, cull and depth flags are a **preset** problem: one function that returns a
+> ready `PipelineConfig` for "additive forward". The vertex layout is a **description** problem: let each vertex
+> struct say what it looks like once, next to the struct, the way `Vertex` already does.
+>
+> Then replace the two blend bools with one enum inside the config. That removes a contradictory state without any
+> builder. Keep the two old bools working until every site is converted, or convert all sites in one commit.
+>
+> Only after that, ask whether a fluent wrapper still earns its place. If the call site is already ten lines, the
+> honest answer is to stop. Order of work: enum, presets, vertex helpers, convert rain, look, convert splash and
+> spray, test.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The hard part is describing a vertex layout without typing binding numbers, locations and offsets by hand. A
+> small constexpr helper turns member pointers into attributes:
+>
+> ```cpp
+> // One attribute from a member pointer. Format is passed in: C++ cannot map Vec2 -> VkFormat without a trait.
+> template <class V, class M>
+> VkVertexInputAttributeDescription attr(uint32_t binding, uint32_t location, VkFormat fmt, M V::* member) {
+>     // offsetof on a member pointer: measure it on a null-free dummy (V must be standard-layout).
+>     static_assert(std::is_standard_layout_v<V>, "vertex struct must be standard-layout");
+>     alignas(V) static constexpr unsigned char storage[sizeof(V)]{};
+>     const V*   v   = reinterpret_cast<const V*>(storage);
+>     const auto off = static_cast<uint32_t>(reinterpret_cast<const unsigned char*>(&(v->*member)) - storage);
+>     return {location, binding, fmt, off};
+> }
+>
+> template <class V>
+> VkVertexInputBindingDescription binding(uint32_t index, VkVertexInputRate rate) {
+>     return {index, static_cast<uint32_t>(sizeof(V)), rate};
+> }
+> ```
+>
+> If the `reinterpret_cast` worries you (it should make you think), keep `offsetof(RainQuadVertex, localPos)` at
+> the call site instead and pass the offset as a number. That is less clever and just as short.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Hudson River Trading
+> "Your offset helper measures a member pointer on dummy storage. Is that defined behaviour, and what does `offsetof` guarantee instead?" This is the one-layer-down question; you answer it only if you read the rule, not a summary.
 
-Separate the two problems. The blend, cull and depth flags are a **preset** problem: one function that returns a
-ready `PipelineConfig` for "additive forward". The vertex layout is a **description** problem: let each vertex
-struct say what it looks like once, next to the struct, the way `Vertex` already does.
-
-Then replace the two blend bools with one enum inside the config. That removes a contradictory state without any
-builder. Keep the two old bools working until every site is converted, or convert all sites in one commit.
-
-Only after that, ask whether a fluent wrapper still earns its place. If the call site is already ten lines, the
-honest answer is to stop. Order of work: enum, presets, vertex helpers, convert rain, look, convert splash and
-spray, test.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The hard part is describing a vertex layout without typing binding numbers, locations and offsets by hand. A
-small constexpr helper turns member pointers into attributes:
-
-```cpp
-// One attribute from a member pointer. Format is passed in: C++ cannot map Vec2 -> VkFormat without a trait.
-template <class V, class M>
-VkVertexInputAttributeDescription attr(uint32_t binding, uint32_t location, VkFormat fmt, M V::* member) {
-    // offsetof on a member pointer: measure it on a null-free dummy (V must be standard-layout).
-    static_assert(std::is_standard_layout_v<V>, "vertex struct must be standard-layout");
-    alignas(V) static constexpr unsigned char storage[sizeof(V)]{};
-    const V*   v   = reinterpret_cast<const V*>(storage);
-    const auto off = static_cast<uint32_t>(reinterpret_cast<const unsigned char*>(&(v->*member)) - storage);
-    return {location, binding, fmt, off};
-}
-
-template <class V>
-VkVertexInputBindingDescription binding(uint32_t index, VkVertexInputRate rate) {
-    return {index, static_cast<uint32_t>(sizeof(V)), rate};
-}
-```
-
-If the `reinterpret_cast` worries you (it should make you think), keep `offsetof(RainQuadVertex, localPos)` at
-the call site instead and pass the offset as a number. That is less clever and just as short.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-This solution improves the existing config and adds presets. It does **not** add a fluent builder class. The
-reason is in the trade-off table. Not compiled; names of existing members were read from the files listed above.
-
-**1. One blend enum in `Pipeline.h`** (replaces two bools that could disagree):
-
-```cpp
-namespace swish {
-
-enum class Blend : uint8_t { Opaque, Alpha, Additive };  // closed set: a contradictory pair cannot be written
-
-struct PipelineConfig {
-    // ... existing fields ...
-    Blend blend = Blend::Opaque;  // replaces enableBlending + additiveBlending
-};
-
-}  // namespace swish
-```
-
-In `Pipeline.cpp` the `if (config.additiveBlending) ... else if (config.enableBlending)` ladder becomes a
-`switch (config.blend)` with no `default:`, so a fourth mode is a `-Wswitch` warning (an error under
-`SWISH_WERROR`). Convert every call site in the same commit: `additiveBlending = true` becomes
-`blend = Blend::Additive`, `enableBlending = true` becomes `blend = Blend::Alpha`. Reason: the bug class is
-removed by the type, with no new abstraction.
-
-**2. Presets in a new header `src/renderer/Pipeline/PipelinePresets.h`:**
-
-```cpp
-#pragma once
-#include "renderer/Pipeline/Pipeline.h"
-#include "utils/io/AppPaths.h"
-
-#include <string_view>
-
-namespace swish::pipeline {
-
-// Shader pair by stem: "rain" -> rain.vert.spv + rain.frag.spv. One place that knows the naming rule.
-inline void set_shaders(PipelineConfig& c, std::string_view stem) {
-    c.vertShaderPath = util::paths::shader_dir() + std::string(stem) + ".vert.spv";
-    c.fragShaderPath = util::paths::shader_dir() + std::string(stem) + ".frag.spv";
-}
-
-// Forward pass over the lit HDR image with read-only scene depth (ForwardPass.h): rain, splashes, spray.
-// Depth test on so the car occludes particles; depth write off because the attachment is read-only.
-[[nodiscard]] inline PipelineConfig forward_additive(std::string_view stem, VkPipelineLayout layout) {
-    PipelineConfig c{};
-    set_shaders(c, stem);
-    c.cullMode         = VK_CULL_MODE_NONE;  // camera-facing quads have no back
-    c.enableDepthTest  = true;
-    c.enableDepthWrite = false;
-    c.blend            = Blend::Additive;
-    c.pipelineLayout   = layout;
-    return c;
-}
-
-// Same, alpha-blended (glass, windshield drops).
-[[nodiscard]] inline PipelineConfig forward_alpha(std::string_view stem, VkPipelineLayout layout) {
-    PipelineConfig c = forward_additive(stem, layout);
-    c.blend          = Blend::Alpha;
-    return c;
-}
-
-// Quad built from gl_VertexIndex: no vertex buffers at all.
-[[nodiscard]] inline PipelineConfig procedural_quad(PipelineConfig c) {
-    c.noVertexInput = true;
-    return c;
-}
-
-}  // namespace swish::pipeline
-```
-
-**3. One run-time guard at the top of `create_graphics`** for what types cannot catch:
-
-```cpp
-if (config.pipelineLayout == VK_NULL_HANDLE) throw std::runtime_error("pipeline: no layout (" + config.fragShaderPath + ")");
-if (config.noVertexInput && !config.vertexBindings.empty())
-    throw std::runtime_error("pipeline: noVertexInput set but bindings given (" + config.vertShaderPath + ")");
-```
-
-Reason: a throw at init with the shader name beats a validation message nobody reads in `make run`.
-
-**4. The rain call site** (vertex layout via `offsetof`, kept explicit):
-
-```cpp
-void RainSystem::createPipeline(VkDevice device, VkPipelineCache cache, VkDescriptorSetLayout cameraSetLayout) {
-    m_pipeLayout = pipeline::create_layout(device, {cameraSetLayout, m_rainLayout});  // set 0 camera, set 1 rain UBO
-
-    PipelineConfig cfg   = pipeline::forward_additive("rain", m_pipeLayout);
-    cfg.vertexBindings   = {{0, sizeof(RainQuadVertex), VK_VERTEX_INPUT_RATE_VERTEX},
-                            {1, sizeof(RainInstance), VK_VERTEX_INPUT_RATE_INSTANCE}};
-    cfg.vertexAttributes = {{0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RainQuadVertex, localPos)},
-                            {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RainQuadVertex, uv)},
-                            {2, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RainInstance, seed)}};
-    m_pipeline = pipeline::create_graphics(device, cache, cfg, m_renderPass, m_extent);
-}
-```
-
-Aggregate order for `VkVertexInputAttributeDescription` is `{location, binding, format, offset}`. Check it in
-the Vulkan header before trusting this; getting it backwards compiles and draws garbage.
-
-Spray becomes `procedural_quad(forward_additive("spray", m_drawPipeLayout))` and one `create_graphics` line.
-
-**5. Test** `tests/utils/test_pipeline_presets.cpp`: `forward_additive("x", layout)` has `Blend::Additive`,
-depth write off, both shader paths ending in `x.vert.spv` / `x.frag.spv`. No device needed. Check how other
-tests under `tests/utils/` are registered in `tests/CMakeLists.txt`; `Pipeline.h` includes Vulkan headers only.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> This solution improves the existing config and adds presets. It does **not** add a fluent builder class. The
+> reason is in the trade-off table. Not compiled; names of existing members were read from the files listed above.
+>
+> **1. One blend enum in `Pipeline.h`** (replaces two bools that could disagree):
+>
+> ```cpp
+> namespace swish {
+>
+> enum class Blend : uint8_t { Opaque, Alpha, Additive };  // closed set: a contradictory pair cannot be written
+>
+> struct PipelineConfig {
+>     // ... existing fields ...
+>     Blend blend = Blend::Opaque;  // replaces enableBlending + additiveBlending
+> };
+>
+> }  // namespace swish
+> ```
+>
+> In `Pipeline.cpp` the `if (config.additiveBlending) ... else if (config.enableBlending)` ladder becomes a
+> `switch (config.blend)` with no `default:`, so a fourth mode is a `-Wswitch` warning (an error under
+> `SWISH_WERROR`). Convert every call site in the same commit: `additiveBlending = true` becomes
+> `blend = Blend::Additive`, `enableBlending = true` becomes `blend = Blend::Alpha`. Reason: the bug class is
+> removed by the type, with no new abstraction.
+>
+> **2. Presets in a new header `src/renderer/Pipeline/PipelinePresets.h`:**
+>
+> ```cpp
+> #pragma once
+> #include "renderer/Pipeline/Pipeline.h"
+> #include "utils/io/AppPaths.h"
+>
+> #include <string_view>
+>
+> namespace swish::pipeline {
+>
+> // Shader pair by stem: "rain" -> rain.vert.spv + rain.frag.spv. One place that knows the naming rule.
+> inline void set_shaders(PipelineConfig& c, std::string_view stem) {
+>     c.vertShaderPath = util::paths::shader_dir() + std::string(stem) + ".vert.spv";
+>     c.fragShaderPath = util::paths::shader_dir() + std::string(stem) + ".frag.spv";
+> }
+>
+> // Forward pass over the lit HDR image with read-only scene depth (ForwardPass.h): rain, splashes, spray.
+> // Depth test on so the car occludes particles; depth write off because the attachment is read-only.
+> [[nodiscard]] inline PipelineConfig forward_additive(std::string_view stem, VkPipelineLayout layout) {
+>     PipelineConfig c{};
+>     set_shaders(c, stem);
+>     c.cullMode         = VK_CULL_MODE_NONE;  // camera-facing quads have no back
+>     c.enableDepthTest  = true;
+>     c.enableDepthWrite = false;
+>     c.blend            = Blend::Additive;
+>     c.pipelineLayout   = layout;
+>     return c;
+> }
+>
+> // Same, alpha-blended (glass, windshield drops).
+> [[nodiscard]] inline PipelineConfig forward_alpha(std::string_view stem, VkPipelineLayout layout) {
+>     PipelineConfig c = forward_additive(stem, layout);
+>     c.blend          = Blend::Alpha;
+>     return c;
+> }
+>
+> // Quad built from gl_VertexIndex: no vertex buffers at all.
+> [[nodiscard]] inline PipelineConfig procedural_quad(PipelineConfig c) {
+>     c.noVertexInput = true;
+>     return c;
+> }
+>
+> }  // namespace swish::pipeline
+> ```
+>
+> **3. One run-time guard at the top of `create_graphics`** for what types cannot catch:
+>
+> ```cpp
+> if (config.pipelineLayout == VK_NULL_HANDLE) throw std::runtime_error("pipeline: no layout (" + config.fragShaderPath + ")");
+> if (config.noVertexInput && !config.vertexBindings.empty())
+>     throw std::runtime_error("pipeline: noVertexInput set but bindings given (" + config.vertShaderPath + ")");
+> ```
+>
+> Reason: a throw at init with the shader name beats a validation message nobody reads in `make run`.
+>
+> **4. The rain call site** (vertex layout via `offsetof`, kept explicit):
+>
+> ```cpp
+> void RainSystem::createPipeline(VkDevice device, VkPipelineCache cache, VkDescriptorSetLayout cameraSetLayout) {
+>     m_pipeLayout = pipeline::create_layout(device, {cameraSetLayout, m_rainLayout});  // set 0 camera, set 1 rain UBO
+>
+>     PipelineConfig cfg   = pipeline::forward_additive("rain", m_pipeLayout);
+>     cfg.vertexBindings   = {{0, sizeof(RainQuadVertex), VK_VERTEX_INPUT_RATE_VERTEX},
+>                             {1, sizeof(RainInstance), VK_VERTEX_INPUT_RATE_INSTANCE}};
+>     cfg.vertexAttributes = {{0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RainQuadVertex, localPos)},
+>                             {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(RainQuadVertex, uv)},
+>                             {2, 1, VK_FORMAT_R32G32B32A32_SFLOAT, offsetof(RainInstance, seed)}};
+>     m_pipeline = pipeline::create_graphics(device, cache, cfg, m_renderPass, m_extent);
+> }
+> ```
+>
+> Aggregate order for `VkVertexInputAttributeDescription` is `{location, binding, format, offset}`. Check it in
+> the Vulkan header before trusting this; getting it backwards compiles and draws garbage.
+>
+> Spray becomes `procedural_quad(forward_additive("spray", m_drawPipeLayout))` and one `create_graphics` line.
+>
+> **5. Test** `tests/utils/test_pipeline_presets.cpp`: `forward_additive("x", layout)` has `Blend::Additive`,
+> depth write off, both shader paths ending in `x.vert.spv` / `x.frag.spv`. No device needed. Check how other
+> tests under `tests/utils/` are registered in `tests/CMakeLists.txt`; `Pipeline.h` includes Vulkan headers only.
 
 ## Alternatives and trade-offs
 
@@ -279,7 +287,12 @@ one enum instead of two bools, as `push_range<T>` does for the 16-byte rule.
 - A builder that owns a `std::vector` and returns pointers into it must not be moved before `build`. The
   aggregate avoids the problem; `create_graphics` reads the vectors while they are alive.
 
+> [!question] Interview nugget: MongoDB
+> "A builder owns a vector and hands out raw pointers into it, then the builder is moved. Which pointers survive, and which break on the next push_back?" Lifetime bugs like this are what you meet only when your own code crashes.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [Refactoring Guru: Builder](https://refactoring.guru/design-patterns/builder), [aggregate initialization](https://en.cppreference.com/w/cpp/language/aggregate_initialization), [scoped enums](https://en.cppreference.com/w/cpp/language/enum), [offsetof](https://en.cppreference.com/w/cpp/types/offsetof)
 
 - Vulkan specification, "Pipelines" chapter: <https://docs.vulkan.org/spec/latest/chapters/pipelines.html>
 - Vulkan Guide: <https://docs.vulkan.org/guide/latest/index.html>
@@ -292,3 +305,10 @@ one enum instead of two bools, as `push_range<T>` does for the 16-byte rule.
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

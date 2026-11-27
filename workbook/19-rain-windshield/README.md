@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `WindshieldRainPass.cpp` at line 140 (`record`) and find the only early return
+> - [ ] **Measure:** `WindshieldRain` GPU time at rain 0 and 1.0 from the cockpit camera; noon and midnight shots
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** gate the pass, true ping-pong, blur behind the film, wiper film, and the three audit fixes
+> - [ ] **Done-check:** rain 0 with dry glass costs near zero, and beads still fade out when rain stops
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Water on the windshield does two things to the view. Each bead is a tiny magnifying glass that bends the street
@@ -112,209 +122,207 @@ copy goes and a blit chain arrives."
    is constant along that arc?
 5. `smoothstep(1.0, b, t)` with `b < 1`: what does the GLSL specification promise? What do most drivers return?
 
+> [!question] Interview nugget: Google
+> "You skip GPU work when a texture is all zero, without reading it back. Prove your CPU bound can over-estimate but never under-estimate." You can defend that invariant only if you derived it from the shader's own update rule.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> #### 1. Gate
+>
+> `record` 140-154. The map's rates: `windshield_wetness.frag` 83-84. The blade this pass also draws: `.cpp` line 133.
+>
+> #### 2. Ping-pong
+>
+> `record_wetness_update` 210-267, `createWetnessResources` 487-527, the descriptors 577-659, `recreate` 332-343.
+>
+> #### 3. Blur
+>
+> `createRefractionResources` 460-475, `record_scene_snapshot` 269-289. `gpu::deviceLocalImage` (last parameter,
+> `GpuResource.h` line 141), `image_view2d_info` (`ImageView.h` line 31), `SamplerDesc::maxLod` (`Samplers.h`
+> line 38), `SubresourceSpan` (`Barrier.h` line 85). Shader: `blurScene` 176-191, its call at 300, the alpha at 282.
+>
+> #### 4. Wiper film
+>
+> `windshield_wetness.frag` 61-75 and 86-87. The spare `band.zw` in `WetnessPush` (`.cpp` line 44). Audit text:
+> [SH-19, SH-26, SH-09](../../docs/audit/shaders-lighting-and-weather/README.md). Guide chapter 7.
 
-#### 1. Gate
+> [!hint]- Hint 2: the approach
+>
+> Audit fixes first, so old bugs do not confuse later screenshots. Then one sub-task at a time, in this order.
+>
+> #### 1. Gate
+>
+> Keep one float on the CPU: an upper bound on the wettest texel. Each recorded update, apply the shader's own
+> gain and evaporation to it. Advection blends old texels and the wiper only removes water, so neither can lift a
+> texel above the bound. Bound 0 and rain 0: return early. Do not skip while the screen-space blade is drawn.
+>
+> #### 2. Ping-pong
+>
+> Keep an index. Each update reads that image, writes the other, then flips the index. One framebuffer and one
+> update set per image; rain sets for both images. The picture must match the one before this change.
+>
+> #### 3. Blur
+>
+> Give the snapshot mip levels and a view that covers them. After the level 0 copy, blit each level into the next.
+> In the shader pick the level from the film thickness, and raise the alpha there.
+>
+> #### 4. Wiper film
+>
+> Add a second channel to the wetness map. The blade clears the bead channel as before, and sets the film channel
+> to a small value where it passed over water, scaled by a streak pattern that depends only on the position along
+> the blade. The film decays by a factor per frame.
 
-`record` 140-154. The map's rates: `windshield_wetness.frag` 83-84. The blade this pass also draws: `.cpp` line 133.
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> One short piece per sub-task. The bound in part 1 is where most people get stuck.
+>
+> #### 1. Gate
+>
+> ```cpp
+> // record(), after the "no windshield draws" return (audit SH-09, perf P3).
+> if (m_curIntensity <= 0.0f && m_wetBound <= 0.0f && m_filmBound < kFilmEps && !m_sdfBlade) return;
+>
+> // End of record_wetness_update(): upper bound on the wettest texel, the same two terms as the shader's main().
+> // Advanced only when the update is recorded, so bound and map cannot drift apart.
+> m_wetBound  = std::clamp(m_wetBound + (m_curIntensity * kWetGain - kWetEvap) * m_dt, 0.0f, 1.0f);
+> m_filmBound = m_wiperOn ? m_film : m_filmBound * m_filmDecay;
+> ```
+>
+> #### 2. Ping-pong
+>
+> ```cpp
+> const uint32_t src = m_wetCur, dst = m_wetCur ^ 1u;   // read src, write dst, no copy
+> bi.framebuffer = m_wetFramebuffers[dst];
+> vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_wetPipeLayout, 0, 1, &m_wetDescSets[src], 0, nullptr);
+> // ... draw and end the pass as today; delete lines 248-266 ...
+> m_wetCur = dst;  // the drop draw later this frame binds m_descSets[m_wetCur][frameIndex]
+> ```
+>
+> #### 3. Blur
+>
+> ```glsl
+> float thick     = clamp(smoothstep(0.12, 0.60, wmap) * (1.0 - clarity) * 0.5 + film * 8.0, 0.0, 1.0);
+> vec3  refracted = textureLod(sceneRefr, baseUV, rain.screenAndRefr.z * thick).rgb;   // z = max LOD
+> alpha           = max(alpha, thick * 0.6);              // a blur drawn at alpha 0.03 cannot be seen
+> ```
+>
+> #### 4. Wiper film
+>
+> ```glsl
+> // t = position along the blade as it passes over this pixel: constant along the wiped arc.
+> float streak = mix(0.35, 1.0, hash1(floor(t * 90.0)));
+> film = max(film * decay, clear * filmAmount * streak * smoothstep(0.0, 0.1, w));   // only where there was water
+> ```
 
-#### 2. Ping-pong
+> [!question] Interview nugget: AMD
+> "You build a mip chain with blits. Which layout does each level pass through, and why is there a barrier between every pair of levels?" Writing the loop yourself is what shows that each blit reads the previous one's output.
 
-`record_wetness_update` 210-267, `createWetnessResources` 487-527, the descriptors 577-659, `recreate` 332-343.
-
-#### 3. Blur
-
-`createRefractionResources` 460-475, `record_scene_snapshot` 269-289. `gpu::deviceLocalImage` (last parameter,
-`GpuResource.h` line 141), `image_view2d_info` (`ImageView.h` line 31), `SamplerDesc::maxLod` (`Samplers.h`
-line 38), `SubresourceSpan` (`Barrier.h` line 85). Shader: `blurScene` 176-191, its call at 300, the alpha at 282.
-
-#### 4. Wiper film
-
-`windshield_wetness.frag` 61-75 and 86-87. The spare `band.zw` in `WetnessPush` (`.cpp` line 44). Audit text:
-[SH-19, SH-26, SH-09](../../docs/audit/shaders-lighting-and-weather/README.md). Guide chapter 7.
-
-</details>
-
-<details><summary>Hint 2: the approach</summary>
-
-Audit fixes first, so old bugs do not confuse later screenshots. Then one sub-task at a time, in this order.
-
-#### 1. Gate
-
-Keep one float on the CPU: an upper bound on the wettest texel. Each recorded update, apply the shader's own
-gain and evaporation to it. Advection blends old texels and the wiper only removes water, so neither can lift a
-texel above the bound. Bound 0 and rain 0: return early. Do not skip while the screen-space blade is drawn.
-
-#### 2. Ping-pong
-
-Keep an index. Each update reads that image, writes the other, then flips the index. One framebuffer and one
-update set per image; rain sets for both images. The picture must match the one before this change.
-
-#### 3. Blur
-
-Give the snapshot mip levels and a view that covers them. After the level 0 copy, blit each level into the next.
-In the shader pick the level from the film thickness, and raise the alpha there.
-
-#### 4. Wiper film
-
-Add a second channel to the wetness map. The blade clears the bead channel as before, and sets the film channel
-to a small value where it passed over water, scaled by a streak pattern that depends only on the position along
-the blade. The film decays by a factor per frame.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-One short piece per sub-task. The bound in part 1 is where most people get stuck.
-
-#### 1. Gate
-
-```cpp
-// record(), after the "no windshield draws" return (audit SH-09, perf P3).
-if (m_curIntensity <= 0.0f && m_wetBound <= 0.0f && m_filmBound < kFilmEps && !m_sdfBlade) return;
-
-// End of record_wetness_update(): upper bound on the wettest texel, the same two terms as the shader's main().
-// Advanced only when the update is recorded, so bound and map cannot drift apart.
-m_wetBound  = std::clamp(m_wetBound + (m_curIntensity * kWetGain - kWetEvap) * m_dt, 0.0f, 1.0f);
-m_filmBound = m_wiperOn ? m_film : m_filmBound * m_filmDecay;
-```
-
-#### 2. Ping-pong
-
-```cpp
-const uint32_t src = m_wetCur, dst = m_wetCur ^ 1u;   // read src, write dst, no copy
-bi.framebuffer = m_wetFramebuffers[dst];
-vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, m_wetPipeLayout, 0, 1, &m_wetDescSets[src], 0, nullptr);
-// ... draw and end the pass as today; delete lines 248-266 ...
-m_wetCur = dst;  // the drop draw later this frame binds m_descSets[m_wetCur][frameIndex]
-```
-
-#### 3. Blur
-
-```glsl
-float thick     = clamp(smoothstep(0.12, 0.60, wmap) * (1.0 - clarity) * 0.5 + film * 8.0, 0.0, 1.0);
-vec3  refracted = textureLod(sceneRefr, baseUV, rain.screenAndRefr.z * thick).rgb;   // z = max LOD
-alpha           = max(alpha, thick * 0.6);              // a blur drawn at alpha 0.03 cannot be seen
-```
-
-#### 4. Wiper film
-
-```glsl
-// t = position along the blade as it passes over this pixel: constant along the wiped arc.
-float streak = mix(0.35, 1.0, hash1(floor(t * 90.0)));
-film = max(film * decay, clear * filmAmount * streak * smoothstep(0.0, 0.1, w));   // only where there was water
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. The Hint 3 snippets are part of this solution; below is the rest. New names (`m_wetBound`,
-`m_wetCur`, ...) are mine. Check `SubresourceSpan`'s field order in `Barrier.h` before using designated initialisers.
-
-#### 1. Gate
-
-- `kWetGain = 0.7` and `kWetEvap = 0.04` are literals in the shader. Move them to task 04's shared header.
-- The bound ignores the wiper, so the pass may run a little too long, never too short. Drying still takes
-  $1/0.04 = 25$ s. `FrameState::wetness` is the road, which stays wet for minutes: the wrong gate.
-- The default car's blade is drawn by this pass, hence `!m_sdfBlade`. `recreate` clears both images, so reset
-  `m_wetBound`, `m_filmBound` and `m_wetCur` there.
-
-#### 2. Ping-pong
-
-- Members: `std::array<VkFramebuffer, 2> m_wetFramebuffers`, `std::array<VkDescriptorSet, 2> m_wetDescSets`,
-  `std::array<std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT>, 2> m_descSets`, `uint32_t m_wetCur = 0`.
-- Pool: `vkx::make_pool(device, {.maxSets = 2 * MAX_FRAMES_IN_FLIGHT + 2, .combinedImageSamplers =
-  4 * MAX_FRAMES_IN_FLIGHT + 2, .uniformBuffers = 2 * MAX_FRAMES_IN_FLIGHT})`.
-- `m_wetDescSets[i]` reads `m_wetViews[i]`. `m_descSets[i][f]` is today's rain set with binding 2 = `m_wetViews[i]`.
-- Why not "frame parity": the gate skips frames, so image index and frame index drift apart.
-- The render pass needs no change: it loads with `DONT_CARE` and already orders a shader read before the colour
-  write. One pair for all frames in flight is safe because the queue runs in submission order (task 09).
-
-#### 3. Blur
-
-```cpp
-// createRefractionResources: 6 levels = down to 1/32 of the render size.
-static constexpr uint32_t kRefrMips = 6;
-m_refrImages[i] = gpu::deviceLocalImage(m_allocator, extent.width, extent.height, m_refrFormat, VK_IMAGE_TILING_OPTIMAL,
-    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, kRefrMips);
-auto vi = vkx::image_view2d_info(m_refrImages[i].handle(), m_refrFormat);
-vi.subresourceRange.levelCount = kRefrMips;            // make_image_view2d makes a one-mip view
-VK_CHECK(vkCreateImageView(device, &vi, nullptr, &m_refrViews[i]));
-m_refrSampler = vkx::make_sampler(device, {.mipmap = VK_SAMPLER_MIPMAP_MODE_LINEAR, .maxLod = float(kRefrMips - 1)});
-
-// record_scene_snapshot: after the level 0 copy, in place of the DST -> SHADER_READ barrier at line 285.
-const VkImage img = m_refrImages[frameIndex].handle();
-int32_t w = int32_t(extent.width), h = int32_t(extent.height);
-for (uint32_t i = 1; i < kRefrMips; ++i) {
-    vkx::image_barrier<VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL>(
-        cmd, img, VK_IMAGE_ASPECT_COLOR_BIT, {.baseMip = i - 1});
-    vkx::image_barrier<VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL>(
-        cmd, img, VK_IMAGE_ASPECT_COLOR_BIT, {.baseMip = i});
-    VkImageBlit b{};
-    b.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1};
-    b.srcOffsets[1]  = {w, h, 1};
-    w = std::max(w / 2, 1); h = std::max(h / 2, 1);
-    b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
-    b.dstOffsets[1]  = {w, h, 1};
-    vkCmdBlitImage(cmd, img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b,
-                   VK_FILTER_LINEAR);
-}
-// Then to SHADER_READ_ONLY: levels 0..kRefrMips-2 from TRANSFER_SRC ({.baseMip = 0, .levelCount = kRefrMips - 1}),
-// the last level from TRANSFER_DST ({.baseMip = kRefrMips - 1}).
-```
-
-The existing `UNDEFINED -> TRANSFER_DST` barrier at line 275 covers level 0 only, as the loop expects. If a
-layout pair is missing, `image_barrier` refuses to compile: add the pair in `Barrier.h`, not a raw barrier here.
-In `step`, write the tunable into the reserved slot `ubo.screenAndRefr.z`. In the shader read
-`texture(wetMap, screenUV).rg` (r = beads, g = film), delete `blurScene`, and use the Hint 3 lines. Why mips: a
-9-tap blur of radius 0.0025 spans about 5 pixels; a lamp bloom needs tens, which is level 3 or 4 for one read.
-Why higher alpha does not bring back the "milky veil": the colour drawn is the scene itself, blurred in HDR.
-
-#### 4. Wiper film
-
-`m_wetFormat` becomes `VK_FORMAT_R16G16_SFLOAT` (the BRDF LUT in `IBLManager.h` already uses it). Push
-`pc.band.z = tune.wsFilm` and `pc.band.w = std::exp(-m_dt / tune.wsFilmTau)`; the block stays 112 bytes.
-
-```glsl
-layout(location = 0) out vec2 outWet;                       // r = bead wetness, g = wiper film
-float hash1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
-
-// wiperClear now returns vec2(clear, t): inside the loop compute
-//   t = clamp(dot(q - a1, b1 - a1) / max(dot(b1 - a1, b1 - a1), 1e-8), 0.0, 1.0)   (position along the blade)
-// and keep the pair with the largest clear.
-
-void main() {
-    vec2  prev = texture(prevWet, fragUV - p.flow * p.advect).rg;
-    float w    = prev.r + p.intensity * p.dt * WS_WET_GAIN - p.dt * WS_WET_EVAP;   // task 04's shared constants
-    float film = prev.g * p.band.w;
-    if (p.wiperOn > 0.5) {
-        vec2 c = wiperClear(fragUV);
-        film   = max(film, c.x * p.band.z * mix(0.35, 1.0, hash1(floor(c.y * 90.0))) * smoothstep(0.0, 0.1, w));
-        w     *= 1.0 - c.x;
-    }
-    outWet = vec2(clamp(w, 0.0, 1.0), clamp(film, 0.0, 1.0));
-}
-```
-
-Why a second channel: beads are gated on the wet channel and rain refills it at 0.7 per second, so a small
-leftover there is gone in a tenth of a second and never reads as a smear. Task item 6: multiply the gain by
-task 13's sky-open value; that needs one more float, so grow the block by a `vec4` (128 bytes) and update the
-`static_assert`. New lines in `src/debug/Tunables.def`, then `docs/rain/tuning-notes.md`: `wsBlurMaxLod` (4, 0-5),
-`wsFilm` (0.08, 0-0.3), `wsFilmTau` (0.6 s, 0.1-2).
-
-#### Audit
-
-- **SH-19.** First line of `inTri`: `if (abs(cross2(b - a, c - a)) < 1.0e-10) return 0.0;`. On the CPU, do not
-  count a blade whose projection failed.
-- **SH-26, safe part.** Replace `S` with the audit's clamped Hermite step that accepts edges in either order.
-  Most drivers already treat reversed edges this way, so the picture should not change. That is your check.
-- **SH-26, look changes.** Line 126 overwrites 123, line 164 squares the trail weights, and the sun glint dots
-  a UV-space normal with a world vector. Fix one at a time with a screenshot each, or leave them and say why.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. The Hint 3 snippets are part of this solution; below is the rest. New names (`m_wetBound`,
+> `m_wetCur`, ...) are mine. Check `SubresourceSpan`'s field order in `Barrier.h` before using designated initialisers.
+>
+> #### 1. Gate
+>
+> - `kWetGain = 0.7` and `kWetEvap = 0.04` are literals in the shader. Move them to task 04's shared header.
+> - The bound ignores the wiper, so the pass may run a little too long, never too short. Drying still takes
+>   $1/0.04 = 25$ s. `FrameState::wetness` is the road, which stays wet for minutes: the wrong gate.
+> - The default car's blade is drawn by this pass, hence `!m_sdfBlade`. `recreate` clears both images, so reset
+>   `m_wetBound`, `m_filmBound` and `m_wetCur` there.
+>
+> #### 2. Ping-pong
+>
+> - Members: `std::array<VkFramebuffer, 2> m_wetFramebuffers`, `std::array<VkDescriptorSet, 2> m_wetDescSets`,
+>   `std::array<std::array<VkDescriptorSet, MAX_FRAMES_IN_FLIGHT>, 2> m_descSets`, `uint32_t m_wetCur = 0`.
+> - Pool: `vkx::make_pool(device, {.maxSets = 2 * MAX_FRAMES_IN_FLIGHT + 2, .combinedImageSamplers =
+>   4 * MAX_FRAMES_IN_FLIGHT + 2, .uniformBuffers = 2 * MAX_FRAMES_IN_FLIGHT})`.
+> - `m_wetDescSets[i]` reads `m_wetViews[i]`. `m_descSets[i][f]` is today's rain set with binding 2 = `m_wetViews[i]`.
+> - Why not "frame parity": the gate skips frames, so image index and frame index drift apart.
+> - The render pass needs no change: it loads with `DONT_CARE` and already orders a shader read before the colour
+>   write. One pair for all frames in flight is safe because the queue runs in submission order (task 09).
+>
+> #### 3. Blur
+>
+> ```cpp
+> // createRefractionResources: 6 levels = down to 1/32 of the render size.
+> static constexpr uint32_t kRefrMips = 6;
+> m_refrImages[i] = gpu::deviceLocalImage(m_allocator, extent.width, extent.height, m_refrFormat, VK_IMAGE_TILING_OPTIMAL,
+>     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, kRefrMips);
+> auto vi = vkx::image_view2d_info(m_refrImages[i].handle(), m_refrFormat);
+> vi.subresourceRange.levelCount = kRefrMips;            // make_image_view2d makes a one-mip view
+> VK_CHECK(vkCreateImageView(device, &vi, nullptr, &m_refrViews[i]));
+> m_refrSampler = vkx::make_sampler(device, {.mipmap = VK_SAMPLER_MIPMAP_MODE_LINEAR, .maxLod = float(kRefrMips - 1)});
+>
+> // record_scene_snapshot: after the level 0 copy, in place of the DST -> SHADER_READ barrier at line 285.
+> const VkImage img = m_refrImages[frameIndex].handle();
+> int32_t w = int32_t(extent.width), h = int32_t(extent.height);
+> for (uint32_t i = 1; i < kRefrMips; ++i) {
+>     vkx::image_barrier<VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL>(
+>         cmd, img, VK_IMAGE_ASPECT_COLOR_BIT, {.baseMip = i - 1});
+>     vkx::image_barrier<VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL>(
+>         cmd, img, VK_IMAGE_ASPECT_COLOR_BIT, {.baseMip = i});
+>     VkImageBlit b{};
+>     b.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1};
+>     b.srcOffsets[1]  = {w, h, 1};
+>     w = std::max(w / 2, 1); h = std::max(h / 2, 1);
+>     b.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+>     b.dstOffsets[1]  = {w, h, 1};
+>     vkCmdBlitImage(cmd, img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &b,
+>                    VK_FILTER_LINEAR);
+> }
+> // Then to SHADER_READ_ONLY: levels 0..kRefrMips-2 from TRANSFER_SRC ({.baseMip = 0, .levelCount = kRefrMips - 1}),
+> // the last level from TRANSFER_DST ({.baseMip = kRefrMips - 1}).
+> ```
+>
+> The existing `UNDEFINED -> TRANSFER_DST` barrier at line 275 covers level 0 only, as the loop expects. If a
+> layout pair is missing, `image_barrier` refuses to compile: add the pair in `Barrier.h`, not a raw barrier here.
+> In `step`, write the tunable into the reserved slot `ubo.screenAndRefr.z`. In the shader read
+> `texture(wetMap, screenUV).rg` (r = beads, g = film), delete `blurScene`, and use the Hint 3 lines. Why mips: a
+> 9-tap blur of radius 0.0025 spans about 5 pixels; a lamp bloom needs tens, which is level 3 or 4 for one read.
+> Why higher alpha does not bring back the "milky veil": the colour drawn is the scene itself, blurred in HDR.
+>
+> #### 4. Wiper film
+>
+> `m_wetFormat` becomes `VK_FORMAT_R16G16_SFLOAT` (the BRDF LUT in `IBLManager.h` already uses it). Push
+> `pc.band.z = tune.wsFilm` and `pc.band.w = std::exp(-m_dt / tune.wsFilmTau)`; the block stays 112 bytes.
+>
+> ```glsl
+> layout(location = 0) out vec2 outWet;                       // r = bead wetness, g = wiper film
+> float hash1(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+>
+> // wiperClear now returns vec2(clear, t): inside the loop compute
+> //   t = clamp(dot(q - a1, b1 - a1) / max(dot(b1 - a1, b1 - a1), 1e-8), 0.0, 1.0)   (position along the blade)
+> // and keep the pair with the largest clear.
+>
+> void main() {
+>     vec2  prev = texture(prevWet, fragUV - p.flow * p.advect).rg;
+>     float w    = prev.r + p.intensity * p.dt * WS_WET_GAIN - p.dt * WS_WET_EVAP;   // task 04's shared constants
+>     float film = prev.g * p.band.w;
+>     if (p.wiperOn > 0.5) {
+>         vec2 c = wiperClear(fragUV);
+>         film   = max(film, c.x * p.band.z * mix(0.35, 1.0, hash1(floor(c.y * 90.0))) * smoothstep(0.0, 0.1, w));
+>         w     *= 1.0 - c.x;
+>     }
+>     outWet = vec2(clamp(w, 0.0, 1.0), clamp(film, 0.0, 1.0));
+> }
+> ```
+>
+> Why a second channel: beads are gated on the wet channel and rain refills it at 0.7 per second, so a small
+> leftover there is gone in a tenth of a second and never reads as a smear. Task item 6: multiply the gain by
+> task 13's sky-open value; that needs one more float, so grow the block by a `vec4` (128 bytes) and update the
+> `static_assert`. New lines in `src/debug/Tunables.def`, then `docs/rain/tuning-notes.md`: `wsBlurMaxLod` (4, 0-5),
+> `wsFilm` (0.08, 0-0.3), `wsFilmTau` (0.6 s, 0.1-2).
+>
+> #### Audit
+>
+> - **SH-19.** First line of `inTri`: `if (abs(cross2(b - a, c - a)) < 1.0e-10) return 0.0;`. On the CPU, do not
+>   count a blade whose projection failed.
+> - **SH-26, safe part.** Replace `S` with the audit's clamped Hermite step that accepts edges in either order.
+>   Most drivers already treat reversed edges this way, so the picture should not change. That is your check.
+> - **SH-26, look changes.** Line 126 overwrites 123, line 164 squares the trail weights, and the sun glint dots
+>   a UV-space normal with a world vector. Fix one at a time with a screenshot each, or leave them and say why.
 
 ## Alternatives and trade-offs
 
@@ -348,6 +356,7 @@ over-estimate, instead of asking the GPU; culling by `DrawCall::boundsRadius` is
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [vkCmdBlitImage](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdBlitImage.html), [Synchronization Examples](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples), [GLSL 4.60 specification](https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.pdf) (`smoothstep`)
 - Rain guide, chapter 7 "Water on glass": [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf);
   source [tex/s7.tex](../../docs/rain/guide/tex/s7.tex). Also [guide README](../../docs/rain/guide/README.md), sections 5-6.
 - Audit [SH-09, SH-19, SH-26](../../docs/audit/shaders-lighting-and-weather/README.md); perf item P3 in
@@ -359,3 +368,11 @@ over-estimate, instead of asking the GPU; culling by `DrawCall::boundsRadius` is
 - Today's wiring: [docs/rain/README.md](../../docs/rain/README.md). Goldens: [tests/golden/README.md](../../tests/golden/README.md).
 
 ## My notes
+
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

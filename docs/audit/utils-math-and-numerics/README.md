@@ -24,6 +24,7 @@ open: 1
 > - [[#High / Should Fix|High / Should Fix]]
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
 >   - [[#1. `hash01()` is a golden-ratio Weyl sequence, not a hash|UM-01]] `hash01()` is a golden-ratio Weyl sequence, not a hash
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -178,3 +179,15 @@ inline float hash01(int slot) {
 - **If we skip it:** The North Marginal tree wall shows a regular tall-short rhythm with a slow $5$-tree height ramp instead of natural variety. The berm row repeats the front row's pattern with a fixed phase, and any future caller that uses `hash01(slot + k)` as an "independent" random stream gets a shifted copy of the same sequence.
 
 ---
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Jane Street** (`UM-01`): "hash01() is frac(n times the golden ratio). Why are neighbours anti-correlated, and what makes a good integer hash?"
+> - [ ] **Two Sigma** (`UM-01`): "Two random streams turn out to be fixed shifts of each other. How would you test streams for independence?"
+> - [ ] **D. E. Shaw** (`UM-01`): "A Weyl sequence fills [0, 1) very evenly. Why is it still a poor random source for scattering trees? Low discrepancy versus randomness: when do you want each?"
+>
+> Notes (optional):
+> -

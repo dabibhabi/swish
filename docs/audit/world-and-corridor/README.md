@@ -49,6 +49,7 @@ open: 26
 >   - [[#13. Extract shared `tools/_corridor_io.py` (`~190` lines duplicated) and delete C1 `Plain` demo-ramp code (`~65` lines)|WC-13]] Extract shared `tools/_corridor_io.py` (`~190` lines duplicated) and…
 >   - [[#14. Split `CorridorNetwork.cpp` (`1,125` lines) and `CorridorBridges.cpp` (`915` lines) below the 800-line ceiling|WC-14]] Split `CorridorNetwork.cpp` (`1,125` lines) and…
 >   - [[#25. Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched `LightingLab` quads, and `lab_probe()` ignoring area lights|WC-25]] Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -1288,3 +1289,17 @@ out.right       = h > 1e-6f ? Vec3(r.x / h, r.y, r.z / h) : r;
 
 - **Smallest fix:** Normalize only the horizontal $(x, z)$ components of `out.right` in [`MeshBuilder.cpp:334`](../../../src/scene/RoadScene/MeshBuilder.cpp); batch `LightingLab` shapes per material/emissive group with `push_quad()`/`close_batch()`; pass `w.rects` into `lab_probe()` to include area-light lux.
 - **If we skip it:** Outer-lane dashes Z-fight/sink slightly on banked curves, `LightingLab` burns ~1,900 draw calls on simple boxes, and lab lux telemetry reads zero under all 29 area-light panels.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Bloomberg** (`WC-01`): "A fixed char ref[8] may have no terminating zero, and you read it with strlen. What happens, and how do you read it safely?"
+> - [ ] **Jane Street** (`WC-03`): "Your binary loader reads a double through a cast pointer at an unaligned offset. Why is that undefined behaviour in C++, and what is the portable fix?"
+> - [ ] **Jump Trading** (`WC-04`): "Why rebase the world origin at all with float32 positions? What ordering rule keeps the camera and every other consumer in the same frame?"
+> - [ ] **AMD** (`WC-09`): "Loading calls vkQueueWaitIdle more than 500 times. What does each call cost, and how would you batch the uploads?"
+> - [ ] **D. E. Shaw** (`WC-17`): "You divide by a signed turn value. What happens near zero and when the sign flips, and how do you write a robust version?"
+>
+> Notes (optional):
+> -

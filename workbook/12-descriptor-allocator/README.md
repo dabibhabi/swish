@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `DofPass.cpp` at line 204 and `PostProcessManager_Descriptors.cpp` at line 72; note how each sizes its pool
+> - [ ] **Measure:** count `make_pool|vkCreateDescriptorPool` lines in `src` (today 17) and save a validation log of start, three resizes and a material change
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** one growable descriptor allocator owned by `Renderer`, used by every renderer subsystem
+> - [ ] **Done-check:** twenty window resizes and the pool count does not grow
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 A shader cannot see a texture or a buffer directly. It sees a **descriptor set**: a small card that says "slot 0
@@ -103,175 +113,173 @@ allocates a set per frame.
 4. `MaterialDescriptors::rebuild` runs while frames may be in flight. If the sets are kept and only rewritten,
    is the VK-19 problem gone? (Hint: may you update a set that a pending command buffer uses?)
 
+> [!question] Interview nugget: MongoDB, Cockroach Labs
+> "Your pool allocator has no per-object free. What happens on exhaustion, who frees, and how do you stop a resize from leaking?" A designer gets this follow-up; someone who pasted the class does not see it coming.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The building blocks you will reuse: [`Descriptors.h:80-133`](../../src/utils/vulkan/Descriptors.h).
+> - Where the handle travels: [`RendererServices.h`](../../src/renderer/Renderer/RendererServices.h). The pipeline
+>   cache (line 22) is the precedent for "owned by one object, passed in the bundle".
+> - The smallest subsystem to convert first: [`DofPass.cpp:204-210`](../../src/renderer/DofPass/DofPass.cpp),
+>   with its pool destroy at line 146.
+> - The hardest one: [`PostProcessManager_Descriptors.cpp:72-158`](../../src/renderer/PostProcessManager/PostProcessManager_Descriptors.cpp)
+>   and `recreate` in [`PostProcessManager.cpp:70-75`](../../src/renderer/PostProcessManager/PostProcessManager.cpp).
+> - The "keep and rewrite" example: [`TaaPass.cpp:168-183`](../../src/renderer/TaaPass/TaaPass.cpp).
 
-- The building blocks you will reuse: [`Descriptors.h:80-133`](../../src/utils/vulkan/Descriptors.h).
-- Where the handle travels: [`RendererServices.h`](../../src/renderer/Renderer/RendererServices.h). The pipeline
-  cache (line 22) is the precedent for "owned by one object, passed in the bundle".
-- The smallest subsystem to convert first: [`DofPass.cpp:204-210`](../../src/renderer/DofPass/DofPass.cpp),
-  with its pool destroy at line 146.
-- The hardest one: [`PostProcessManager_Descriptors.cpp:72-158`](../../src/renderer/PostProcessManager/PostProcessManager_Descriptors.cpp)
-  and `recreate` in [`PostProcessManager.cpp:70-75`](../../src/renderer/PostProcessManager/PostProcessManager.cpp).
-- The "keep and rewrite" example: [`TaaPass.cpp:168-183`](../../src/renderer/TaaPass/TaaPass.cpp).
+> [!hint]- Hint 2: the approach
+>
+> The allocator is a list of pools and an index of the one in use.
+>
+> 1. `allocate(layout)`: try the current pool. On "out of pool memory" or "fragmented pool", move to the next
+>    pool, creating it if there is none, and try once more. Any other error, or a second failure, throws.
+> 2. Every pool has the same fixed capacity, chosen once (a `PoolSizes`). Pick it from your "Measure first" sum
+>    so that normal start-up uses one pool.
+> 3. There is no `free(set)`. Persistent sets live until `cleanup()` destroys every pool. That is why subsystems
+>    must stop re-allocating on resize: they would leak sets into the allocator on each resize.
+> 4. Order of work: allocator and test, then `Renderer` owns it and `RendererServices` carries a pointer, then
+>    `DofPass`, then the other per-frame passes, then `IBLManager`, then `PostProcessManager` (split its
+>    "allocate" from its "write" first), then `MaterialDescriptors` last.
+> 5. Per-frame sets: a second allocator instance per frame slot, with a `reset()` that calls
+>    `vkResetDescriptorPool` on its pools at the start of that slot's frame (after the slot's fence has been
+>    waited on). Nothing needs it today. Add `reset()`, do not wire it.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The hard part is deciding which results mean "grow" and retrying exactly once:
+>
+> ```cpp
+> // Pure, so it can be unit-tested: is this result a full pool (grow) and not a real failure (throw)?
+> constexpr bool pool_is_full(VkResult r) {
+>     return r == VK_ERROR_OUT_OF_POOL_MEMORY || r == VK_ERROR_FRAGMENTED_POOL;
+> }
+>
+> void DescriptorAllocator::allocate(VkDescriptorSetLayout layout, std::span<VkDescriptorSet> out) {
+>     VkResult r = try_allocate(m_pools[m_current], layout, out);
+>     if (pool_is_full(r)) {
+>         if (++m_current == m_pools.size()) m_pools.push_back(make_pool(m_device, m_perPool));
+>         r = try_allocate(m_pools[m_current], layout, out);  // still full: the request is bigger than one pool
+>     }
+>     VK_CHECK(r);
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Bloomberg
+> "Why retry exactly once, and why is `VK_ERROR_OUT_OF_DEVICE_MEMORY` not a reason to grow?" Deciding which errors mean "grow" yourself is what lets you defend that line.
 
-The allocator is a list of pools and an index of the one in use.
-
-1. `allocate(layout)`: try the current pool. On "out of pool memory" or "fragmented pool", move to the next
-   pool, creating it if there is none, and try once more. Any other error, or a second failure, throws.
-2. Every pool has the same fixed capacity, chosen once (a `PoolSizes`). Pick it from your "Measure first" sum
-   so that normal start-up uses one pool.
-3. There is no `free(set)`. Persistent sets live until `cleanup()` destroys every pool. That is why subsystems
-   must stop re-allocating on resize: they would leak sets into the allocator on each resize.
-4. Order of work: allocator and test, then `Renderer` owns it and `RendererServices` carries a pointer, then
-   `DofPass`, then the other per-frame passes, then `IBLManager`, then `PostProcessManager` (split its
-   "allocate" from its "write" first), then `MaterialDescriptors` last.
-5. Per-frame sets: a second allocator instance per frame slot, with a `reset()` that calls
-   `vkResetDescriptorPool` on its pools at the start of that slot's frame (after the slot's fence has been
-   waited on). Nothing needs it today. Add `reset()`, do not wire it.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The hard part is deciding which results mean "grow" and retrying exactly once:
-
-```cpp
-// Pure, so it can be unit-tested: is this result a full pool (grow) and not a real failure (throw)?
-constexpr bool pool_is_full(VkResult r) {
-    return r == VK_ERROR_OUT_OF_POOL_MEMORY || r == VK_ERROR_FRAGMENTED_POOL;
-}
-
-void DescriptorAllocator::allocate(VkDescriptorSetLayout layout, std::span<VkDescriptorSet> out) {
-    VkResult r = try_allocate(m_pools[m_current], layout, out);
-    if (pool_is_full(r)) {
-        if (++m_current == m_pools.size()) m_pools.push_back(make_pool(m_device, m_perPool));
-        r = try_allocate(m_pools[m_current], layout, out);  // still full: the request is bigger than one pool
-    }
-    VK_CHECK(r);
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. It reuses `PoolSizes` and `make_pool` and adds nothing to them.
-
-**1. `src/utils/vulkan/DescriptorAllocator.h`** (add the house header block; `pool_is_full` and `allocate` are in Hint 3):
-
-```cpp
-#pragma once
-
-#include "Descriptors.h"
-
-#include <span>
-#include <vector>
-
-namespace swish::vkx {
-
-class DescriptorAllocator {
-public:
-    void init(VkDevice device, const PoolSizes& perPool) {
-        m_device  = device;
-        m_perPool = perPool;
-        m_pools.push_back(make_pool(device, perPool));
-    }
-
-    void cleanup() {  // every set handed out dies here
-        for (VkDescriptorPool p : m_pools) vkDestroyDescriptorPool(m_device, p, nullptr);
-        m_pools.clear();
-        m_current = 0;
-    }
-
-    void allocate(VkDescriptorSetLayout layout, std::span<VkDescriptorSet> out);
-
-    [[nodiscard]] VkDescriptorSet allocate(VkDescriptorSetLayout layout) {
-        VkDescriptorSet set = VK_NULL_HANDLE;
-        allocate(layout, std::span<VkDescriptorSet>(&set, 1));
-        return set;
-    }
-
-    // Per-frame use only: every set from this allocator becomes invalid. Not wired up yet.
-    void reset() {
-        for (VkDescriptorPool p : m_pools) VK_CHECK(vkResetDescriptorPool(m_device, p, 0));
-        m_current = 0;
-    }
-
-    [[nodiscard]] size_t pool_count() const { return m_pools.size(); }
-
-private:
-    VkResult try_allocate(VkDescriptorPool pool, VkDescriptorSetLayout layout, std::span<VkDescriptorSet> out) const {
-        const std::vector<VkDescriptorSetLayout> layouts(out.size(), layout);
-        VkDescriptorSetAllocateInfo              ai{};
-        ai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-        ai.descriptorPool     = pool;
-        ai.descriptorSetCount = static_cast<uint32_t>(out.size());
-        ai.pSetLayouts        = layouts.data();
-        return vkAllocateDescriptorSets(m_device, &ai, out.data());
-    }
-
-    VkDevice                      m_device = VK_NULL_HANDLE;
-    PoolSizes                     m_perPool{};
-    std::vector<VkDescriptorPool> m_pools;
-    size_t                        m_current = 0;
-};
-
-}  // namespace swish::vkx
-```
-
-Reasons for the shape:
-
-- A `class`: it owns pools and keeps the invariant "`m_current` is a valid index". Owner rule.
-- Fixed pool size, linear growth. Doubling is common elsewhere; here the total is under 60 sets, so growth
-  should never happen in a normal run. It exists so that adding a set is not a start-up crash.
-- No free flag and no `free()`. Individual frees fragment pools and nobody needs them.
-- `init` / `cleanup`, because the renderer's subsystems use two-phase init (see `src/renderer/README.md`).
-
-**2. Ownership.** `Renderer` holds `vkx::DescriptorAllocator m_descriptors;`, calls `init` after the device
-exists and `cleanup` after every subsystem's `cleanup`. In `RendererServices.h`:
-
-```cpp
-// Renderer-owned set allocator (persistent sets). Like pipelineCache: not a global, it travels with the services.
-vkx::DescriptorAllocator* descriptors = nullptr;
-```
-
-Forward-declare the class there. Initial capacity comes from your "Measure first" sum, rounded up, for example
-`{.maxSets = 64, .combinedImageSamplers = 128, .uniformBuffers = 32, .storageBuffers = 8}` (not added up by me).
-
-**3. A subsystem** (`DofPass.cpp:207-209`):
-
-```cpp
-s.descriptors->allocate(m_setLayout, m_sets);  // was: make_pool + allocate_sets
-```
-
-Then delete `m_pool` from `DofPass.h` and the destroy at `DofPass.cpp:146`. `m_sets` must convert to a `std::span`.
-
-**4. Resize.** `PostProcessManager::recreate` must stop calling the part of `destroyDescriptors` that drops the
-sets. Split `createDescriptorSets` into `allocateDescriptorSets()` (run once from `init`) and
-`writeDescriptorSets()` (run from `init` and from `recreate`). `destroyDescriptors` keeps destroying layouts
-only at `cleanup`. This is the largest edit of the task.
-
-**5. `MaterialDescriptors::rebuild`.** Allocate the `MAT_COUNT` sets once and let `rebuild` only write. This
-removes the "pool destroyed under a live frame" half of VK-19. It does not make the write itself safe while a
-frame is pending. Wait for the device to be idle before the write, or leave that part to the VK-19 fix.
-
-**6. Test** (`tests/utils/test_vulkan_DescriptorAllocator.cpp`): the pure predicate.
-
-```cpp
-static_assert(swish::vkx::pool_is_full(VK_ERROR_OUT_OF_POOL_MEMORY));
-static_assert(swish::vkx::pool_is_full(VK_ERROR_FRAGMENTED_POOL));
-static_assert(!swish::vkx::pool_is_full(VK_ERROR_OUT_OF_DEVICE_MEMORY));
-```
-
-Growth needs a device: prove it with the temp-force run in "Done when".
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. It reuses `PoolSizes` and `make_pool` and adds nothing to them.
+>
+> **1. `src/utils/vulkan/DescriptorAllocator.h`** (add the house header block; `pool_is_full` and `allocate` are in Hint 3):
+>
+> ```cpp
+> #pragma once
+>
+> #include "Descriptors.h"
+>
+> #include <span>
+> #include <vector>
+>
+> namespace swish::vkx {
+>
+> class DescriptorAllocator {
+> public:
+>     void init(VkDevice device, const PoolSizes& perPool) {
+>         m_device  = device;
+>         m_perPool = perPool;
+>         m_pools.push_back(make_pool(device, perPool));
+>     }
+>
+>     void cleanup() {  // every set handed out dies here
+>         for (VkDescriptorPool p : m_pools) vkDestroyDescriptorPool(m_device, p, nullptr);
+>         m_pools.clear();
+>         m_current = 0;
+>     }
+>
+>     void allocate(VkDescriptorSetLayout layout, std::span<VkDescriptorSet> out);
+>
+>     [[nodiscard]] VkDescriptorSet allocate(VkDescriptorSetLayout layout) {
+>         VkDescriptorSet set = VK_NULL_HANDLE;
+>         allocate(layout, std::span<VkDescriptorSet>(&set, 1));
+>         return set;
+>     }
+>
+>     // Per-frame use only: every set from this allocator becomes invalid. Not wired up yet.
+>     void reset() {
+>         for (VkDescriptorPool p : m_pools) VK_CHECK(vkResetDescriptorPool(m_device, p, 0));
+>         m_current = 0;
+>     }
+>
+>     [[nodiscard]] size_t pool_count() const { return m_pools.size(); }
+>
+> private:
+>     VkResult try_allocate(VkDescriptorPool pool, VkDescriptorSetLayout layout, std::span<VkDescriptorSet> out) const {
+>         const std::vector<VkDescriptorSetLayout> layouts(out.size(), layout);
+>         VkDescriptorSetAllocateInfo              ai{};
+>         ai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+>         ai.descriptorPool     = pool;
+>         ai.descriptorSetCount = static_cast<uint32_t>(out.size());
+>         ai.pSetLayouts        = layouts.data();
+>         return vkAllocateDescriptorSets(m_device, &ai, out.data());
+>     }
+>
+>     VkDevice                      m_device = VK_NULL_HANDLE;
+>     PoolSizes                     m_perPool{};
+>     std::vector<VkDescriptorPool> m_pools;
+>     size_t                        m_current = 0;
+> };
+>
+> }  // namespace swish::vkx
+> ```
+>
+> Reasons for the shape:
+>
+> - A `class`: it owns pools and keeps the invariant "`m_current` is a valid index". Owner rule.
+> - Fixed pool size, linear growth. Doubling is common elsewhere; here the total is under 60 sets, so growth
+>   should never happen in a normal run. It exists so that adding a set is not a start-up crash.
+> - No free flag and no `free()`. Individual frees fragment pools and nobody needs them.
+> - `init` / `cleanup`, because the renderer's subsystems use two-phase init (see `src/renderer/README.md`).
+>
+> **2. Ownership.** `Renderer` holds `vkx::DescriptorAllocator m_descriptors;`, calls `init` after the device
+> exists and `cleanup` after every subsystem's `cleanup`. In `RendererServices.h`:
+>
+> ```cpp
+> // Renderer-owned set allocator (persistent sets). Like pipelineCache: not a global, it travels with the services.
+> vkx::DescriptorAllocator* descriptors = nullptr;
+> ```
+>
+> Forward-declare the class there. Initial capacity comes from your "Measure first" sum, rounded up, for example
+> `{.maxSets = 64, .combinedImageSamplers = 128, .uniformBuffers = 32, .storageBuffers = 8}` (not added up by me).
+>
+> **3. A subsystem** (`DofPass.cpp:207-209`):
+>
+> ```cpp
+> s.descriptors->allocate(m_setLayout, m_sets);  // was: make_pool + allocate_sets
+> ```
+>
+> Then delete `m_pool` from `DofPass.h` and the destroy at `DofPass.cpp:146`. `m_sets` must convert to a `std::span`.
+>
+> **4. Resize.** `PostProcessManager::recreate` must stop calling the part of `destroyDescriptors` that drops the
+> sets. Split `createDescriptorSets` into `allocateDescriptorSets()` (run once from `init`) and
+> `writeDescriptorSets()` (run from `init` and from `recreate`). `destroyDescriptors` keeps destroying layouts
+> only at `cleanup`. This is the largest edit of the task.
+>
+> **5. `MaterialDescriptors::rebuild`.** Allocate the `MAT_COUNT` sets once and let `rebuild` only write. This
+> removes the "pool destroyed under a live frame" half of VK-19. It does not make the write itself safe while a
+> frame is pending. Wait for the device to be idle before the write, or leave that part to the VK-19 fix.
+>
+> **6. Test** (`tests/utils/test_vulkan_DescriptorAllocator.cpp`): the pure predicate.
+>
+> ```cpp
+> static_assert(swish::vkx::pool_is_full(VK_ERROR_OUT_OF_POOL_MEMORY));
+> static_assert(swish::vkx::pool_is_full(VK_ERROR_FRAGMENTED_POOL));
+> static_assert(!swish::vkx::pool_is_full(VK_ERROR_OUT_OF_DEVICE_MEMORY));
+> ```
+>
+> Growth needs a device: prove it with the temp-force run in "Done when".
 
 ## Alternatives and trade-offs
 
@@ -305,8 +313,12 @@ global. See [`docs/DESIGN_PATTERNS.md`](../../docs/DESIGN_PATTERNS.md), sections
 - Moving ImGui onto the allocator. Its backend frees individual sets and needs `FREE_DESCRIPTOR_SET_BIT`.
 - A request larger than one whole pool fails twice and throws. Size the pool for the biggest single request.
 
+> [!question] Interview nugget: Datadog, Materialize
+> "Per-frame sets come from a pool you reset each frame. With two frames in flight, what proves the GPU is done with them?" Wire it to your own task 08 fences and the answer is one sentence.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [spec: descriptor sets](https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html), [vkAllocateDescriptorSets](https://docs.vulkan.org/refpages/latest/refpages/source/vkAllocateDescriptorSets.html), [RAII](https://en.cppreference.com/w/cpp/language/raii), [CMU 15-445 (buffer pools)](https://15445.courses.cs.cmu.edu/fall2024/)
 - Vulkan specification, "Resource Descriptors" (pools, `vkAllocateDescriptorSets` and its error codes,
   `vkResetDescriptorPool`): <https://docs.vulkan.org/spec/latest/chapters/descriptorsets.html>
 - Vulkan Guide, "Mapping Data to Shaders": <https://docs.vulkan.org/guide/latest/mapping_data_to_shaders.html>
@@ -318,3 +330,10 @@ global. See [`docs/DESIGN_PATTERNS.md`](../../docs/DESIGN_PATTERNS.md), sections
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

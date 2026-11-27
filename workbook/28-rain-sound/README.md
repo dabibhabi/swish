@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/scene/Entity/Wiper.h` at lines 38-42 and find the three wiper values a sound could follow
+> - [ ] **Measure:** a once-per-second log of speed, wetness, rain intensity and wiper phase over a two-minute drive through the tunnel
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** an audio library that builds on both machines, then tyre hiss, roof drumming and the wiper beat
+> - [ ] **Done-check:** `tests/test_rain_audio.cpp` passes, and a forced slow frame makes no crackle
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Swish is named after a sound it cannot make yet: the hiss of tyres on a wet road. This task gives the game its
@@ -92,203 +102,201 @@ The picture must not change. No shader is touched.
 5. Fading from a "light rain" loop to a "heavy rain" loop with gains $1-t$ and $t$ makes the middle sound
    quieter. Why, and which pair of gains keeps the loudness even?
 
+> [!question] Interview nugget: Hudson River Trading
+> "Your callback has a hard 10 ms deadline. List everything that can make it block, including the innocent-looking calls." The list you build after hearing your own crackle is the one you remember.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - How a dependency is added today: `CMakeLists.txt` lines 62-103 (`FetchContent`) and line 250 (a vendored
+>   header as a `SYSTEM` include). The warning flags: search the same file for `SWISH_WERROR`.
+> - Where a new subsystem is owned and torn down: `App.h` lines 61-66; where per-frame values are pushed to a
+>   subsystem: `App.cpp` lines 175-196 (the wiper frame is the model to copy).
+> - The values: `CarEntity.h` 88-92 and 120-129, `Wiper.h` 38-42 and 90, `App.cpp` 39-54 and 513, `IRenderPass.h` 49-51.
+> - Mass flow at the tyre, if task 17 is done: `wheel_spray_mass_flow` in `src/renderer/SpraySystem/WheelSpray.h`.
+> - Where a new source folder goes and how it is globbed: `docs/DIRECTORY.md`, `docs/KEEPING_IT_CLEAN.md`,
+>   `make new-class`.
+> - The library's own manual is the comment block at the top of `miniaudio.h`: read "Building" and the low-level
+>   device section first.
 
-- How a dependency is added today: `CMakeLists.txt` lines 62-103 (`FetchContent`) and line 250 (a vendored
-  header as a `SYSTEM` include). The warning flags: search the same file for `SWISH_WERROR`.
-- Where a new subsystem is owned and torn down: `App.h` lines 61-66; where per-frame values are pushed to a
-  subsystem: `App.cpp` lines 175-196 (the wiper frame is the model to copy).
-- The values: `CarEntity.h` 88-92 and 120-129, `Wiper.h` 38-42 and 90, `App.cpp` 39-54 and 513, `IRenderPass.h` 49-51.
-- Mass flow at the tyre, if task 17 is done: `wheel_spray_mass_flow` in `src/renderer/SpraySystem/WheelSpray.h`.
-- Where a new source folder goes and how it is globbed: `docs/DIRECTORY.md`, `docs/KEEPING_IT_CLEAN.md`,
-  `make new-class`.
-- The library's own manual is the comment block at the top of `miniaudio.h`: read "Building" and the low-level
-  device section first.
+> [!hint]- Hint 2: the approach
+>
+> **Two threads, one small bridge.** The library calls a function of yours on its own thread whenever the sound
+> card needs samples. That function must never wait: no locks, no allocation, no file access, no logging. The
+> game thread writes a handful of target numbers into atomics once per frame. The audio thread reads them and
+> glides toward them over a few milliseconds.
+>
+> **Three layers.**
+>
+> 1. A pure function: game values in, target gains out. Unit-tested. No library.
+> 2. A mixer: targets in, samples out. It owns the filters and the glide. It has a `render(buffer, frames)`
+>    method that the device callback calls, and that a test can call directly.
+> 3. A thin shell that opens the device and connects the callback. It is the only file that includes the library.
+>
+> **Start with noise, not files.** Hiss and drumming are filtered noise, so the first version needs no sound
+> assets at all. Tyre hiss is noise with the low end removed, brighter with speed. Roof drumming is noise with
+> the high end removed. The wiper beat is a short low thump. Recorded loops can replace each source later; that
+> is when crossfading matters.
+>
+> **Events.** The wiper beat is an event, not a level. Count reversals on the game thread, publish the counter,
+> and let the audio thread fire when the number it sees changes.
+>
+> Order: library builds and plays a test tone; the shell with a silent mixer; hiss; drumming; wiper; tests.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The bridge between the threads, and the glide that removes "zipper" noise:
+>
+> ```cpp
+> // Game thread, once per frame. Relaxed is enough: each value is independent and a frame late is fine.
+> void RainMixer::set_targets(const RainAudioTargets& t, uint32_t wiperBeats) noexcept {
+>     m_hissGain.store(t.hissGain, std::memory_order_relaxed);
+>     m_hissCutoff.store(t.hissCutoffHz, std::memory_order_relaxed);
+>     m_roofGain.store(t.roofGain, std::memory_order_relaxed);
+>     m_wiperBeats.store(wiperBeats, std::memory_order_relaxed);
+> }
+>
+> // Audio thread, start of render(): read each target once per block.
+> const float hissT = m_hissGain.load(std::memory_order_relaxed);
+> // ... then per sample, a one-pole glide of about 10 ms:
+> m_hiss += (hissT - m_hiss) * kGlide;   // kGlide = 1 - exp(-1 / (0.010 * sampleRate))
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Jump Trading, Tower Research
+> "Why is `memory_order_relaxed` enough here, and when would you need release and acquire? Is `std::atomic<float>` always lock-free?" Pick the ordering yourself and you can defend it; copy it and you cannot.
 
-**Two threads, one small bridge.** The library calls a function of yours on its own thread whenever the sound
-card needs samples. That function must never wait: no locks, no allocation, no file access, no logging. The
-game thread writes a handful of target numbers into atomics once per frame. The audio thread reads them and
-glides toward them over a few milliseconds.
-
-**Three layers.**
-
-1. A pure function: game values in, target gains out. Unit-tested. No library.
-2. A mixer: targets in, samples out. It owns the filters and the glide. It has a `render(buffer, frames)`
-   method that the device callback calls, and that a test can call directly.
-3. A thin shell that opens the device and connects the callback. It is the only file that includes the library.
-
-**Start with noise, not files.** Hiss and drumming are filtered noise, so the first version needs no sound
-assets at all. Tyre hiss is noise with the low end removed, brighter with speed. Roof drumming is noise with
-the high end removed. The wiper beat is a short low thump. Recorded loops can replace each source later; that
-is when crossfading matters.
-
-**Events.** The wiper beat is an event, not a level. Count reversals on the game thread, publish the counter,
-and let the audio thread fire when the number it sees changes.
-
-Order: library builds and plays a test tone; the shell with a silent mixer; hiss; drumming; wiper; tests.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The bridge between the threads, and the glide that removes "zipper" noise:
-
-```cpp
-// Game thread, once per frame. Relaxed is enough: each value is independent and a frame late is fine.
-void RainMixer::set_targets(const RainAudioTargets& t, uint32_t wiperBeats) noexcept {
-    m_hissGain.store(t.hissGain, std::memory_order_relaxed);
-    m_hissCutoff.store(t.hissCutoffHz, std::memory_order_relaxed);
-    m_roofGain.store(t.roofGain, std::memory_order_relaxed);
-    m_wiperBeats.store(wiperBeats, std::memory_order_relaxed);
-}
-
-// Audio thread, start of render(): read each target once per block.
-const float hissT = m_hissGain.load(std::memory_order_relaxed);
-// ... then per sample, a one-pole glide of about 10 ms:
-m_hiss += (hissT - m_hiss) * kGlide;   // kGlide = 1 - exp(-1 / (0.010 * sampleRate))
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-**This is a design plus a sketch.** Nothing here was compiled, and no audio library was available to check the
-calls against. The miniaudio names are from memory of its documented low-level API; verify each one against the
-header you add. The gains and frequencies are starting points to tune by ear.
-
-**Design decisions.**
-
-- **Library:** miniaudio, pinned to one release tag through `FetchContent` like tinygltf, included as `SYSTEM`.
-  One `.cpp` defines `MINIAUDIO_IMPLEMENTATION`. Its manual says which system libraries Linux needs
-  (thread, maths and dynamic-loading libraries) and what macOS needs; read "Building" before guessing.
-- **Where:** a new `src/audio/` layer. It depends on `utils/` and the library only. It does not include scene or
-  renderer headers; `App` fills a plain `AudioFrame` struct and hands it over, the way it hands a `WiperFrame`
-  to the renderer. Check that the CMake source globs pick the folder up.
-- **Ownership:** `std::unique_ptr<AudioSystem>` in `App`, declared after the things it reads from, so it is
-  destroyed first. Its destructor closes the device, which stops the callback, before the mixer goes away.
-- **Synthesis first:** no assets, nothing to licence, and the mixer is deterministic so it can be tested.
-
-**SKETCH 1: mapping, pure** (`src/audio/RainAudio.h`):
-
-```cpp
-#pragma once
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
-
-namespace swish {
-
-struct AudioFrame {          // filled by App once per frame; SI units, no engine types
-    float speedMps = 0, wetness = 0, waterDepthMm = 0, rainIntensity = 0, skyOpen = 1;
-};
-struct RainAudioTargets { float hissGain = 0, hissCutoffHz = 800, roofGain = 0; };
-struct RainAudioParams {
-    float filmMm = 0.1f, tyreWidthM = 0.30f;   // as in the spray rate (task 17)
-    float refFlowKgS = 9.0f;                   // flow that gives full hiss: 1 mm of water at 30 m/s
-    float hissBaseHz = 800.0f, hissHzPerMps = 60.0f;
-};
-
-inline RainAudioTargets rain_audio_targets(const AudioFrame& f, const RainAudioParams& p = {}) {
-    // Water met by one tyre, kg/s: rho * b * h * v (rain guide chapter 8). Loudness follows its square root.
-    const float h    = (f.wetness * p.filmMm + std::max(f.waterDepthMm, 0.0f)) * 1.0e-3f;   // mm -> m
-    const float flow = 1000.0f * p.tyreWidthM * h * std::max(f.speedMps, 0.0f);
-    RainAudioTargets t;
-    t.hissGain     = f.wetness > 0.0f ? std::clamp(std::sqrt(flow / p.refFlowKgS), 0.0f, 1.0f) : 0.0f;
-    t.hissCutoffHz = p.hissBaseHz + p.hissHzPerMps * f.speedMps;
-    t.roofGain     = std::clamp(f.rainIntensity, 0.0f, 1.0f) * std::clamp(f.skyOpen, 0.0f, 1.0f);
-    return t;
-}
-
-}  // namespace swish
-```
-
-`1000.0f` here is the density of water in kg/m³ and `1.0e-3f` is millimetres to metres; neither is the world-unit
-factor. Speed comes from `get_speed_mps()`, so no unit conversion is typed.
-
-**SKETCH 2: the mixer** (`src/audio/RainMixer.h/.cpp`; `set_targets` is in Hint 3):
-
-```cpp
-void RainMixer::render(float* out, uint32_t frames) noexcept {   // interleaved stereo, audio thread or a test
-    const float    hissT = m_hissGain.load(std::memory_order_relaxed);
-    const float    roofT = m_roofGain.load(std::memory_order_relaxed);
-    const float    fc    = m_hissCutoff.load(std::memory_order_relaxed);
-    const uint32_t beats = m_wiperBeats.load(std::memory_order_relaxed);
-    if (beats != m_seenBeats) { m_seenBeats = beats; m_thump = 1.0f; m_thumpPhase = 0.0f; }   // a new beat
-    const float a = 1.0f - std::exp(-2.0f * util::units::kPi * fc / kSampleRate);   // one-pole coefficient
-
-    for (uint32_t i = 0; i < frames; ++i) {
-        m_hiss += (hissT - m_hiss) * kGlide;
-        m_roof += (roofT - m_roof) * kGlide;
-        const float n1 = noise(), n2 = noise();                 // white noise in -1..1 (a small LCG; no rand())
-        m_lpA += (n1 - m_lpA) * a;                              // low-pass ...
-        const float hiss = (n1 - m_lpA) * m_hiss * 0.5f;        // ... subtracted = high-pass: bright hiss
-        m_lpB += (n2 - m_lpB) * 0.03f;                          // heavy low-pass: dull drumming through the roof
-        const float roof = m_lpB * m_roof * 3.0f;
-        m_thump *= kThumpDecay;                                 // about 60 ms
-        m_thumpPhase += 90.0f / kSampleRate;                    // a 90 Hz thud
-        const float wiper = std::sin(2.0f * util::units::kPi * m_thumpPhase) * m_thump * 0.3f;
-        const float s = std::clamp(hiss + roof + wiper, -1.0f, 1.0f);
-        out[2 * i] = out[2 * i + 1] = s;
-    }
-}
-```
-
-The members read by both threads are `std::atomic<float>` and `std::atomic<uint32_t>`. Everything else
-(`m_hiss`, the filter states, the noise seed) belongs to the audio thread alone. Nothing in the loop can block.
-
-**SKETCH 3: the shell** (`src/audio/AudioSystem.cpp`, the only file that includes the library):
-
-```cpp
-#define MINIAUDIO_IMPLEMENTATION
-#include <miniaudio.h>
-
-namespace swish {
-
-static void data_cb(ma_device* dev, void* out, const void* /*in*/, ma_uint32 frames) {
-    static_cast<RainMixer*>(dev->pUserData)->render(static_cast<float*>(out), frames);
-}
-
-bool AudioSystem::init() {
-    ma_device_config cfg  = ma_device_config_init(ma_device_type_playback);
-    cfg.playback.format   = ma_format_f32;
-    cfg.playback.channels = 2;
-    cfg.sampleRate        = static_cast<ma_uint32>(kSampleRate);
-    cfg.dataCallback      = data_cb;
-    cfg.pUserData         = &m_impl->mixer;
-    if (ma_device_init(nullptr, &cfg, &m_impl->device) != MA_SUCCESS) return false;   // no device: run silent
-    m_impl->open = ma_device_start(&m_impl->device) == MA_SUCCESS;
-    return m_impl->open;
-}
-
-AudioSystem::~AudioSystem() { if (m_impl->open) ma_device_uninit(&m_impl->device); }   // stops the callback first
-
-}  // namespace swish
-```
-
-`m_impl` is a `std::unique_ptr<Impl>` so the large library header stays out of `AudioSystem.h`.
-
-**In `App`, once per frame:** fill an `AudioFrame` from the car and the renderer; count wiper reversals by
-watching `WiperState::phase` cross 0.5 (the top of the wipe) and wrap to 0 (park); then
-`m_audio->mixer().set_targets(rain_audio_targets(frame), m_wiperBeats)`. `skyOpen` is task 13's value at the
-car, or 1. `waterDepthMm` is task 14's depth at the wheels, or 0.
-
-**Crossfading loops (when recordings replace the noise).** Keep two loops per source, for example light and
-heavy rain on the roof, and blend with equal-power gains $g_A = \cos(\tfrac{\pi}{2}t)$, $g_B = \sin(\tfrac{\pi}{2}t)$
-so $g_A^2 + g_B^2 = 1$ and the loudness stays even. Hide the loop seam by playing two copies of the same loop
-half a length apart and fading each out before its own seam. Change pitch a little with speed for the tyre loop.
-
-**Tests** (`tests/test_rain_audio.cpp`): the targets are zero when `wetness = 0`, when `speedMps = 0` (hiss) and
-when `skyOpen = 0` (drumming); hiss gain rises with speed and with depth. Then construct a `RainMixer`, call
-`set_targets`, call `render` on a buffer of 48000 frames, and check every sample is finite and within -1..1,
-that the RMS is above zero with gains set, and exactly zero with all gains at zero and no beat.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> **This is a design plus a sketch.** Nothing here was compiled, and no audio library was available to check the
+> calls against. The miniaudio names are from memory of its documented low-level API; verify each one against the
+> header you add. The gains and frequencies are starting points to tune by ear.
+>
+> **Design decisions.**
+>
+> - **Library:** miniaudio, pinned to one release tag through `FetchContent` like tinygltf, included as `SYSTEM`.
+>   One `.cpp` defines `MINIAUDIO_IMPLEMENTATION`. Its manual says which system libraries Linux needs
+>   (thread, maths and dynamic-loading libraries) and what macOS needs; read "Building" before guessing.
+> - **Where:** a new `src/audio/` layer. It depends on `utils/` and the library only. It does not include scene or
+>   renderer headers; `App` fills a plain `AudioFrame` struct and hands it over, the way it hands a `WiperFrame`
+>   to the renderer. Check that the CMake source globs pick the folder up.
+> - **Ownership:** `std::unique_ptr<AudioSystem>` in `App`, declared after the things it reads from, so it is
+>   destroyed first. Its destructor closes the device, which stops the callback, before the mixer goes away.
+> - **Synthesis first:** no assets, nothing to licence, and the mixer is deterministic so it can be tested.
+>
+> **SKETCH 1: mapping, pure** (`src/audio/RainAudio.h`):
+>
+> ```cpp
+> #pragma once
+> #include <algorithm>
+> #include <cmath>
+> #include <cstdint>
+>
+> namespace swish {
+>
+> struct AudioFrame {          // filled by App once per frame; SI units, no engine types
+>     float speedMps = 0, wetness = 0, waterDepthMm = 0, rainIntensity = 0, skyOpen = 1;
+> };
+> struct RainAudioTargets { float hissGain = 0, hissCutoffHz = 800, roofGain = 0; };
+> struct RainAudioParams {
+>     float filmMm = 0.1f, tyreWidthM = 0.30f;   // as in the spray rate (task 17)
+>     float refFlowKgS = 9.0f;                   // flow that gives full hiss: 1 mm of water at 30 m/s
+>     float hissBaseHz = 800.0f, hissHzPerMps = 60.0f;
+> };
+>
+> inline RainAudioTargets rain_audio_targets(const AudioFrame& f, const RainAudioParams& p = {}) {
+>     // Water met by one tyre, kg/s: rho * b * h * v (rain guide chapter 8). Loudness follows its square root.
+>     const float h    = (f.wetness * p.filmMm + std::max(f.waterDepthMm, 0.0f)) * 1.0e-3f;   // mm -> m
+>     const float flow = 1000.0f * p.tyreWidthM * h * std::max(f.speedMps, 0.0f);
+>     RainAudioTargets t;
+>     t.hissGain     = f.wetness > 0.0f ? std::clamp(std::sqrt(flow / p.refFlowKgS), 0.0f, 1.0f) : 0.0f;
+>     t.hissCutoffHz = p.hissBaseHz + p.hissHzPerMps * f.speedMps;
+>     t.roofGain     = std::clamp(f.rainIntensity, 0.0f, 1.0f) * std::clamp(f.skyOpen, 0.0f, 1.0f);
+>     return t;
+> }
+>
+> }  // namespace swish
+> ```
+>
+> `1000.0f` here is the density of water in kg/m³ and `1.0e-3f` is millimetres to metres; neither is the world-unit
+> factor. Speed comes from `get_speed_mps()`, so no unit conversion is typed.
+>
+> **SKETCH 2: the mixer** (`src/audio/RainMixer.h/.cpp`; `set_targets` is in Hint 3):
+>
+> ```cpp
+> void RainMixer::render(float* out, uint32_t frames) noexcept {   // interleaved stereo, audio thread or a test
+>     const float    hissT = m_hissGain.load(std::memory_order_relaxed);
+>     const float    roofT = m_roofGain.load(std::memory_order_relaxed);
+>     const float    fc    = m_hissCutoff.load(std::memory_order_relaxed);
+>     const uint32_t beats = m_wiperBeats.load(std::memory_order_relaxed);
+>     if (beats != m_seenBeats) { m_seenBeats = beats; m_thump = 1.0f; m_thumpPhase = 0.0f; }   // a new beat
+>     const float a = 1.0f - std::exp(-2.0f * util::units::kPi * fc / kSampleRate);   // one-pole coefficient
+>
+>     for (uint32_t i = 0; i < frames; ++i) {
+>         m_hiss += (hissT - m_hiss) * kGlide;
+>         m_roof += (roofT - m_roof) * kGlide;
+>         const float n1 = noise(), n2 = noise();                 // white noise in -1..1 (a small LCG; no rand())
+>         m_lpA += (n1 - m_lpA) * a;                              // low-pass ...
+>         const float hiss = (n1 - m_lpA) * m_hiss * 0.5f;        // ... subtracted = high-pass: bright hiss
+>         m_lpB += (n2 - m_lpB) * 0.03f;                          // heavy low-pass: dull drumming through the roof
+>         const float roof = m_lpB * m_roof * 3.0f;
+>         m_thump *= kThumpDecay;                                 // about 60 ms
+>         m_thumpPhase += 90.0f / kSampleRate;                    // a 90 Hz thud
+>         const float wiper = std::sin(2.0f * util::units::kPi * m_thumpPhase) * m_thump * 0.3f;
+>         const float s = std::clamp(hiss + roof + wiper, -1.0f, 1.0f);
+>         out[2 * i] = out[2 * i + 1] = s;
+>     }
+> }
+> ```
+>
+> The members read by both threads are `std::atomic<float>` and `std::atomic<uint32_t>`. Everything else
+> (`m_hiss`, the filter states, the noise seed) belongs to the audio thread alone. Nothing in the loop can block.
+>
+> **SKETCH 3: the shell** (`src/audio/AudioSystem.cpp`, the only file that includes the library):
+>
+> ```cpp
+> #define MINIAUDIO_IMPLEMENTATION
+> #include <miniaudio.h>
+>
+> namespace swish {
+>
+> static void data_cb(ma_device* dev, void* out, const void* /*in*/, ma_uint32 frames) {
+>     static_cast<RainMixer*>(dev->pUserData)->render(static_cast<float*>(out), frames);
+> }
+>
+> bool AudioSystem::init() {
+>     ma_device_config cfg  = ma_device_config_init(ma_device_type_playback);
+>     cfg.playback.format   = ma_format_f32;
+>     cfg.playback.channels = 2;
+>     cfg.sampleRate        = static_cast<ma_uint32>(kSampleRate);
+>     cfg.dataCallback      = data_cb;
+>     cfg.pUserData         = &m_impl->mixer;
+>     if (ma_device_init(nullptr, &cfg, &m_impl->device) != MA_SUCCESS) return false;   // no device: run silent
+>     m_impl->open = ma_device_start(&m_impl->device) == MA_SUCCESS;
+>     return m_impl->open;
+> }
+>
+> AudioSystem::~AudioSystem() { if (m_impl->open) ma_device_uninit(&m_impl->device); }   // stops the callback first
+>
+> }  // namespace swish
+> ```
+>
+> `m_impl` is a `std::unique_ptr<Impl>` so the large library header stays out of `AudioSystem.h`.
+>
+> **In `App`, once per frame:** fill an `AudioFrame` from the car and the renderer; count wiper reversals by
+> watching `WiperState::phase` cross 0.5 (the top of the wipe) and wrap to 0 (park); then
+> `m_audio->mixer().set_targets(rain_audio_targets(frame), m_wiperBeats)`. `skyOpen` is task 13's value at the
+> car, or 1. `waterDepthMm` is task 14's depth at the wheels, or 0.
+>
+> **Crossfading loops (when recordings replace the noise).** Keep two loops per source, for example light and
+> heavy rain on the roof, and blend with equal-power gains $g_A = \cos(\tfrac{\pi}{2}t)$, $g_B = \sin(\tfrac{\pi}{2}t)$
+> so $g_A^2 + g_B^2 = 1$ and the loudness stays even. Hide the loop seam by playing two copies of the same loop
+> half a length apart and fading each out before its own seam. Change pitch a little with speed for the tyre loop.
+>
+> **Tests** (`tests/test_rain_audio.cpp`): the targets are zero when `wetness = 0`, when `speedMps = 0` (hiss) and
+> when `skyOpen = 0` (drumming); hiss gain rises with speed and with depth. Then construct a `RainMixer`, call
+> `set_targets`, call `render` on a buffer of 48000 frames, and check every sample is finite and within -1..1,
+> that the RMS is above zero with gains set, and exactly zero with all gains at zero and no beat.
 
 ## Alternatives and trade-offs
 
@@ -321,7 +329,12 @@ in a destructor, ordered by member declaration, as `App` already does for the wi
 - Including the library header in a widely included header. Build times jump; keep it in one `.cpp`.
 - Testing only with sound on. The Arch capture machine may have no device at all.
 
+> [!question] Interview nugget: Optiver
+> "Gain and cutoff are stored separately. Can the audio thread see a new gain with an old cutoff? Does it matter, and how would you publish both at once?" You only spot this torn read if you wrote both sides of the bridge.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [std::memory_order](https://en.cppreference.com/w/cpp/atomic/memory_order), [Acquire and release semantics (Preshing)](https://preshing.com/20120913/acquire-and-release-semantics/), [An introduction to lock-free programming (Preshing)](https://preshing.com/20120612/an-introduction-to-lock-free-programming/), [ThreadSanitizer](https://clang.llvm.org/docs/ThreadSanitizer.html)
 
 - miniaudio by David Reid: the manual is the comment block at the top of `miniaudio.h` ("Building", the
   low-level device API, the null back end). No link here; use the copy you add.
@@ -336,3 +349,10 @@ in a destructor, ordered by member declaration, as `App` already does for the wi
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

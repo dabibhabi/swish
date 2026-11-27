@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `shaders/spray.frag` at lines 33-56 and find the three constant colours
+> - [ ] **Measure:** chase-camera shots at rain 1.0, noon and midnight, debug and release; SprayDraw time from the bumper camera
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** lit, soft-faded spray from four wheels, with the amount set by the water each tyre meets
+> - [ ] **Done-check:** at midnight the plume is lit by lamps and beams, not self-luminous
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 A tyre on a wet road works like a squeegee: the water in its path has to go somewhere, and part of it is thrown
@@ -96,185 +106,183 @@ lamps; by day it is no brighter than the overcast sky."
 5. Additive blending needs no sorting. What is its cost when 4096 quads of half a metre stack up in front of a
    low camera?
 
+> [!question] Interview nugget: Bloomberg
+> "A struct has an extra field under a macro, and two translation units see different versions. Which rule did you break, and why does it link cleanly?" The `SpraySimUBO` split is the same bug across the C++/GLSL boundary; finding it yourself makes the rule stick.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - Constant colours: `shaders/spray.frag` lines 37, 44, 55.
+> - Where a per-vertex colour would be computed: `shaders/spray.vert` after line 79.
+> - The light list: `shaders/common/lights.glsl`, and whatever task 06 added for forward passes.
+> - Scene depth for the fade: the forward pass description in `src/renderer/Passes/ForwardPass.h` 28-34, the spray
+>   descriptor set in `SpraySystem::createDrawDescriptors`, the push in `record_draws` line 190.
+> - The rate: `WheelSpray.h` line 69 and its tests.
+> - The debug guards to remove: `SpraySystem.h` 34-38, 83-91, 146-150; `SpraySystem.cpp` 33-36, 62-89, 93-99;
+>   `spray_sim.comp` 24-27, 47-99; `spray.vert` 22-24, 54-58, 74-76; `spray.frag` 11-13, 30-47; `App.cpp` 388-411.
+> - The guide listing: chapter 8, "Lit soft spray particle".
 
-- Constant colours: `shaders/spray.frag` lines 37, 44, 55.
-- Where a per-vertex colour would be computed: `shaders/spray.vert` after line 79.
-- The light list: `shaders/common/lights.glsl`, and whatever task 06 added for forward passes.
-- Scene depth for the fade: the forward pass description in `src/renderer/Passes/ForwardPass.h` 28-34, the spray
-  descriptor set in `SpraySystem::createDrawDescriptors`, the push in `record_draws` line 190.
-- The rate: `WheelSpray.h` line 69 and its tests.
-- The debug guards to remove: `SpraySystem.h` 34-38, 83-91, 146-150; `SpraySystem.cpp` 33-36, 62-89, 93-99;
-  `spray_sim.comp` 24-27, 47-99; `spray.vert` 22-24, 54-58, 74-76; `spray.frag` 11-13, 30-47; `App.cpp` 388-411.
-- The guide listing: chapter 8, "Lit soft spray particle".
+> [!hint]- Hint 2: the approach
+>
+> Four independent changes. Do them in this order and look after each one.
+>
+> 1. **Four emitters in release.** This is deletion, not new code: the debug path already has simultaneous
+>    emitters. Remove the guards consistently in the struct, the three shaders, `SpraySystem` and the `App.cpp`
+>    block. The `App.cpp` block reads debug tunables (`dp.`); in release use the shipped defaults. Decide what
+>    happens to the old single-emitter path: keep it as the fallback when no emitters are set.
+> 2. **Rate from mass flow.** Change the body of `wheel_spray_rate`, not its callers. Keep it monotonic and zero
+>    when dry or stationary so the existing tests still describe it.
+> 3. **Light.** Compute a colour in the vertex shader at the particle centre: ambient plus a loop over the light
+>    list with inverse-square falloff and the phase function. Pass it to the fragment shader and multiply.
+> 4. **Soft fade.** Bind the scene depth as a sampled image in the spray draw set. In the fragment shader compare
+>    the scene's view depth with the particle's and fade over a short range.
+>
+> Then measure. If SprayDraw is too slow from the bumper camera, shrink or cap the mist first; do not reduce the
+> light count first.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The soft fade, written so it does not depend on the depth convention (normal or reversed):
+>
+> ```glsl
+> // View-space distance from a depth-buffer value, straight from the projection matrix (GLSL is column-major).
+> // clip.z = P[2][2] * z + P[3][2],  clip.w = P[2][3] * z   (P[2][3] is -1 for a standard perspective matrix)
+> float viewDist(float depth) {
+>     float z = camera.proj[3][2] / (depth * camera.proj[2][3] - camera.proj[2][2]);
+>     return abs(z);
+> }
+>
+> // spray.frag
+> vec2  screenUV = gl_FragCoord.xy / pc.tune.zw;                 // zw = render extent, pushed from C++
+> float sceneD   = viewDist(texture(sceneDepth, screenUV).r);
+> float soft     = clamp((sceneD - vViewDist) / pc.tune.y, 0.0, 1.0);   // y = fade range in WU
+> ```
+>
+> `camera.proj` is jittered when TAA is on; the error is far below the fade range. Check
+> `shaders/common/camera.glsl` for the exact member names before you copy this.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: NVIDIA
+> "You sample the depth image that is also bound as the depth attachment. When is that legal, and what goes wrong if depth writes are on?" Only the validation output from your own build tells you which layout you were really in.
 
-Four independent changes. Do them in this order and look after each one.
-
-1. **Four emitters in release.** This is deletion, not new code: the debug path already has simultaneous
-   emitters. Remove the guards consistently in the struct, the three shaders, `SpraySystem` and the `App.cpp`
-   block. The `App.cpp` block reads debug tunables (`dp.`); in release use the shipped defaults. Decide what
-   happens to the old single-emitter path: keep it as the fallback when no emitters are set.
-2. **Rate from mass flow.** Change the body of `wheel_spray_rate`, not its callers. Keep it monotonic and zero
-   when dry or stationary so the existing tests still describe it.
-3. **Light.** Compute a colour in the vertex shader at the particle centre: ambient plus a loop over the light
-   list with inverse-square falloff and the phase function. Pass it to the fragment shader and multiply.
-4. **Soft fade.** Bind the scene depth as a sampled image in the spray draw set. In the fragment shader compare
-   the scene's view depth with the particle's and fade over a short range.
-
-Then measure. If SprayDraw is too slow from the bumper camera, shrink or cap the mist first; do not reduce the
-light count first.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The soft fade, written so it does not depend on the depth convention (normal or reversed):
-
-```glsl
-// View-space distance from a depth-buffer value, straight from the projection matrix (GLSL is column-major).
-// clip.z = P[2][2] * z + P[3][2],  clip.w = P[2][3] * z   (P[2][3] is -1 for a standard perspective matrix)
-float viewDist(float depth) {
-    float z = camera.proj[3][2] / (depth * camera.proj[2][3] - camera.proj[2][2]);
-    return abs(z);
-}
-
-// spray.frag
-vec2  screenUV = gl_FragCoord.xy / pc.tune.zw;                 // zw = render extent, pushed from C++
-float sceneD   = viewDist(texture(sceneDepth, screenUV).r);
-float soft     = clamp((sceneD - vViewDist) / pc.tune.y, 0.0, 1.0);   // y = fade range in WU
-```
-
-`camera.proj` is jittered when TAA is on; the error is far below the fade range. Check
-`shaders/common/camera.glsl` for the exact member names before you copy this.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. `forwardLightCount` / the light arrays stand for whatever task 06 exposed; `phaseHG` and
-the ambient lookup come from task 07. Use your names.
-
-**1. Emission from mass flow** (`src/renderer/SpraySystem/WheelSpray.h`):
-
-```cpp
-struct WheelSprayParams {
-    // ... existing fields stay ...
-    float tyreWidthM  = 0.30f;   // b: 911 rear tyre contact width
-    float filmMm      = 0.10f;   // h on a merely wet road
-    float airborne    = 0.10f;   // eta: share of the water that becomes spray (tuning; no measured value found)
-    float refFlowKgS  = 1.0f;    // airborne kg/s at which the emit rate saturates
-};
-
-// Airborne water from one tyre, kg/s:  eta * rho * b * h * v.
-inline float wheel_spray_mass_flow(float speedWu, float depthMm, const WheelSprayParams& p = {}) {
-    constexpr float kRho = 1000.0f;                                 // kg/m^3
-    const float v = util::units::to_m(speedWu);                     // m/s
-    const float h = depthMm * 1.0e-3f;                              // m
-    return p.airborne * kRho * p.tyreWidthM * h * v;
-}
-
-inline float wheel_spray_rate(const WheelSprayInput& w, float wetness, float depthMm, const WheelSprayParams& p = {}) {
-    const float wet   = std::clamp(wetness, 0.0f, 1.0f);
-    const float speed = glm::length(w.vel);
-    if (wet <= 0.0f || speed <= p.minSpeed) return 0.0f;
-    const float h    = wet * p.filmMm + std::max(depthMm, 0.0f);    // film everywhere, plus the pool
-    const float slip = std::clamp(w.slipSprayMul, 0.0f, p.maxSlipMul);
-    return std::clamp(wheel_spray_mass_flow(speed, h, p) / p.refFlowKgS * slip, 0.0f, 1.0f);
-}
-```
-
-Check: 30 m/s, 0.1 mm film: $0.1 \times 1000 \times 0.30 \times 0.0001 \times 30 = 0.09$ kg/s, a thin plume.
-A 2 mm pool: 1.8 kg/s, clamped to 1. The third argument changed meaning from a 0..1 mask to millimetres, so the
-tests' "standing water" values need new numbers; their four claims (zero dry, zero stationary, monotonic,
-compacted) still hold. Add: `wheel_spray_mass_flow(m(30), 1.0f)` is `Approx(0.9f)`. `refSpeed` and
-`standingBase` are now unused; delete them with the old body. `1.0e-3f` is millimetres to metres, not the WU
-factor.
-
-**2. Four emitters in release.** Remove `#ifdef SWISH_DEBUG_UI` at every place in Hint 1. Then:
-
-- `SpraySimUBO` is one size in both builds. Both the C++ struct and the GLSL block must lose the guard together.
-- In `App.cpp`, move the per-wheel block out of the debug section. Replace `dp.perWheelSpray` with a constant
-  `true` in release, and take the depth from task 14 (`water_depth_mm` at the contact) and the burst multiplier
-  from task 16.
-- Keep the single-emitter path (`spray_sim.comp` 100-166) as the fallback when the emitter count is 0, so a car
-  without wheel frames still sprays.
-- Fix the two stale comments.
-
-**3. Vertex shader** (`shaders/spray.vert`):
-
-```glsl
-#include "lights.glsl"                       // set 0 binding 1 (task 06 makes it visible to this pipeline)
-
-layout(location = 4) out vec3  vLit;
-layout(location = 5) out float vViewDist;
-
-const float kG = 0.8;                        // forward scattering, same as the streaks
-
-vec3 litSpray(vec3 P, vec3 V) {              // V = unit vector from the particle to the eye
-    vec3 L = ambientCube(vec3(0.0, 1.0, 0.0)) * 0.6;          // task 07's ambient term (kappa_a)
-    uint n = min(lights.numSpotLights.x, 40u);
-    for (uint i = 0u; i < n; ++i) {
-        SpotLight s  = lights.spotLights[i];
-        vec3  d      = P - s.positionRange.xyz;               // light to particle
-        float r2     = max(dot(d, d), 1.0);
-        vec3  dn     = d * inversesqrt(r2);
-        float cone   = smoothstep(s.directionCosOuter.w, s.params.x, dot(dn, s.directionCosOuter.xyz));
-        float range  = clamp(1.0 - r2 / (s.positionRange.w * s.positionRange.w), 0.0, 1.0);
-        // Scattering angle is between the light's travel direction and the direction to the eye.
-        L += s.colorIntensity.rgb * s.colorIntensity.a * cone * range * phaseHG(dot(dn, V), kG) / r2;
-    }
-    // Point lights (street lamps): same loop without the cone, over lights.pointLights.
-    return L * camera.weather.z;             // pre-exposure, as lighting.frag applies it (audit SH-28)
-}
-
-// ... at the end of main():
-vec3 centre = pt.posLife.xyz;
-vLit        = litSpray(centre, normalize(camera.camPos.xyz - centre));
-vViewDist   = abs((camera.view * vec4(world, 1.0)).z);
-```
-
-Why per vertex at the particle centre: a puff has no surface detail, so the six vertices get the same colour
-and the pixel shader stays a few instructions. Why the loop is over all lights: 4096 particles times 6 vertices
-times 72 lights is about 1.8 million cheap evaluations, small beside the pixel cost. If task 06 gives a short
-nearest-lights list, use that instead. Check the units of `colorIntensity.a` against how `lighting.frag` uses
-it; if it divides by a different falloff, copy that falloff so spray and road agree.
-
-**4. Fragment shader** (`shaders/spray.frag`):
-
-```glsl
-layout(set = 1, binding = 1) uniform sampler2D sceneDepth;   // plain sampler2D: no comparison samplers on MoltenVK
-layout(push_constant) uniform Push { vec4 tune; } pc;         // x opacity, y fade range (WU), zw render extent
-
-// ... inside main(), after 'a' is computed for either class:
-float soft = clamp((viewDist(texture(sceneDepth, gl_FragCoord.xy / pc.tune.zw).r) - vViewDist) / pc.tune.y, 0.0, 1.0);
-a *= soft;
-outColor = vec4(vLit * a, a);                // additive: rgb is what gets added
-```
-
-**5. C++ plumbing** (`SpraySystem.cpp`):
-
-- `createDrawDescriptors`: add binding 1, a combined image sampler, fragment stage. Write the `Img::HdrDepth`
-  view with layout `VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL`. The view changes on resize, so the set
-  must be rewritten in `recreate`, and it must be per frame in flight if the depth image is (the framebuffers
-  already take `depthViews[i]`). Use `vkx::make_pool`, `vkx::allocate_sets` and `vkx::make_sampler` (nearest
-  filter, clamp).
-- `record_draws`: `Vec4 tune(m_opacity, util::units::m(0.3f), float(m_extent.width), float(m_extent.height));`
-  The block is still one `Vec4`, 16 bytes.
-- The push range stage flags stay fragment-only.
-
-Reading the depth while it is bound as the pass's depth attachment is allowed here because the attachment is in
-a read-only layout and the pipeline has depth writes off. Run the validation build of task 02 to confirm.
-
-**6. Tunables.** Add `sprayAirborne` (0.1, range 0.02-0.3) and `spraySoftRange` (300 WU, range 50-1000) as
-lines in `src/debug/Tunables.def`, and append them to `docs/rain/tuning-notes.md`.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. `forwardLightCount` / the light arrays stand for whatever task 06 exposed; `phaseHG` and
+> the ambient lookup come from task 07. Use your names.
+>
+> **1. Emission from mass flow** (`src/renderer/SpraySystem/WheelSpray.h`):
+>
+> ```cpp
+> struct WheelSprayParams {
+>     // ... existing fields stay ...
+>     float tyreWidthM  = 0.30f;   // b: 911 rear tyre contact width
+>     float filmMm      = 0.10f;   // h on a merely wet road
+>     float airborne    = 0.10f;   // eta: share of the water that becomes spray (tuning; no measured value found)
+>     float refFlowKgS  = 1.0f;    // airborne kg/s at which the emit rate saturates
+> };
+>
+> // Airborne water from one tyre, kg/s:  eta * rho * b * h * v.
+> inline float wheel_spray_mass_flow(float speedWu, float depthMm, const WheelSprayParams& p = {}) {
+>     constexpr float kRho = 1000.0f;                                 // kg/m^3
+>     const float v = util::units::to_m(speedWu);                     // m/s
+>     const float h = depthMm * 1.0e-3f;                              // m
+>     return p.airborne * kRho * p.tyreWidthM * h * v;
+> }
+>
+> inline float wheel_spray_rate(const WheelSprayInput& w, float wetness, float depthMm, const WheelSprayParams& p = {}) {
+>     const float wet   = std::clamp(wetness, 0.0f, 1.0f);
+>     const float speed = glm::length(w.vel);
+>     if (wet <= 0.0f || speed <= p.minSpeed) return 0.0f;
+>     const float h    = wet * p.filmMm + std::max(depthMm, 0.0f);    // film everywhere, plus the pool
+>     const float slip = std::clamp(w.slipSprayMul, 0.0f, p.maxSlipMul);
+>     return std::clamp(wheel_spray_mass_flow(speed, h, p) / p.refFlowKgS * slip, 0.0f, 1.0f);
+> }
+> ```
+>
+> Check: 30 m/s, 0.1 mm film: $0.1 \times 1000 \times 0.30 \times 0.0001 \times 30 = 0.09$ kg/s, a thin plume.
+> A 2 mm pool: 1.8 kg/s, clamped to 1. The third argument changed meaning from a 0..1 mask to millimetres, so the
+> tests' "standing water" values need new numbers; their four claims (zero dry, zero stationary, monotonic,
+> compacted) still hold. Add: `wheel_spray_mass_flow(m(30), 1.0f)` is `Approx(0.9f)`. `refSpeed` and
+> `standingBase` are now unused; delete them with the old body. `1.0e-3f` is millimetres to metres, not the WU
+> factor.
+>
+> **2. Four emitters in release.** Remove `#ifdef SWISH_DEBUG_UI` at every place in Hint 1. Then:
+>
+> - `SpraySimUBO` is one size in both builds. Both the C++ struct and the GLSL block must lose the guard together.
+> - In `App.cpp`, move the per-wheel block out of the debug section. Replace `dp.perWheelSpray` with a constant
+>   `true` in release, and take the depth from task 14 (`water_depth_mm` at the contact) and the burst multiplier
+>   from task 16.
+> - Keep the single-emitter path (`spray_sim.comp` 100-166) as the fallback when the emitter count is 0, so a car
+>   without wheel frames still sprays.
+> - Fix the two stale comments.
+>
+> **3. Vertex shader** (`shaders/spray.vert`):
+>
+> ```glsl
+> #include "lights.glsl"                       // set 0 binding 1 (task 06 makes it visible to this pipeline)
+>
+> layout(location = 4) out vec3  vLit;
+> layout(location = 5) out float vViewDist;
+>
+> const float kG = 0.8;                        // forward scattering, same as the streaks
+>
+> vec3 litSpray(vec3 P, vec3 V) {              // V = unit vector from the particle to the eye
+>     vec3 L = ambientCube(vec3(0.0, 1.0, 0.0)) * 0.6;          // task 07's ambient term (kappa_a)
+>     uint n = min(lights.numSpotLights.x, 40u);
+>     for (uint i = 0u; i < n; ++i) {
+>         SpotLight s  = lights.spotLights[i];
+>         vec3  d      = P - s.positionRange.xyz;               // light to particle
+>         float r2     = max(dot(d, d), 1.0);
+>         vec3  dn     = d * inversesqrt(r2);
+>         float cone   = smoothstep(s.directionCosOuter.w, s.params.x, dot(dn, s.directionCosOuter.xyz));
+>         float range  = clamp(1.0 - r2 / (s.positionRange.w * s.positionRange.w), 0.0, 1.0);
+>         // Scattering angle is between the light's travel direction and the direction to the eye.
+>         L += s.colorIntensity.rgb * s.colorIntensity.a * cone * range * phaseHG(dot(dn, V), kG) / r2;
+>     }
+>     // Point lights (street lamps): same loop without the cone, over lights.pointLights.
+>     return L * camera.weather.z;             // pre-exposure, as lighting.frag applies it (audit SH-28)
+> }
+>
+> // ... at the end of main():
+> vec3 centre = pt.posLife.xyz;
+> vLit        = litSpray(centre, normalize(camera.camPos.xyz - centre));
+> vViewDist   = abs((camera.view * vec4(world, 1.0)).z);
+> ```
+>
+> Why per vertex at the particle centre: a puff has no surface detail, so the six vertices get the same colour
+> and the pixel shader stays a few instructions. Why the loop is over all lights: 4096 particles times 6 vertices
+> times 72 lights is about 1.8 million cheap evaluations, small beside the pixel cost. If task 06 gives a short
+> nearest-lights list, use that instead. Check the units of `colorIntensity.a` against how `lighting.frag` uses
+> it; if it divides by a different falloff, copy that falloff so spray and road agree.
+>
+> **4. Fragment shader** (`shaders/spray.frag`):
+>
+> ```glsl
+> layout(set = 1, binding = 1) uniform sampler2D sceneDepth;   // plain sampler2D: no comparison samplers on MoltenVK
+> layout(push_constant) uniform Push { vec4 tune; } pc;         // x opacity, y fade range (WU), zw render extent
+>
+> // ... inside main(), after 'a' is computed for either class:
+> float soft = clamp((viewDist(texture(sceneDepth, gl_FragCoord.xy / pc.tune.zw).r) - vViewDist) / pc.tune.y, 0.0, 1.0);
+> a *= soft;
+> outColor = vec4(vLit * a, a);                // additive: rgb is what gets added
+> ```
+>
+> **5. C++ plumbing** (`SpraySystem.cpp`):
+>
+> - `createDrawDescriptors`: add binding 1, a combined image sampler, fragment stage. Write the `Img::HdrDepth`
+>   view with layout `VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL`. The view changes on resize, so the set
+>   must be rewritten in `recreate`, and it must be per frame in flight if the depth image is (the framebuffers
+>   already take `depthViews[i]`). Use `vkx::make_pool`, `vkx::allocate_sets` and `vkx::make_sampler` (nearest
+>   filter, clamp).
+> - `record_draws`: `Vec4 tune(m_opacity, util::units::m(0.3f), float(m_extent.width), float(m_extent.height));`
+>   The block is still one `Vec4`, 16 bytes.
+> - The push range stage flags stay fragment-only.
+>
+> Reading the depth while it is bound as the pass's depth attachment is allowed here because the attachment is in
+> a read-only layout and the pipeline has depth writes off. Run the validation build of task 02 to confirm.
+>
+> **6. Tunables.** Add `sprayAirborne` (0.1, range 0.02-0.3) and `spraySoftRange` (300 WU, range 50-1000) as
+> lines in `src/debug/Tunables.def`, and append them to `docs/rain/tuning-notes.md`.
 
 ## Alternatives and trade-offs
 
@@ -320,7 +328,12 @@ overdraw.
 - Forgetting pre-exposure makes spray thousands of times too bright or black. Compare with a lit wall next to it.
 - Task 15 fixes a race on the particle buffer. Do this task after it, or you will chase flicker that is not yours.
 
+> [!question] Interview nugget: Hudson River Trading
+> "Vertex work is 4096 times 6 times 72 light evaluations, yet the pass is slow only from the bumper camera. Where does the time go?" Your own two GPU timings answer it; a guessed answer about vertex cost does not survive the follow-up.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [Giesen, A trip through the graphics pipeline](https://fgiesen.wordpress.com/2011/07/09/a-trip-through-the-graphics-pipeline-2011-index/), [VkImageLayout](https://docs.vulkan.org/refpages/latest/refpages/source/VkImageLayout.html), [cppreference: definitions and the ODR](https://en.cppreference.com/w/cpp/language/definition)
 
 - Rain guide, chapter 8 "Tyre spray": [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf); source
   [tex/s8.tex](../../docs/rain/guide/tex/s8.tex). Mass flow, the lit-particle listing, the tier decision.
@@ -337,3 +350,10 @@ overdraw.
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

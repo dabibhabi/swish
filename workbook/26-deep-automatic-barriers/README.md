@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/utils/vulkan/Barrier.h` at lines 123-157 and read the comment on each row of `kTable`
+> - [ ] **Measure:** the `image_barrier` grep list, a sync-validation log on both paths, four screenshots and GPU times
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** each image carries its own state, and the pass list places the barriers; stage by stage, bloom first
+> - [ ] **Done-check:** only allowlisted files still call `image_barrier`, and the validation log has no new lines
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Before the GPU may use a picture in a new way, the program must say so with a note called a **barrier**. Today
@@ -108,169 +118,167 @@ Never migrate a writer before all its readers.
    Migrate a writer while its reader still expects the old way: what breaks? What order avoids it?
 5. A render graph sorts passes, allocates images and places barriers. Which of the three do you need?
 
+> [!question] Interview nugget: NVIDIA
+> "Frame N+1 writes a shared image that frame N's last pass sampled, in a separate submit on the same queue. What makes the barrier cover the old frame?" Trace the frames yourself once and submission order stops being a mystery.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The masks you will derive instead of look up: `Barrier.h:123-157`. Read the comment on each row.
+> - The two recorders that take explicit masks: `Barrier.h:221-235` (classic), `:255-263` (sync2).
+> - Where a pre-pass hook goes: `PassRegistry.cpp:42-55`. Where declarations could be cached: `PassRegistry.h:61-64`.
+> - Simplest migration: `BloomPasses.cpp:15-18, 24, 49`. Hardest: `TaaPass.cpp:102-165`.
 
-- The masks you will derive instead of look up: `Barrier.h:123-157`. Read the comment on each row.
-- The two recorders that take explicit masks: `Barrier.h:221-235` (classic), `:255-263` (sync2).
-- Where a pre-pass hook goes: `PassRegistry.cpp:42-55`. Where declarations could be cached: `PassRegistry.h:61-64`.
-- Simplest migration: `BloomPasses.cpp:15-18, 24, 49`. Hardest: `TaaPass.cpp:102-165`.
+> [!hint]- Hint 2: the approach
+>
+> Stop storing transitions (pairs of layouts). Store **states**. A usage maps to one state: layout, stage, access,
+> and whether it writes. The barrier between two states is arithmetic: source masks from the old state,
+> destination masks from the new one. No table, so no missing row. A barrier is needed when the layout changes or
+> when either side writes. Read after read in the same layout needs nothing.
+>
+> The state lives next to the image and is never reset at the end of a frame. Command buffers are submitted in
+> the order they are recorded, on one queue, so the last recorded use is the last use the GPU runs. For a shared
+> image that use may belong to the previous frame, and the wait comes out right.
+>
+> Migration needs a seam. A manual pass only reports what it leaves behind. An automatic pass states what it needs.
+> Old code is eager (the writer flips to sampled), new code is lazy (the reader asks), so a writer can go automatic
+> only after every reader has. The registry's pre-pass loop and a pass's mid-record call are the same function.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The planner. Pure and `constexpr`, so it is testable with `static_assert`.
+>
+> ```cpp
+> struct ImageState {
+>     VkImageLayout         layout = VK_IMAGE_LAYOUT_UNDEFINED;
+>     VkPipelineStageFlags2 stage  = 0;      // 0: nothing has touched the image yet
+>     VkAccessFlags2        access = 0;
+>     bool                  writes = false;
+> };
+>
+> struct Transition { bool needed = false; VkImageLayout oldLayout{}, newLayout{}; BarrierMasks masks{}; };
+>
+> constexpr Transition plan_transition(const ImageState& from, const ImageState& to) {
+>     if (from.layout == to.layout && !from.writes && !to.writes) return {};  // read after read
+>     // Classic barriers reject a zero stage mask; TOP_OF_PIPE means "wait for nothing".
+>     const VkPipelineStageFlags2 src = from.stage != 0 ? from.stage : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+>     return {true, from.layout, to.layout, BarrierMasks{true, src, to.stage, from.access, to.access}};
+> }
+> ```
+>
+> `BarrierMasks` field order is `valid, srcStage, dstStage, srcAccess, dstAccess` (`Barrier.h:77-83`). Check it.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: AMD
+> "Your planner puts the reader's access in `srcAccessMask` for a write after a read. Is that needed? What does a write-after-read hazard actually require?" If the planner is yours, you can say which bits are load-bearing and which are noise.
 
-Stop storing transitions (pairs of layouts). Store **states**. A usage maps to one state: layout, stage, access,
-and whether it writes. The barrier between two states is arithmetic: source masks from the old state,
-destination masks from the new one. No table, so no missing row. A barrier is needed when the layout changes or
-when either side writes. Read after read in the same layout needs nothing.
-
-The state lives next to the image and is never reset at the end of a frame. Command buffers are submitted in
-the order they are recorded, on one queue, so the last recorded use is the last use the GPU runs. For a shared
-image that use may belong to the previous frame, and the wait comes out right.
-
-Migration needs a seam. A manual pass only reports what it leaves behind. An automatic pass states what it needs.
-Old code is eager (the writer flips to sampled), new code is lazy (the reader asks), so a writer can go automatic
-only after every reader has. The registry's pre-pass loop and a pass's mid-record call are the same function.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The planner. Pure and `constexpr`, so it is testable with `static_assert`.
-
-```cpp
-struct ImageState {
-    VkImageLayout         layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    VkPipelineStageFlags2 stage  = 0;      // 0: nothing has touched the image yet
-    VkAccessFlags2        access = 0;
-    bool                  writes = false;
-};
-
-struct Transition { bool needed = false; VkImageLayout oldLayout{}, newLayout{}; BarrierMasks masks{}; };
-
-constexpr Transition plan_transition(const ImageState& from, const ImageState& to) {
-    if (from.layout == to.layout && !from.writes && !to.writes) return {};  // read after read
-    // Classic barriers reject a zero stage mask; TOP_OF_PIPE means "wait for nothing".
-    const VkPipelineStageFlags2 src = from.stage != 0 ? from.stage : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
-    return {true, from.layout, to.layout, BarrierMasks{true, src, to.stage, from.access, to.access}};
-}
-```
-
-`BarrierMasks` field order is `valid, srcStage, dstStage, srcAccess, dstAccess` (`Barrier.h:77-83`). Check it.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Written from reading the code, never built or run. It may contain mistakes. It covers stages 0 to 3.
-
-```cpp
-// src/utils/vulkan/ImageState.h   (ImageState, Transition and plan_transition from Hint 3 go here too)
-#pragma once
-#include "Barrier.h"
-
-namespace swish::vkx {
-
-enum class Usage : uint8_t { Undefined, Sampled, ColorWrite, ColorBlend, DepthWrite, DepthRead, TransferSrc, TransferDst };
-
-constexpr ImageState state_for(Usage u) {
-    using namespace detail;  // FRAG, COLOR, EARLY, LATE, XFER and the layout names from Barrier.h
-    constexpr VkAccessFlags2 kColorRW = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    constexpr VkAccessFlags2 kDepthR  = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-    switch (u) {
-        case Usage::Sampled:     return {READ_L, FRAG, VK_ACCESS_2_SHADER_READ_BIT, false};
-        case Usage::ColorWrite:  return {COLOR_L, COLOR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, true};
-        case Usage::ColorBlend:  return {COLOR_L, COLOR, kColorRW, true};  // LOAD + blend also reads (VK-04)
-        case Usage::DepthWrite:  return {DEPTH_L, EARLY | LATE, kDepthR | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, true};
-        case Usage::DepthRead:   return {DEPTHRO, EARLY | LATE | FRAG, kDepthR | VK_ACCESS_2_SHADER_READ_BIT, false};  // VK-28
-        case Usage::TransferSrc: return {XSRC_L, XFER, VK_ACCESS_2_TRANSFER_READ_BIT, false};
-        case Usage::TransferDst: return {XDST_L, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, true};
-        case Usage::Undefined:   break;
-    }
-    return {};
-}
-
-struct TrackedImage {
-    VkImage            image  = VK_NULL_HANDLE;
-    VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;  // derive from the format; do not hard-code depth
-    ImageState         state{};
-};
-
-// The one function. The registry calls it before a pass; a pass calls it mid-record.
-inline void use(VkCommandBuffer cmd, bool sync2, TrackedImage& t, Usage u) {
-    const ImageState next = state_for(u);
-    const Transition tr   = plan_transition(t.state, next);
-    if (tr.needed) {
-        if (sync2) image_barrier2_with(cmd, t.image, t.aspect, tr.oldLayout, tr.newLayout, tr.masks);
-        else       image_barrier_with(cmd, t.image, t.aspect, tr.oldLayout, tr.newLayout, tr.masks);
-    }
-    t.state = next;
-}
-
-}  // namespace swish::vkx
-```
-
-```cpp
-// PassDeclaration.h, added members (reads / writes stay, so the old tests keep passing)
-struct ImageUse { Img img; vkx::Usage usage; bool prev = false; };  // prev: the other frame slot (history)
-std::vector<ImageUse> uses;    // state each image must be in when record() starts
-std::vector<ImageUse> leaves;  // state record() itself left it in (hand barrier or render pass finalLayout)
-bool                  automatic = false;
-
-PassDeclaration& use(Img i, vkx::Usage u) {
-    uses.push_back({i, u});
-    if (vkx::state_for(u).writes) writes.push_back(i);
-    if (!vkx::state_for(u).writes || u == vkx::Usage::ColorBlend) reads.push_back(i);
-    return *this;
-}
-PassDeclaration& use_prev(Img i, vkx::Usage u) { uses.push_back({i, u, true}); return *this; }  // exempt from read-before-write
-PassDeclaration& leave(Img i, vkx::Usage u) { leaves.push_back({i, u}); return *this; }
-PassDeclaration& auto_barriers() { automatic = true; return *this; }
-```
-
-```cpp
-// PassRegistry.cpp. Entry gains `PassDeclaration decl`, filled once in add() / add_borrowed() by pass->declare(decl).
-void PassRegistry::record_one(const Entry& e, const FrameCtx& c) const {
-    RenderTargets& rt = *c.res.targets;  // new PassResources member (task 25's owner), non-const like `materials`
-    if (e.decl.automatic)
-        for (const ImageUse& u : e.decl.uses)
-            vkx::use(c.cmd, c.sync2, rt.tracked(u.img, u.prev ? prev_frame(c.frameIndex) : c.frameIndex), u.usage);
-    e.pass->record(c);
-    for (const ImageUse& u : e.decl.leaves) rt.tracked(u.img, c.frameIndex).state = vkx::state_for(u.usage);
-}
-// record_all: both loops call record_one(e, ctx) instead of e.pass->record(ctx).
-
-// BloomPasses.cpp after stage 3. to_shader_read() and both after() overrides are deleted.
-void declare(PassDeclaration& d) const override {  // BloomExtractPass
-    d.use(Img::Hdr, vkx::Usage::Sampled).use(Img::BloomExtract, vkx::Usage::ColorWrite).auto_barriers();
-}
-// A still-manual pass in stage 1, e.g. SsrPass: keep read()/write(), add what its hand barriers leave behind:
-//   d.leave(Img::Hdr, vkx::Usage::ColorWrite).leave(Img::Ssr, vkx::Usage::Sampled);
-```
-
-Reasons for each choice:
-
-- **States, not pairs.** Seven usages give 49 possible transitions; deriving masks from two states needs no row
-  for any of them, and the read-access fixes (VK-04, VK-28) are written once. One usage per read layout means
-  two reads in one layout have the same state, so skipping the barrier cannot lose a reader's stage.
-- **State is never reset per frame.** That makes the cross-frame wait of task 09 fall out: the first bloom write
-  of frame N+1 sees "sampled by the fragment stage" from frame N's composite. Reset only when the image is
-  rebuilt (`RenderTargets::build`), and set it again where the image is primed.
-- **`leaves` for both kinds of pass.** A manual pass needs it for its hand barriers; an automatic pass when its
-  render pass `finalLayout` differs from the usage (the velocity pass ends in "sampled").
-- **`use_prev` names the other slot.** For a per-frame image, last frame's pixels are in `prev_frame(f)`; for a
-  shared image both slots are one card. The lifetime column in task 25's table decides which.
-- **A script step for "no direct call".** It is a property of source text: a grep with an allowlist, added to
-  `check_repo.sh` with `run_step ... hard`. The test over two frames of declarations stays in Catch2.
-
-Unsure points: `rt.tracked(Img, frame)` assumes task 25's `RenderTargets` has a slot per image; put the
-`TrackedImage` in its `Slot`. `c.sync2` is a new `FrameCtx` field, filled from `RendererServices::synchronization2`
-in `Renderer_Record.cpp`. `Barrier.h:62-75` asserts classic and sync2 bit values match only for today's flags; add
-the two `..._ATTACHMENT_READ_BIT` flags. If AppleClang rejects `using namespace` in the `constexpr` function, qualify.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Written from reading the code, never built or run. It may contain mistakes. It covers stages 0 to 3.
+>
+> ```cpp
+> // src/utils/vulkan/ImageState.h   (ImageState, Transition and plan_transition from Hint 3 go here too)
+> #pragma once
+> #include "Barrier.h"
+>
+> namespace swish::vkx {
+>
+> enum class Usage : uint8_t { Undefined, Sampled, ColorWrite, ColorBlend, DepthWrite, DepthRead, TransferSrc, TransferDst };
+>
+> constexpr ImageState state_for(Usage u) {
+>     using namespace detail;  // FRAG, COLOR, EARLY, LATE, XFER and the layout names from Barrier.h
+>     constexpr VkAccessFlags2 kColorRW = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+>     constexpr VkAccessFlags2 kDepthR  = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
+>     switch (u) {
+>         case Usage::Sampled:     return {READ_L, FRAG, VK_ACCESS_2_SHADER_READ_BIT, false};
+>         case Usage::ColorWrite:  return {COLOR_L, COLOR, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, true};
+>         case Usage::ColorBlend:  return {COLOR_L, COLOR, kColorRW, true};  // LOAD + blend also reads (VK-04)
+>         case Usage::DepthWrite:  return {DEPTH_L, EARLY | LATE, kDepthR | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, true};
+>         case Usage::DepthRead:   return {DEPTHRO, EARLY | LATE | FRAG, kDepthR | VK_ACCESS_2_SHADER_READ_BIT, false};  // VK-28
+>         case Usage::TransferSrc: return {XSRC_L, XFER, VK_ACCESS_2_TRANSFER_READ_BIT, false};
+>         case Usage::TransferDst: return {XDST_L, XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, true};
+>         case Usage::Undefined:   break;
+>     }
+>     return {};
+> }
+>
+> struct TrackedImage {
+>     VkImage            image  = VK_NULL_HANDLE;
+>     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;  // derive from the format; do not hard-code depth
+>     ImageState         state{};
+> };
+>
+> // The one function. The registry calls it before a pass; a pass calls it mid-record.
+> inline void use(VkCommandBuffer cmd, bool sync2, TrackedImage& t, Usage u) {
+>     const ImageState next = state_for(u);
+>     const Transition tr   = plan_transition(t.state, next);
+>     if (tr.needed) {
+>         if (sync2) image_barrier2_with(cmd, t.image, t.aspect, tr.oldLayout, tr.newLayout, tr.masks);
+>         else       image_barrier_with(cmd, t.image, t.aspect, tr.oldLayout, tr.newLayout, tr.masks);
+>     }
+>     t.state = next;
+> }
+>
+> }  // namespace swish::vkx
+> ```
+>
+> ```cpp
+> // PassDeclaration.h, added members (reads / writes stay, so the old tests keep passing)
+> struct ImageUse { Img img; vkx::Usage usage; bool prev = false; };  // prev: the other frame slot (history)
+> std::vector<ImageUse> uses;    // state each image must be in when record() starts
+> std::vector<ImageUse> leaves;  // state record() itself left it in (hand barrier or render pass finalLayout)
+> bool                  automatic = false;
+>
+> PassDeclaration& use(Img i, vkx::Usage u) {
+>     uses.push_back({i, u});
+>     if (vkx::state_for(u).writes) writes.push_back(i);
+>     if (!vkx::state_for(u).writes || u == vkx::Usage::ColorBlend) reads.push_back(i);
+>     return *this;
+> }
+> PassDeclaration& use_prev(Img i, vkx::Usage u) { uses.push_back({i, u, true}); return *this; }  // exempt from read-before-write
+> PassDeclaration& leave(Img i, vkx::Usage u) { leaves.push_back({i, u}); return *this; }
+> PassDeclaration& auto_barriers() { automatic = true; return *this; }
+> ```
+>
+> ```cpp
+> // PassRegistry.cpp. Entry gains `PassDeclaration decl`, filled once in add() / add_borrowed() by pass->declare(decl).
+> void PassRegistry::record_one(const Entry& e, const FrameCtx& c) const {
+>     RenderTargets& rt = *c.res.targets;  // new PassResources member (task 25's owner), non-const like `materials`
+>     if (e.decl.automatic)
+>         for (const ImageUse& u : e.decl.uses)
+>             vkx::use(c.cmd, c.sync2, rt.tracked(u.img, u.prev ? prev_frame(c.frameIndex) : c.frameIndex), u.usage);
+>     e.pass->record(c);
+>     for (const ImageUse& u : e.decl.leaves) rt.tracked(u.img, c.frameIndex).state = vkx::state_for(u.usage);
+> }
+> // record_all: both loops call record_one(e, ctx) instead of e.pass->record(ctx).
+>
+> // BloomPasses.cpp after stage 3. to_shader_read() and both after() overrides are deleted.
+> void declare(PassDeclaration& d) const override {  // BloomExtractPass
+>     d.use(Img::Hdr, vkx::Usage::Sampled).use(Img::BloomExtract, vkx::Usage::ColorWrite).auto_barriers();
+> }
+> // A still-manual pass in stage 1, e.g. SsrPass: keep read()/write(), add what its hand barriers leave behind:
+> //   d.leave(Img::Hdr, vkx::Usage::ColorWrite).leave(Img::Ssr, vkx::Usage::Sampled);
+> ```
+>
+> Reasons for each choice:
+>
+> - **States, not pairs.** Seven usages give 49 possible transitions; deriving masks from two states needs no row
+>   for any of them, and the read-access fixes (VK-04, VK-28) are written once. One usage per read layout means
+>   two reads in one layout have the same state, so skipping the barrier cannot lose a reader's stage.
+> - **State is never reset per frame.** That makes the cross-frame wait of task 09 fall out: the first bloom write
+>   of frame N+1 sees "sampled by the fragment stage" from frame N's composite. Reset only when the image is
+>   rebuilt (`RenderTargets::build`), and set it again where the image is primed.
+> - **`leaves` for both kinds of pass.** A manual pass needs it for its hand barriers; an automatic pass when its
+>   render pass `finalLayout` differs from the usage (the velocity pass ends in "sampled").
+> - **`use_prev` names the other slot.** For a per-frame image, last frame's pixels are in `prev_frame(f)`; for a
+>   shared image both slots are one card. The lifetime column in task 25's table decides which.
+> - **A script step for "no direct call".** It is a property of source text: a grep with an allowlist, added to
+>   `check_repo.sh` with `run_step ... hard`. The test over two frames of declarations stays in Catch2.
+>
+> Unsure points: `rt.tracked(Img, frame)` assumes task 25's `RenderTargets` has a slot per image; put the
+> `TrackedImage` in its `Slot`. `c.sync2` is a new `FrameCtx` field, filled from `RendererServices::synchronization2`
+> in `Renderer_Record.cpp`. `Barrier.h:62-75` asserts classic and sync2 bit values match only for today's flags; add
+> the two `..._ATTACHMENT_READ_BIT` flags. If AppleClang rejects `using namespace` in the `constexpr` function, qualify.
 
 ## Alternatives and trade-offs
 
@@ -310,6 +318,7 @@ to the command stream; say so in the changelog. Chapter 22 (TAA history FSM) sit
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan guide: synchronization](https://docs.vulkan.org/guide/latest/synchronization.html), [Synchronization Examples](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples), [vkCmdPipelineBarrier2](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdPipelineBarrier2.html), [VkImageLayout](https://docs.vulkan.org/refpages/latest/refpages/source/VkImageLayout.html)
 - Vulkan specification, "Synchronization and Cache Control" (pipeline barriers) and "Image Layouts": <https://docs.vulkan.org/spec/latest/index.html>
 - Khronos Synchronization Examples: <https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples>
 - Audit entries VK-01, VK-04, VK-26, VK-28: [docs/audit/vulkan-and-gpu/README.md](../../docs/audit/vulkan-and-gpu/README.md); the header of [Barrier.h](../../src/utils/vulkan/Barrier.h)
@@ -318,3 +327,10 @@ to the command stream; say so in the changelog. Chapter 22 (TAA history FSM) sit
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

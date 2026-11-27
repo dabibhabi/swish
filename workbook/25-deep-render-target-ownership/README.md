@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/PostProcessManager/PostProcessManager.cpp` at lines 26-30 and 78-82 and find the size rules written twice
+> - [ ] **Measure:** test counts, four screenshots (rain 0 and 1.0, day and night), a validation log with two resizes, and the getter count
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** stage 0 and stage 1 first: one table that owns the bloom images; then one family per commit
+> - [ ] **Done-check:** every named image is created and destroyed in exactly one place, and the four screenshots match
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 A render target is a picture the GPU draws into before the final picture reaches the screen. Swish has about
@@ -96,200 +106,198 @@ stage with the previous one unverified.
 4. Which images do not depend on the window size at all? What should happen to them on resize?
 5. `GpuImage` frees itself. A `VkImageView` does not. What goes wrong if the image dies first?
 
+> [!question] Interview nugget: MongoDB, Cockroach Labs
+> "An image has one creator, one writer and five readers. Who owns it, and what guarantees the teardown order?" You can defend an ownership rule only if you chose it and lived with it.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - Size rules: `PostProcessManager.cpp:26-30` and `:78-82`.
+> - Creation: `PostProcessManager_Images.cpp:19-24` (`makeColorImage`), `:56-58` (bloom), `:114-141` (destroy).
+> - Framebuffers: `PostProcessManager_Images.cpp:178-180`. Sets: `PostProcessManager_Descriptors.cpp:88-90, 113-115`.
+> - Pipelines: `PostProcessManager_Pipelines.cpp:39-42`.
+> - Registration: `PostProcessManager.cpp:164-172`, called from `Renderer.cpp:74` and `:241`.
+> - A pass that already owns everything: `BloomPyramidPass.cpp`, `init` and `onResize` near lines 40-60 and 155-215.
+> - The lifecycle hooks a pass gets: `IRenderPass.h:126-130, 147`.
 
-- Size rules: `PostProcessManager.cpp:26-30` and `:78-82`.
-- Creation: `PostProcessManager_Images.cpp:19-24` (`makeColorImage`), `:56-58` (bloom), `:114-141` (destroy).
-- Framebuffers: `PostProcessManager_Images.cpp:178-180`. Sets: `PostProcessManager_Descriptors.cpp:88-90, 113-115`.
-- Pipelines: `PostProcessManager_Pipelines.cpp:39-42`.
-- Registration: `PostProcessManager.cpp:164-172`, called from `Renderer.cpp:74` and `:241`.
-- A pass that already owns everything: `BloomPyramidPass.cpp`, `init` and `onResize` near lines 40-60 and 155-215.
-- The lifecycle hooks a pass gets: `IRenderPass.h:126-130, 147`.
+> [!hint]- Hint 2: the approach
+>
+> Split the work into two moves and never do both in one commit.
+>
+> Move A is about images only. A description struct holds what `makeColorImage` takes today, plus a size rule as an
+> enum instead of arithmetic. A constant table of descriptions replaces the hand-written calls. One loop builds,
+> one loop destroys, one loop publishes into the `ImageRegistry`. The Renderer owns this object and builds it
+> before `PostProcessManager`, because the manager still makes framebuffers and sets from those views.
+>
+> Move B is about everything that points at an image: framebuffer, descriptor set, pipeline, render pass. Those
+> belong to the pass that draws. `FullscreenPass` has empty `init` and `cleanup` today; the bloom passes override
+> them and `onResize`, read views from `ctx.images`, and fill `FullscreenDraw` from their own members.
+>
+> Order inside a resize: wait idle, destroy pass objects, rebuild images, publish, then `resize_all`. That is the
+> order `Renderer.cpp:240-243` already runs; you are only changing who does each step.
+>
+> Fixed-size images get their own rule so a resize skips them.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The size rule as a pure function. Pure means no Vulkan, so it is unit-testable and it is the one place the
+> "never zero" clamp lives.
+>
+> ```cpp
+> enum class SizeRule : uint8_t { Render, RenderHalf, RenderQuarter, Fixed };
+>
+> constexpr VkExtent2D resolve_extent(SizeRule rule, VkExtent2D render, VkExtent2D fixed = {}) {
+>     const auto div = [](uint32_t v, uint32_t d) { return v / d > 0 ? v / d : 1u; };  // VK-05: never 0
+>     switch (rule) {
+>         case SizeRule::Render:        return render;
+>         case SizeRule::RenderHalf:    return {div(render.width, 2), div(render.height, 2)};
+>         case SizeRule::RenderQuarter: return {div(render.width, 4), div(render.height, 4)};
+>         case SizeRule::Fixed:         return fixed;
+>     }
+>     return render;
+> }
+> static_assert(resolve_extent(SizeRule::RenderQuarter, {3, 3}).width == 1);
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Bloomberg
+> "Write the move constructor for a wrapper that owns a `VkImageView`. What happens on an accidental copy, and how do you forbid it at compile time?" Typing `= delete` yourself, after a double free, is what makes it automatic.
 
-Split the work into two moves and never do both in one commit.
-
-Move A is about images only. A description struct holds what `makeColorImage` takes today, plus a size rule as an
-enum instead of arithmetic. A constant table of descriptions replaces the hand-written calls. One loop builds,
-one loop destroys, one loop publishes into the `ImageRegistry`. The Renderer owns this object and builds it
-before `PostProcessManager`, because the manager still makes framebuffers and sets from those views.
-
-Move B is about everything that points at an image: framebuffer, descriptor set, pipeline, render pass. Those
-belong to the pass that draws. `FullscreenPass` has empty `init` and `cleanup` today; the bloom passes override
-them and `onResize`, read views from `ctx.images`, and fill `FullscreenDraw` from their own members.
-
-Order inside a resize: wait idle, destroy pass objects, rebuild images, publish, then `resize_all`. That is the
-order `Renderer.cpp:240-243` already runs; you are only changing who does each step.
-
-Fixed-size images get their own rule so a resize skips them.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The size rule as a pure function. Pure means no Vulkan, so it is unit-testable and it is the one place the
-"never zero" clamp lives.
-
-```cpp
-enum class SizeRule : uint8_t { Render, RenderHalf, RenderQuarter, Fixed };
-
-constexpr VkExtent2D resolve_extent(SizeRule rule, VkExtent2D render, VkExtent2D fixed = {}) {
-    const auto div = [](uint32_t v, uint32_t d) { return v / d > 0 ? v / d : 1u; };  // VK-05: never 0
-    switch (rule) {
-        case SizeRule::Render:        return render;
-        case SizeRule::RenderHalf:    return {div(render.width, 2), div(render.height, 2)};
-        case SizeRule::RenderQuarter: return {div(render.width, 4), div(render.height, 4)};
-        case SizeRule::Fixed:         return fixed;
-    }
-    return render;
-}
-static_assert(resolve_extent(SizeRule::RenderQuarter, {3, 3}).width == 1);
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Written from reading the code, never built or run. It may contain mistakes. It covers stage 1 in full and the
-shape of stage 2.
-
-```cpp
-// src/renderer/RenderTargets/RenderTargets.h
-#pragma once
-#include "renderer/GpuResource/GpuResource.h"
-#include "renderer/Passes/ImageRegistry.h"
-#include "renderer/RendererConfig.h"
-
-#include <vulkan/vulkan.h>
-
-#include <array>
-
-namespace swish {
-
-enum class SizeRule : uint8_t { Render, RenderHalf, RenderQuarter, Fixed };
-enum class Lifetime : uint8_t { PerFrame, Shared };  // after task 09, check which names are still Shared
-
-// One row = one named image. Plain data: a struct, per the owner rule.
-struct TargetDesc {
-    Img               id;
-    VkFormat          format;
-    SizeRule          size;
-    Lifetime          life;
-    VkImageUsageFlags usage;
-    VkExtent2D        fixed{};  // only read for SizeRule::Fixed
-};
-
-inline constexpr VkImageUsageFlags kColorSampled = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-inline constexpr VkFormat          kHdrFormat    = VK_FORMAT_R16G16B16A16_SFLOAT;
-
-// Stage 1: bloom only. Later stages add one row per image and delete the matching lines in createImages().
-inline constexpr std::array kTargets{
-    TargetDesc{Img::BloomExtract, kHdrFormat, SizeRule::RenderQuarter, Lifetime::Shared, kColorSampled},
-    TargetDesc{Img::BloomBlurH, kHdrFormat, SizeRule::RenderQuarter, Lifetime::Shared, kColorSampled},
-    TargetDesc{Img::BloomBlurV, kHdrFormat, SizeRule::RenderQuarter, Lifetime::Shared, kColorSampled},
-};
-
-constexpr VkExtent2D resolve_extent(SizeRule rule, VkExtent2D render, VkExtent2D fixed = {});  // Hint 3
-
-class RenderTargets {
-public:
-    // Create (or recreate) every table row. `resized` true skips Fixed rows that already exist (VK-10).
-    void build(VkDevice device, VmaAllocator allocator, VkExtent2D render, bool resized = false);
-    void publish(ImageRegistry& reg) const;  // call after every build
-    void destroy();                          // views first, then images
-    VkExtent2D extent(Img id) const { return m_extents[static_cast<std::size_t>(id)]; }
-
-private:
-    struct Slot {
-        GpuImage    image;
-        VkImageView view = VK_NULL_HANDLE;
-    };
-    VkDevice                                                      m_device = VK_NULL_HANDLE;
-    std::array<std::array<Slot, MAX_FRAMES_IN_FLIGHT>, kImgCount> m_slots{};
-    std::array<VkExtent2D, kImgCount>                             m_extents{};
-};
-
-}  // namespace swish
-```
-
-```cpp
-// src/renderer/RenderTargets/RenderTargets.cpp (core loops)
-#include "RenderTargets.h"
-#include "utils/vulkan/ImageView.h"
-
-namespace swish {
-
-void RenderTargets::build(VkDevice device, VmaAllocator allocator, VkExtent2D render, bool resized) {
-    m_device = device;
-    for (const TargetDesc& d : kTargets) {
-        const auto i = static_cast<std::size_t>(d.id);
-        if (resized && d.size == SizeRule::Fixed && m_slots[i][0].image) continue;  // size cannot have changed
-        const VkExtent2D e = resolve_extent(d.size, render, d.fixed);
-        const uint32_t   n = d.life == Lifetime::PerFrame ? MAX_FRAMES_IN_FLIGHT : 1u;
-        for (uint32_t f = 0; f < n; ++f) {
-            Slot& s = m_slots[i][f];
-            if (s.view != VK_NULL_HANDLE) vkDestroyImageView(m_device, s.view, nullptr);  // view before image
-            s.image = gpu::deviceLocalImage(allocator, e.width, e.height, d.format, VK_IMAGE_TILING_OPTIMAL, d.usage);
-            s.view  = vkx::make_image_view2d(device, s.image.handle(), d.format);
-        }
-        m_extents[i] = e;
-    }
-}
-
-void RenderTargets::publish(ImageRegistry& reg) const {
-    for (const TargetDesc& d : kTargets) {
-        const auto& row = m_slots[static_cast<std::size_t>(d.id)];
-        if (d.life == Lifetime::Shared) {
-            reg.set_shared(d.id, row[0].image.handle(), row[0].view);
-        } else {
-            for (uint32_t f = 0; f < MAX_FRAMES_IN_FLIGHT; ++f) reg.set(d.id, f, row[f].image.handle(), row[f].view);
-        }
-    }
-}
-
-}  // namespace swish
-```
-
-Stage 2, the shape of a pass that owns its tools (the horizontal blur):
-
-```cpp
-// in BloomPasses.cpp; members: m_renderPass, m_framebuffer, m_pipeline, m_layout, m_set, m_extent
-void init(const PassInitCtx& c) override {
-    // render pass via vkx::make_color_pass, layout via pipeline::create_layout + vkx::push_range<PostProcessParams>,
-    // pipeline as PostProcessManager_Pipelines.cpp:13-24 builds it, set from the task 12 allocator.
-    onResize(c);
-}
-void onResize(const PassInitCtx& c) override {
-    // destroy the old framebuffer, make a new one on c.images.view(Img::BloomBlurH, 0),
-    // rewrite m_set to sample c.images.view(Img::BloomExtract, 0).
-}
-```
-
-Reasons for each choice:
-
-- **A table, not a class per image.** The fields are the same for every image. Data beats code when only the
-  values differ. It is also the list tasks 26 and 27 will read.
-- **`RenderTargets` owns named images; passes own framebuffers, sets and pipelines.** A named image has several
-  readers, so no single pass is its natural owner. A framebuffer has exactly one user.
-- **Size rule as an enum.** The clamp for tiny windows is written once and tested without a GPU.
-- **`publish` separate from `build`.** The registry stays a lookup table. Ownership and naming stay two ideas.
-- **The depth format is not in the table yet.** It is chosen at run time by `resource::findDepthFormat`
-  (`PostProcessManager_Images.cpp:16`). When you add `Img::HdrDepth`, use `VK_FORMAT_UNDEFINED` in the row to
-  mean "ask the device" and pass the depth aspect to `make_image_view2d`. Check that helper's signature in
-  `utils/vulkan/ImageView.h`.
-- **Two blur passes each build the same pipeline.** The pipeline cache makes the second one cheap. It costs a few
-  lines and keeps each pass self-contained. Merging them into one pass would change `PassList.def` and its test.
-
-Unsure points: whether `std::array` deduces cleanly from the brace list of `TargetDesc` on AppleClang (give the
-size explicitly if not), and where `PostProcessManager` should get the bloom views during stage 1 (a
-`const RenderTargets&` argument to `init` and `recreate` is the smallest change).
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Written from reading the code, never built or run. It may contain mistakes. It covers stage 1 in full and the
+> shape of stage 2.
+>
+> ```cpp
+> // src/renderer/RenderTargets/RenderTargets.h
+> #pragma once
+> #include "renderer/GpuResource/GpuResource.h"
+> #include "renderer/Passes/ImageRegistry.h"
+> #include "renderer/RendererConfig.h"
+>
+> #include <vulkan/vulkan.h>
+>
+> #include <array>
+>
+> namespace swish {
+>
+> enum class SizeRule : uint8_t { Render, RenderHalf, RenderQuarter, Fixed };
+> enum class Lifetime : uint8_t { PerFrame, Shared };  // after task 09, check which names are still Shared
+>
+> // One row = one named image. Plain data: a struct, per the owner rule.
+> struct TargetDesc {
+>     Img               id;
+>     VkFormat          format;
+>     SizeRule          size;
+>     Lifetime          life;
+>     VkImageUsageFlags usage;
+>     VkExtent2D        fixed{};  // only read for SizeRule::Fixed
+> };
+>
+> inline constexpr VkImageUsageFlags kColorSampled = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+> inline constexpr VkFormat          kHdrFormat    = VK_FORMAT_R16G16B16A16_SFLOAT;
+>
+> // Stage 1: bloom only. Later stages add one row per image and delete the matching lines in createImages().
+> inline constexpr std::array kTargets{
+>     TargetDesc{Img::BloomExtract, kHdrFormat, SizeRule::RenderQuarter, Lifetime::Shared, kColorSampled},
+>     TargetDesc{Img::BloomBlurH, kHdrFormat, SizeRule::RenderQuarter, Lifetime::Shared, kColorSampled},
+>     TargetDesc{Img::BloomBlurV, kHdrFormat, SizeRule::RenderQuarter, Lifetime::Shared, kColorSampled},
+> };
+>
+> constexpr VkExtent2D resolve_extent(SizeRule rule, VkExtent2D render, VkExtent2D fixed = {});  // Hint 3
+>
+> class RenderTargets {
+> public:
+>     // Create (or recreate) every table row. `resized` true skips Fixed rows that already exist (VK-10).
+>     void build(VkDevice device, VmaAllocator allocator, VkExtent2D render, bool resized = false);
+>     void publish(ImageRegistry& reg) const;  // call after every build
+>     void destroy();                          // views first, then images
+>     VkExtent2D extent(Img id) const { return m_extents[static_cast<std::size_t>(id)]; }
+>
+> private:
+>     struct Slot {
+>         GpuImage    image;
+>         VkImageView view = VK_NULL_HANDLE;
+>     };
+>     VkDevice                                                      m_device = VK_NULL_HANDLE;
+>     std::array<std::array<Slot, MAX_FRAMES_IN_FLIGHT>, kImgCount> m_slots{};
+>     std::array<VkExtent2D, kImgCount>                             m_extents{};
+> };
+>
+> }  // namespace swish
+> ```
+>
+> ```cpp
+> // src/renderer/RenderTargets/RenderTargets.cpp (core loops)
+> #include "RenderTargets.h"
+> #include "utils/vulkan/ImageView.h"
+>
+> namespace swish {
+>
+> void RenderTargets::build(VkDevice device, VmaAllocator allocator, VkExtent2D render, bool resized) {
+>     m_device = device;
+>     for (const TargetDesc& d : kTargets) {
+>         const auto i = static_cast<std::size_t>(d.id);
+>         if (resized && d.size == SizeRule::Fixed && m_slots[i][0].image) continue;  // size cannot have changed
+>         const VkExtent2D e = resolve_extent(d.size, render, d.fixed);
+>         const uint32_t   n = d.life == Lifetime::PerFrame ? MAX_FRAMES_IN_FLIGHT : 1u;
+>         for (uint32_t f = 0; f < n; ++f) {
+>             Slot& s = m_slots[i][f];
+>             if (s.view != VK_NULL_HANDLE) vkDestroyImageView(m_device, s.view, nullptr);  // view before image
+>             s.image = gpu::deviceLocalImage(allocator, e.width, e.height, d.format, VK_IMAGE_TILING_OPTIMAL, d.usage);
+>             s.view  = vkx::make_image_view2d(device, s.image.handle(), d.format);
+>         }
+>         m_extents[i] = e;
+>     }
+> }
+>
+> void RenderTargets::publish(ImageRegistry& reg) const {
+>     for (const TargetDesc& d : kTargets) {
+>         const auto& row = m_slots[static_cast<std::size_t>(d.id)];
+>         if (d.life == Lifetime::Shared) {
+>             reg.set_shared(d.id, row[0].image.handle(), row[0].view);
+>         } else {
+>             for (uint32_t f = 0; f < MAX_FRAMES_IN_FLIGHT; ++f) reg.set(d.id, f, row[f].image.handle(), row[f].view);
+>         }
+>     }
+> }
+>
+> }  // namespace swish
+> ```
+>
+> Stage 2, the shape of a pass that owns its tools (the horizontal blur):
+>
+> ```cpp
+> // in BloomPasses.cpp; members: m_renderPass, m_framebuffer, m_pipeline, m_layout, m_set, m_extent
+> void init(const PassInitCtx& c) override {
+>     // render pass via vkx::make_color_pass, layout via pipeline::create_layout + vkx::push_range<PostProcessParams>,
+>     // pipeline as PostProcessManager_Pipelines.cpp:13-24 builds it, set from the task 12 allocator.
+>     onResize(c);
+> }
+> void onResize(const PassInitCtx& c) override {
+>     // destroy the old framebuffer, make a new one on c.images.view(Img::BloomBlurH, 0),
+>     // rewrite m_set to sample c.images.view(Img::BloomExtract, 0).
+> }
+> ```
+>
+> Reasons for each choice:
+>
+> - **A table, not a class per image.** The fields are the same for every image. Data beats code when only the
+>   values differ. It is also the list tasks 26 and 27 will read.
+> - **`RenderTargets` owns named images; passes own framebuffers, sets and pipelines.** A named image has several
+>   readers, so no single pass is its natural owner. A framebuffer has exactly one user.
+> - **Size rule as an enum.** The clamp for tiny windows is written once and tested without a GPU.
+> - **`publish` separate from `build`.** The registry stays a lookup table. Ownership and naming stay two ideas.
+> - **The depth format is not in the table yet.** It is chosen at run time by `resource::findDepthFormat`
+>   (`PostProcessManager_Images.cpp:16`). When you add `Img::HdrDepth`, use `VK_FORMAT_UNDEFINED` in the row to
+>   mean "ask the device" and pass the depth aspect to `make_image_view2d`. Check that helper's signature in
+>   `utils/vulkan/ImageView.h`.
+> - **Two blur passes each build the same pipeline.** The pipeline cache makes the second one cheap. It costs a few
+>   lines and keeps each pass self-contained. Merging them into one pass would change `PassList.def` and its test.
+>
+> Unsure points: whether `std::array` deduces cleanly from the brace list of `TargetDesc` on AppleClang (give the
+> size explicitly if not), and where `PostProcessManager` should get the bloom views during stage 1 (a
+> `const RenderTargets&` argument to `init` and `recreate` is the smallest change).
 
 ## Alternatives and trade-offs
 
@@ -330,7 +338,12 @@ this first, chapter 16 then wraps the views and framebuffers you moved; keep the
 - Usage flags are easy to lose. HDR needs transfer source and destination (`PostProcessManager_Images.cpp:38-39`).
 - `make_image_view2d` for depth needs the depth aspect (`PostProcessManager_Images.cpp:29`).
 
+> [!question] Interview nugget: NVIDIA
+> "You free an image on resize while a frame in flight still samples it. What happens, and how do you delay the free safely?" The validation message you read yourself teaches this better than any summary.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [RAII](https://en.cppreference.com/w/cpp/language/raii), [the rule of three/five/zero](https://en.cppreference.com/w/cpp/language/rule_of_three), [Vulkan spec: resources](https://docs.vulkan.org/spec/latest/chapters/resources.html), [VMA docs](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/)
 
 - Vulkan specification, chapters "Resource Creation" and "Framebuffers": <https://docs.vulkan.org/spec/latest/index.html>
 - Vulkan Memory Allocator documentation: <https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/>
@@ -343,3 +356,10 @@ this first, chapter 16 then wraps the views and framebuffers you moved; keep the
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

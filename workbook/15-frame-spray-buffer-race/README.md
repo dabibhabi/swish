@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `SpraySystem.cpp` at line 143 (`record_compute`) and find the one barrier it records
+> - [ ] **Measure:** rain 1.0 validation log for 30 seconds; count `SYNC-HAZARD` lines naming the particle buffer
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** order this frame's spray simulation after every earlier use of the particle buffer
+> - [ ] **Done-check:** the rain 1.0 log has no `SYNC-HAZARD` line naming the particle buffer
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Road spray is 4096 droplets. Their positions live in one list on the graphics card. Each frame a small program
@@ -100,159 +110,157 @@ and which two commands it will pair.
    might still be running when frame N+1 writes it?
 5. For a write that must wait for an earlier *read*, what belongs in the source access mask?
 
+> [!question] Interview nugget: NVIDIA
+> "Write-after-read on a storage buffer: why does the source access mask stay empty, and what does the stage mask still buy you?" You only stop guessing at this once you have read the hazard line in your own validation log.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - `SpraySystem::record_compute`, [`SpraySystem.cpp:143-165`](../../src/renderer/SpraySystem/SpraySystem.cpp).
+>   The new code goes above line 149.
+> - The reader: [`shaders/spray.vert:29`](../../shaders/spray.vert). Note the stage.
+> - The writer and reader: [`shaders/spray_sim.comp:37, 168`](../../shaders/spray_sim.comp).
+> - A test file that checks masks without a GPU:
+>   [`tests/utils/test_vulkan_Barrier.cpp`](../../tests/utils/test_vulkan_Barrier.cpp). Spray already has a test
+>   file: [`tests/test_wheel_spray.cpp`](../../tests/test_wheel_spray.cpp).
+> - There is no buffer-barrier helper in `src/utils/vulkan/` today (`Barrier.h` is images only). The existing code
+>   fills `VkBufferMemoryBarrier` by hand.
 
-- `SpraySystem::record_compute`, [`SpraySystem.cpp:143-165`](../../src/renderer/SpraySystem/SpraySystem.cpp).
-  The new code goes above line 149.
-- The reader: [`shaders/spray.vert:29`](../../shaders/spray.vert). Note the stage.
-- The writer and reader: [`shaders/spray_sim.comp:37, 168`](../../shaders/spray_sim.comp).
-- A test file that checks masks without a GPU:
-  [`tests/utils/test_vulkan_Barrier.cpp`](../../tests/utils/test_vulkan_Barrier.cpp). Spray already has a test
-  file: [`tests/test_wheel_spray.cpp`](../../tests/test_wheel_spray.cpp).
-- There is no buffer-barrier helper in `src/utils/vulkan/` today (`Barrier.h` is images only). The existing code
-  fills `VkBufferMemoryBarrier` by hand.
+> [!hint]- Hint 2: the approach
+>
+> A barrier orders everything earlier in submission order on the queue, including last frame's command buffer.
+> So one barrier *before* the dispatch can make this frame's simulation wait for both things that touched the
+> buffer earlier: last frame's simulation (compute stage, a write) and last frame's draw (vertex stage, a read).
+>
+> 1. Source stages: compute and vertex. Destination stage: compute.
+> 2. Source access: the earlier *write*. The earlier read needs no access bit; it only has to be finished, and
+>    naming its stage does that.
+> 3. Destination access: read and write, because the simulation does both.
+> 4. Leave the barrier after the dispatch alone. It orders this frame's write before this frame's vertex read,
+>    which is a different pair.
+> 5. Move the masks into a tiny function that returns a plain struct, so a test can check them.
+>
+> Then think about two buffers. The simulation is a chain: each step needs the one before. That ordering cannot
+> be removed, only the draw's part of it.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The masks for the barrier that goes before `vkCmdDispatch`:
+>
+> ```cpp
+> VkBufferMemoryBarrier pre{};
+> pre.sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+> pre.srcAccessMask       = VK_ACCESS_SHADER_WRITE_BIT;                             // last sim's writes
+> pre.dstAccessMask       = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;  // this sim reads and writes
+> pre.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+> pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+> pre.buffer              = m_particleBuffer.handle();
+> pre.offset              = 0;
+> pre.size                = VK_WHOLE_SIZE;
+> // Source stages: COMPUTE (last frame's sim) and VERTEX (last frame's spray draw, a read: stage only).
+> vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+>                      VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &pre, 0, nullptr);
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: AMD
+> "You ping-pong the buffer. Name the barrier that is still required between two consecutive sims, and why." If an AI drew your timeline, you will not see the chain that two buffers cannot break.
 
-A barrier orders everything earlier in submission order on the queue, including last frame's command buffer.
-So one barrier *before* the dispatch can make this frame's simulation wait for both things that touched the
-buffer earlier: last frame's simulation (compute stage, a write) and last frame's draw (vertex stage, a read).
-
-1. Source stages: compute and vertex. Destination stage: compute.
-2. Source access: the earlier *write*. The earlier read needs no access bit; it only has to be finished, and
-   naming its stage does that.
-3. Destination access: read and write, because the simulation does both.
-4. Leave the barrier after the dispatch alone. It orders this frame's write before this frame's vertex read,
-   which is a different pair.
-5. Move the masks into a tiny function that returns a plain struct, so a test can check them.
-
-Then think about two buffers. The simulation is a chain: each step needs the one before. That ordering cannot
-be removed, only the draw's part of it.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The masks for the barrier that goes before `vkCmdDispatch`:
-
-```cpp
-VkBufferMemoryBarrier pre{};
-pre.sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-pre.srcAccessMask       = VK_ACCESS_SHADER_WRITE_BIT;                             // last sim's writes
-pre.dstAccessMask       = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;  // this sim reads and writes
-pre.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-pre.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-pre.buffer              = m_particleBuffer.handle();
-pre.offset              = 0;
-pre.size                = VK_WHOLE_SIZE;
-// Source stages: COMPUTE (last frame's sim) and VERTEX (last frame's spray draw, a read: stage only).
-vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
-                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 1, &pre, 0, nullptr);
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. `SprayBarrier`, `spray_pre_sim_barrier`, `spray_sim_to_draw_barrier` and
-`record_buffer_barrier` are new names. Put the pure part in `SpraySystem.h` (or a small header next to it) so
-the test can include it without a device.
-
-```cpp
-namespace swish {
-
-// Stage + access masks for one buffer barrier on the spray particle SSBO. Plain data, testable without a GPU.
-struct SprayBarrier {
-    VkPipelineStageFlags srcStage  = 0;
-    VkPipelineStageFlags dstStage  = 0;
-    VkAccessFlags        srcAccess = 0;
-    VkAccessFlags        dstAccess = 0;
-};
-
-// Before the sim: wait for the previous frame's sim (compute write) and spray draw (vertex read).
-constexpr SprayBarrier spray_pre_sim_barrier() {
-    return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
-            VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
-            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
-}
-
-// After the sim: this frame's compute write must be visible to this frame's vertex-shader read.
-constexpr SprayBarrier spray_sim_to_draw_barrier() {
-    return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
-            VK_ACCESS_SHADER_READ_BIT};
-}
-
-}  // namespace swish
-```
-
-```cpp
-// SpraySystem.cpp
-namespace {
-void record_buffer_barrier(VkCommandBuffer cmd, VkBuffer buffer, const swish::SprayBarrier& m) {
-    VkBufferMemoryBarrier b{};
-    b.sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
-    b.srcAccessMask       = m.srcAccess;
-    b.dstAccessMask       = m.dstAccess;
-    b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    b.buffer              = buffer;
-    b.offset              = 0;
-    b.size                = VK_WHOLE_SIZE;
-    vkCmdPipelineBarrier(cmd, m.srcStage, m.dstStage, 0, 0, nullptr, 1, &b, 0, nullptr);
-}
-}  // namespace
-
-void SpraySystem::record_compute(VkCommandBuffer cmd, uint32_t frameIndex) const {
-    if (!m_active) return;
-
-    // The SSBO is ONE buffer shared by both frames in flight and simulated in place. Without this, the
-    // dispatch below could overlap the previous frame's sim (RAW/WAW) or its spray draw (WAR).
-    record_buffer_barrier(cmd, m_particleBuffer.handle(), spray_pre_sim_barrier());
-
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_computePipeline);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_computePipeLayout, 0, 1, &m_computeSets[frameIndex],
-                            0, nullptr);
-    vkCmdDispatch(cmd, kSprayMaxParticles / 64, 1, 1);
-
-    // Compute wrote the SSBO; the billboard VERTEX shader reads it. Outside any render pass, before the draw.
-    record_buffer_barrier(cmd, m_particleBuffer.handle(), spray_sim_to_draw_barrier());
-}
-```
-
-Reasons:
-
-- **Source stage names the reader, source access names only the writer.** A write-after-read needs an execution
-  dependency. There is nothing to flush after a read.
-- **The second barrier is unchanged in meaning.** It was already correct: vertex stage, because `spray.vert`
-  reads the buffer, not the fragment shader.
-- **Classic `VkBufferMemoryBarrier`, not sync2.** The file already uses the classic call, and `image_barrier`
-  in `vkx` is for images only. If a third buffer barrier appears, that is the time to add a `vkx` helper.
-- **`m_active == false` is safe.** No dispatch and no draw are recorded, so nothing needs ordering.
-
-Test (`tests/test_wheel_spray.cpp`, or a new file beside it; include the header that holds the functions):
-
-```cpp
-TEST_CASE("spray barriers order sim after earlier sim and draw", "[rain][spray]") {
-    constexpr auto pre = swish::spray_pre_sim_barrier();
-    STATIC_REQUIRE((pre.srcStage & VK_PIPELINE_STAGE_VERTEX_SHADER_BIT) != 0);   // waits for the last draw
-    STATIC_REQUIRE((pre.srcStage & VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT) != 0);  // and the last sim
-    STATIC_REQUIRE(pre.dstStage == VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-    STATIC_REQUIRE(pre.dstAccess == (VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT));
-    constexpr auto post = swish::spray_sim_to_draw_barrier();
-    STATIC_REQUIRE(post.dstStage == VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);  // spray.vert reads, not the frag
-}
-```
-
-Not done here: the SH-07 stretch items. For the drain, keep dispatching while droplets may still be alive
-(a timer of one lifetime after emission stops) and send emit probability 0. For the rebase, pass the shift in
-the sim UBO for one frame and subtract it from every position; check how `CorridorDriver` reports a rebase
-before you design that.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. `SprayBarrier`, `spray_pre_sim_barrier`, `spray_sim_to_draw_barrier` and
+> `record_buffer_barrier` are new names. Put the pure part in `SpraySystem.h` (or a small header next to it) so
+> the test can include it without a device.
+>
+> ```cpp
+> namespace swish {
+>
+> // Stage + access masks for one buffer barrier on the spray particle SSBO. Plain data, testable without a GPU.
+> struct SprayBarrier {
+>     VkPipelineStageFlags srcStage  = 0;
+>     VkPipelineStageFlags dstStage  = 0;
+>     VkAccessFlags        srcAccess = 0;
+>     VkAccessFlags        dstAccess = 0;
+> };
+>
+> // Before the sim: wait for the previous frame's sim (compute write) and spray draw (vertex read).
+> constexpr SprayBarrier spray_pre_sim_barrier() {
+>     return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT,
+>             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+>             VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
+> }
+>
+> // After the sim: this frame's compute write must be visible to this frame's vertex-shader read.
+> constexpr SprayBarrier spray_sim_to_draw_barrier() {
+>     return {VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+>             VK_ACCESS_SHADER_READ_BIT};
+> }
+>
+> }  // namespace swish
+> ```
+>
+> ```cpp
+> // SpraySystem.cpp
+> namespace {
+> void record_buffer_barrier(VkCommandBuffer cmd, VkBuffer buffer, const swish::SprayBarrier& m) {
+>     VkBufferMemoryBarrier b{};
+>     b.sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+>     b.srcAccessMask       = m.srcAccess;
+>     b.dstAccessMask       = m.dstAccess;
+>     b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+>     b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+>     b.buffer              = buffer;
+>     b.offset              = 0;
+>     b.size                = VK_WHOLE_SIZE;
+>     vkCmdPipelineBarrier(cmd, m.srcStage, m.dstStage, 0, 0, nullptr, 1, &b, 0, nullptr);
+> }
+> }  // namespace
+>
+> void SpraySystem::record_compute(VkCommandBuffer cmd, uint32_t frameIndex) const {
+>     if (!m_active) return;
+>
+>     // The SSBO is ONE buffer shared by both frames in flight and simulated in place. Without this, the
+>     // dispatch below could overlap the previous frame's sim (RAW/WAW) or its spray draw (WAR).
+>     record_buffer_barrier(cmd, m_particleBuffer.handle(), spray_pre_sim_barrier());
+>
+>     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_computePipeline);
+>     vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, m_computePipeLayout, 0, 1, &m_computeSets[frameIndex],
+>                             0, nullptr);
+>     vkCmdDispatch(cmd, kSprayMaxParticles / 64, 1, 1);
+>
+>     // Compute wrote the SSBO; the billboard VERTEX shader reads it. Outside any render pass, before the draw.
+>     record_buffer_barrier(cmd, m_particleBuffer.handle(), spray_sim_to_draw_barrier());
+> }
+> ```
+>
+> Reasons:
+>
+> - **Source stage names the reader, source access names only the writer.** A write-after-read needs an execution
+>   dependency. There is nothing to flush after a read.
+> - **The second barrier is unchanged in meaning.** It was already correct: vertex stage, because `spray.vert`
+>   reads the buffer, not the fragment shader.
+> - **Classic `VkBufferMemoryBarrier`, not sync2.** The file already uses the classic call, and `image_barrier`
+>   in `vkx` is for images only. If a third buffer barrier appears, that is the time to add a `vkx` helper.
+> - **`m_active == false` is safe.** No dispatch and no draw are recorded, so nothing needs ordering.
+>
+> Test (`tests/test_wheel_spray.cpp`, or a new file beside it; include the header that holds the functions):
+>
+> ```cpp
+> TEST_CASE("spray barriers order sim after earlier sim and draw", "[rain][spray]") {
+>     constexpr auto pre = swish::spray_pre_sim_barrier();
+>     STATIC_REQUIRE((pre.srcStage & VK_PIPELINE_STAGE_VERTEX_SHADER_BIT) != 0);   // waits for the last draw
+>     STATIC_REQUIRE((pre.srcStage & VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT) != 0);  // and the last sim
+>     STATIC_REQUIRE(pre.dstStage == VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+>     STATIC_REQUIRE(pre.dstAccess == (VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT));
+>     constexpr auto post = swish::spray_sim_to_draw_barrier();
+>     STATIC_REQUIRE(post.dstStage == VK_PIPELINE_STAGE_VERTEX_SHADER_BIT);  // spray.vert reads, not the frag
+> }
+> ```
+>
+> Not done here: the SH-07 stretch items. For the drain, keep dispatching while droplets may still be alive
+> (a timer of one lifetime after emission stops) and send emit probability 0. For the rebase, pass the shift in
+> the sim UBO for one frame and subtract it from every position; check how `CorridorDriver` reports a rebase
+> before you design that.
 
 ## Alternatives and trade-offs
 
@@ -287,6 +295,7 @@ validation log is the before and after. See [`docs/DESIGN_PATTERNS.md`](../../do
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan guide: synchronization](https://docs.vulkan.org/guide/latest/synchronization.html), [Synchronization Examples](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples), [vkCmdPipelineBarrier](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdPipelineBarrier.html), [VkBufferMemoryBarrier](https://docs.vulkan.org/refpages/latest/refpages/source/VkBufferMemoryBarrier.html)
 - Audit: [VK-22](../../docs/audit/vulkan-and-gpu/README.md#22-cross-frame-compute-and-vertex-data-race-on-single-buffered-spraysystem-ssbo)
   in [`docs/audit/vulkan-and-gpu/README.md`](../../docs/audit/vulkan-and-gpu/README.md), and
   [SH-07](../../docs/audit/shaders-lighting-and-weather/README.md#7-tire-spray-ssbo-races-across-frames-and-vanishes-on-braking-or-origin-rebase)
@@ -303,3 +312,10 @@ validation log is the before and after. See [`docs/DESIGN_PATTERNS.md`](../../do
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

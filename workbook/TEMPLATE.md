@@ -12,6 +12,16 @@ Every task page in this workbook uses these sections, in this order. Copy it to 
 > **Try it without AI first.** The hints, a solution and the source links are all on this page. Open them one
 > level at a time. Back to the [workbook index](../README.md).
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** one concrete action (open file X at line Y and find Z)
+> - [ ] **Measure:** the "before" capture, one line
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** the core change, one line, what not how
+> - [ ] **Done-check:** the key done-when item, one line
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Two to five sentences. What this is, with an everyday comparison. No jargon without a definition.
@@ -48,32 +58,30 @@ A checklist you can verify yourself.
 
 Three to five questions to answer on paper before opening a hint. They point at the real difficulty.
 
+> [!question] Interview nugget: Company
+> "A follow-up question an interviewer at that kind of team would ask about this concept." Why doing it by hand is what lets you answer.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> Files, functions and line numbers. Nothing about the approach.
 
-Files, functions and line numbers. Nothing about the approach.
+> [!hint]- Hint 2: the approach
+>
+> The idea in words, and the order to do things in. No code.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The one piece most people get stuck on, as code. Not the whole answer.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Company
+> A second nugget, placed before the Solution: the question you could not answer if you skip the struggle.
 
-The idea in words, and the order to do things in. No code.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The one piece most people get stuck on, as code. Not the whole answer.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-A full worked version, with the reasoning for each choice. Written from reading the code, never built or run. It
-may contain mistakes.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> A full worked version, with the reasoning for each choice. Written from reading the code, never built or run. It
+> may contain mistakes.
 
 ## Alternatives and trade-offs
 
@@ -89,12 +97,19 @@ truth, measure-then-change), in two or three sentences, with where else it appea
 
 ## Pitfalls
 
-Short list of the mistakes that cost the most time.
+Short list of the mistakes that cost the most time. An optional third interview nugget can close this section.
 
 ## Resources
 
-Primary sources first: specification pages, papers, the rain guide chapter, the audit entry. Then secondary.
+- **Fundamentals (read before any summary):** 2-4 exact links from [FUNDAMENTALS.md](FUNDAMENTALS.md) or the spec.
+- Then primary sources: specification pages, papers, the rain guide chapter, the audit entry. Then secondary.
 
 ## My notes
 
-Empty. Yours to fill in: what you predicted, what happened, what you would do differently.
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

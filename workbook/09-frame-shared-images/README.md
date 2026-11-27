@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `PostProcessManager_Passes.cpp` at line 19 and compare `makePass`'s dependency with the shadow pass at 140-156
+> - [ ] **Measure:** a 30-second sync-validation log at rain 0 and at rain 1.0, `SYNC-HAZARD` lines counted per image
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** every pass that redraws a shared image waits for the previous frame's reads of it
+> - [ ] **Done-check:** no `SYNC-HAZARD` line names one of the seven shared images, at rain 0 and 1.0
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Swish prepares two frames at once. Most pictures it draws into exist twice, one per frame. Seven small helper
@@ -97,132 +107,130 @@ Prediction to write down: which of the seven images produces the most messages, 
 4. `LOAD_OP_LOAD` plus blending: at which pipeline stage is the old pixel read, and under which access flag?
 5. If you gave every frame its own copy, which other tables in the code would have to grow?
 
+> [!question] Interview nugget: NVIDIA
+> "For a write-after-read hazard, why is a source access mask of 0 enough?" If you typed the mask yourself and watched the hazard vanish, you can say why; if it was pasted, you cannot.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - VK-01: the `makePass` lambda, [`PostProcessManager_Passes.cpp:19-27`](../../src/renderer/PostProcessManager/PostProcessManager_Passes.cpp).
+>   Compare with the shadow pass dependency at 140-148 in the same file.
+> - VK-03: [`BloomPyramidPass.cpp:48-57`](../../src/renderer/Passes/BloomPyramidPass.cpp). `ColorPassDesc` has a
+>   `dependencies` field: [`RenderPass.h:51-58`](../../src/utils/vulkan/RenderPass.h). `subpass_dependency` is at
+>   line 61.
+> - VK-04: [`Barrier.h:127, 151, 153`](../../src/utils/vulkan/Barrier.h), the `VKX_SAME_BIT` list at 64-74, the
+>   tests at [`test_vulkan_Barrier.cpp:63-77`](../../tests/utils/test_vulkan_Barrier.cpp), and the equivalence
+>   table in [`src/utils/vulkan/README.md`](../../src/utils/vulkan/README.md) (line 44 on).
 
-- VK-01: the `makePass` lambda, [`PostProcessManager_Passes.cpp:19-27`](../../src/renderer/PostProcessManager/PostProcessManager_Passes.cpp).
-  Compare with the shadow pass dependency at 140-148 in the same file.
-- VK-03: [`BloomPyramidPass.cpp:48-57`](../../src/renderer/Passes/BloomPyramidPass.cpp). `ColorPassDesc` has a
-  `dependencies` field: [`RenderPass.h:51-58`](../../src/utils/vulkan/RenderPass.h). `subpass_dependency` is at
-  line 61.
-- VK-04: [`Barrier.h:127, 151, 153`](../../src/utils/vulkan/Barrier.h), the `VKX_SAME_BIT` list at 64-74, the
-  tests at [`test_vulkan_Barrier.cpp:63-77`](../../tests/utils/test_vulkan_Barrier.cpp), and the equivalence
-  table in [`src/utils/vulkan/README.md`](../../src/utils/vulkan/README.md) (line 44 on).
+> [!hint]- Hint 2: the approach
+>
+> A dependency or barrier orders *everything earlier in submission order on the queue* before what follows. That
+> includes the previous frame's command buffer. So you do not need a second copy of the image; you need the
+> existing dependency to name the stage the previous frame read in.
+>
+> 1. **VK-01.** The previous frame read the shared images in the fragment shader. Add that stage to the *source*
+>    side of `makePass`'s dependency. The source access can stay 0: nothing has to be flushed after a read, the
+>    read only has to be over.
+> 2. **VK-03.** Same idea, twice. The level pass needs "earlier fragment reads and colour writes finish first".
+>    The over pass loads and blends, so its destination access needs read and write.
+> 3. **VK-04.** Add the read bit to the destination access of the three rows. Add the matching "same bit"
+>    assertion. Then run the tests, watch two fail, and change them to the new masks.
+> 4. Run validation after each of the three steps, not once at the end. You want to see which change removes
+>    which message.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The hard part is seeing that source and destination stages must differ in `makePass`:
+>
+> ```cpp
+> // What this pass does first: colour output (and early depth tests if it has depth).
+> const VkPipelineStageFlags dstStages =
+>     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
+>     (hasDepth ? static_cast<VkPipelineStageFlags>(VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT) : 0u);
+> // What must be finished before that: earlier writes at the same stages, AND earlier fragment-shader reads.
+> // The reads are the previous frame sampling this (shared) image. srcAccess stays 0: an execution
+> // dependency is all a write-after-read needs.
+> const VkPipelineStageFlags srcStages = dstStages | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: AMD
+> "Your frames work on a desktop GPU. Why might the same code flicker on a tile-based GPU that defers a pass?" Only reading the hazard messages yourself teaches what submission order does and does not promise.
 
-A dependency or barrier orders *everything earlier in submission order on the queue* before what follows. That
-includes the previous frame's command buffer. So you do not need a second copy of the image; you need the
-existing dependency to name the stage the previous frame read in.
-
-1. **VK-01.** The previous frame read the shared images in the fragment shader. Add that stage to the *source*
-   side of `makePass`'s dependency. The source access can stay 0: nothing has to be flushed after a read, the
-   read only has to be over.
-2. **VK-03.** Same idea, twice. The level pass needs "earlier fragment reads and colour writes finish first".
-   The over pass loads and blends, so its destination access needs read and write.
-3. **VK-04.** Add the read bit to the destination access of the three rows. Add the matching "same bit"
-   assertion. Then run the tests, watch two fail, and change them to the new masks.
-4. Run validation after each of the three steps, not once at the end. You want to see which change removes
-   which message.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The hard part is seeing that source and destination stages must differ in `makePass`:
-
-```cpp
-// What this pass does first: colour output (and early depth tests if it has depth).
-const VkPipelineStageFlags dstStages =
-    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT |
-    (hasDepth ? static_cast<VkPipelineStageFlags>(VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT) : 0u);
-// What must be finished before that: earlier writes at the same stages, AND earlier fragment-shader reads.
-// The reads are the previous frame sampling this (shared) image. srcAccess stays 0: an execution
-// dependency is all a write-after-read needs.
-const VkPipelineStageFlags srcStages = dstStages | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. It uses only names that exist today (`vkx::subpass_dependency`, `ColorPassDesc`,
-`detail::masks`).
-
-**VK-01** (`PostProcessManager_Passes.cpp`, inside `makePass`). Hint 3 gives the two stage masks; the rest is:
-
-```cpp
-const std::array<VkSubpassDependency, 1> deps = {vkx::subpass_dependency(
-    VK_SUBPASS_EXTERNAL, 0, srcStages, dstStages, 0,
-    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
-        (hasDepth ? static_cast<VkAccessFlags>(VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) : 0u))};
-```
-
-Reason: `makePass` also builds the composite pass. Its source still contains `COLOR_ATTACHMENT_OUTPUT`, so the
-swapchain image's layout change still waits for the acquire semaphore (task 08 relies on that).
-
-**VK-03** (`BloomPyramidPass.cpp`, in `init`, add `#include <array>` if missing):
-
-```cpp
-// Both passes: earlier fragment reads (this frame's blur taps, last frame's combine) and earlier colour
-// writes must finish before this pass writes. The over pass also READS the target (LOAD + blend).
-const std::array<VkSubpassDependency, 1> dep = {vkx::subpass_dependency(
-    VK_SUBPASS_EXTERNAL, 0,
-    VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-    VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-    VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT)};
-
-vkx::ColorPassDesc level;
-level.color        = {.format = kFormat};
-level.dependencies = dep;  // copied by the builder, so a local array is fine
-m_levelPass        = vkx::make_color_pass(device, level);
-
-vkx::ColorPassDesc over;
-over.color        = {.format  = kFormat,
-                     .load    = VK_ATTACHMENT_LOAD_OP_LOAD,
-                     .initial = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                     .final   = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
-over.dependencies = dep;
-m_overPass        = vkx::make_color_pass(device, over);
-```
-
-Reason for one shared `dep`: the level pass does not read its target, but asking for the read bit as well costs
-nothing and keeps one definition.
-
-**VK-04** (`Barrier.h`):
-
-```cpp
-VKX_SAME_BIT(VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);  // with the others
-
-// in namespace detail, above kTable:
-constexpr VkAccessFlags2 COLOR_RW =
-    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-
-// the three rows (comments above each row stay as they are):
-{READ_L, COLOR_L, masks(FRAG, VK_ACCESS_2_SHADER_READ_BIT, COLOR, COLOR_RW)},
-{XDST_L, COLOR_L, masks(XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, COLOR, COLOR_RW)},
-{XSRC_L, COLOR_L, masks(XFER, VK_ACCESS_2_TRANSFER_READ_BIT, COLOR, COLOR_RW)},
-```
-
-Reason: the forward passes that follow (`Rain`, `SprayDraw`, `Glass`, `WindshieldRain`) use `LOAD_OP_LOAD` and
-blend. The copy that came before wrote the image in the transfer stage. The barrier is the only thing that
-links the two, because the forward dependency's source stages do not name `TRANSFER`.
-
-**Tests** (`tests/utils/test_vulkan_Barrier.cpp`, the two `dstAccess` checks near lines 69 and 77):
-
-```cpp
-STATIC_REQUIRE(c.dstAccess ==
-               (VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT));
-```
-
-Change the test title too: it says the rows "keep their exact masks", which is no longer true. Update the
-equivalence table in `src/utils/vulkan/README.md` in the same commit.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. It uses only names that exist today (`vkx::subpass_dependency`, `ColorPassDesc`,
+> `detail::masks`).
+>
+> **VK-01** (`PostProcessManager_Passes.cpp`, inside `makePass`). Hint 3 gives the two stage masks; the rest is:
+>
+> ```cpp
+> const std::array<VkSubpassDependency, 1> deps = {vkx::subpass_dependency(
+>     VK_SUBPASS_EXTERNAL, 0, srcStages, dstStages, 0,
+>     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+>         (hasDepth ? static_cast<VkAccessFlags>(VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) : 0u))};
+> ```
+>
+> Reason: `makePass` also builds the composite pass. Its source still contains `COLOR_ATTACHMENT_OUTPUT`, so the
+> swapchain image's layout change still waits for the acquire semaphore (task 08 relies on that).
+>
+> **VK-03** (`BloomPyramidPass.cpp`, in `init`, add `#include <array>` if missing):
+>
+> ```cpp
+> // Both passes: earlier fragment reads (this frame's blur taps, last frame's combine) and earlier colour
+> // writes must finish before this pass writes. The over pass also READS the target (LOAD + blend).
+> const std::array<VkSubpassDependency, 1> dep = {vkx::subpass_dependency(
+>     VK_SUBPASS_EXTERNAL, 0,
+>     VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+>     VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+>     VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+>     VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT)};
+>
+> vkx::ColorPassDesc level;
+> level.color        = {.format = kFormat};
+> level.dependencies = dep;  // copied by the builder, so a local array is fine
+> m_levelPass        = vkx::make_color_pass(device, level);
+>
+> vkx::ColorPassDesc over;
+> over.color        = {.format  = kFormat,
+>                      .load    = VK_ATTACHMENT_LOAD_OP_LOAD,
+>                      .initial = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+>                      .final   = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
+> over.dependencies = dep;
+> m_overPass        = vkx::make_color_pass(device, over);
+> ```
+>
+> Reason for one shared `dep`: the level pass does not read its target, but asking for the read bit as well costs
+> nothing and keeps one definition.
+>
+> **VK-04** (`Barrier.h`):
+>
+> ```cpp
+> VKX_SAME_BIT(VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);  // with the others
+>
+> // in namespace detail, above kTable:
+> constexpr VkAccessFlags2 COLOR_RW =
+>     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+>
+> // the three rows (comments above each row stay as they are):
+> {READ_L, COLOR_L, masks(FRAG, VK_ACCESS_2_SHADER_READ_BIT, COLOR, COLOR_RW)},
+> {XDST_L, COLOR_L, masks(XFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, COLOR, COLOR_RW)},
+> {XSRC_L, COLOR_L, masks(XFER, VK_ACCESS_2_TRANSFER_READ_BIT, COLOR, COLOR_RW)},
+> ```
+>
+> Reason: the forward passes that follow (`Rain`, `SprayDraw`, `Glass`, `WindshieldRain`) use `LOAD_OP_LOAD` and
+> blend. The copy that came before wrote the image in the transfer stage. The barrier is the only thing that
+> links the two, because the forward dependency's source stages do not name `TRANSFER`.
+>
+> **Tests** (`tests/utils/test_vulkan_Barrier.cpp`, the two `dstAccess` checks near lines 69 and 77):
+>
+> ```cpp
+> STATIC_REQUIRE(c.dstAccess ==
+>                (VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT));
+> ```
+>
+> Change the test title too: it says the rows "keep their exact masks", which is no longer true. Update the
+> equivalence table in `src/utils/vulkan/README.md` in the same commit.
 
 ## Alternatives and trade-offs
 
@@ -256,8 +264,12 @@ change**: the validation log is the test, read before and after each step. See
   that are not about images.
 - `Img::Ao` is only written in debug builds (release keeps it primed white). Test both builds.
 
+> [!question] Interview nugget: Google, Datadog
+> "Waiting costs overlap; per-frame copies cost memory. How would you decide with numbers?" Your own task 01 timings answer this; a generated fix comes with no numbers.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan guide: synchronization](https://docs.vulkan.org/guide/latest/synchronization.html), [Synchronization Examples](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples), [vkCmdPipelineBarrier2](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdPipelineBarrier2.html), [VkImageLayout](https://docs.vulkan.org/refpages/latest/refpages/source/VkImageLayout.html)
 - Audit: [VK-01](../../docs/audit/vulkan-and-gpu/README.md#1-cross-frame-write-after-read-race-on-single-buffered-post-process-images),
   [VK-03](../../docs/audit/vulkan-and-gpu/README.md#3-bloom-pyramid-pass-omits-subpass-dependencies-and-races-itself),
   [VK-04](../../docs/audit/vulkan-and-gpu/README.md#4-barriers-into-color-attachment-omit-read-access-before-blended-passes)
@@ -274,3 +286,10 @@ change**: the validation log is the test, read before and after each step. See
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

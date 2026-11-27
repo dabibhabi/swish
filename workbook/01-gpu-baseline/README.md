@@ -7,6 +7,18 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+**Subtask:** [01a Colored logs](../01a-patterns-colored-logs/README.md): color the `[GpuProfiler]` and other log lines so you can tell them apart while measuring.
+
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/GpuProfiler/GpuProfiler.cpp:89-113` and find the line that turns query ticks into milliseconds.
+> - [ ] **Measure:** write down the `[GpuProfiler]` startup line, window size, SSAA scale, camera, time of day and spawn.
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** a fair per-pass number (median and p95 over N frames), plus the two VK-30 fixes.
+> - [ ] **Done-check:** `tasks/perf-todo.md` has ms per pass at rain 0 and 1.0 on both machines; two runs agree within 5 percent.
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Before you make the renderer faster or add rain effects, you need to know what each step of a frame costs today.
@@ -94,174 +106,172 @@ Splitting `Geometry` into shadow and G-buffer is optional. If you skip it, say s
 5. A tile-based GPU (Apple Silicon) may run fragment work for a pass later than its commands appear in the
    command buffer. What does "pass i costs ts[i+1] - ts[i]" mean then?
 
+> [!question] Interview nugget: NVIDIA, AMD
+> "You write a timestamp after each pass. On a tile-based GPU, what work does `ts[i+1] - ts[i]` really bracket, and what does `timestampPeriod` convert?" You can answer only if you saw your own per-pass numbers disagree with what you expected.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - Arithmetic and its tests: `TimestampMath.h:40-43` and `tests/utils/test_renderer_TimestampMath.cpp`.
+> - The not-ready path: `GpuProfiler.cpp:89-101` against `GpuProfiler.cpp:76-82`.
+> - Where samples arrive once per frame: `GpuProfiler::collect`, the loop at `GpuProfiler.cpp:106-109`.
+> - Where a button could go: `draw_render_tools` in `DebugUI.cpp:479`, and `RenderToolsView` in `DebugUI.h:56`.
+> - The audit text: VK-30 in [docs/audit/vulkan-and-gpu/README.md](../../docs/audit/vulkan-and-gpu/README.md).
+> - Fixed conditions: the env vars listed at the top of `scripts/arch/snap.sh` (`SWISH_SPAWN`, `SWISH_CAMERA`,
+>   `SWISH_TOD`). `R` cycles rain 0 / 0.35 / 1.0.
 
-- Arithmetic and its tests: `TimestampMath.h:40-43` and `tests/utils/test_renderer_TimestampMath.cpp`.
-- The not-ready path: `GpuProfiler.cpp:89-101` against `GpuProfiler.cpp:76-82`.
-- Where samples arrive once per frame: `GpuProfiler::collect`, the loop at `GpuProfiler.cpp:106-109`.
-- Where a button could go: `draw_render_tools` in `DebugUI.cpp:479`, and `RenderToolsView` in `DebugUI.h:56`.
-- The audit text: VK-30 in [docs/audit/vulkan-and-gpu/README.md](../../docs/audit/vulkan-and-gpu/README.md).
-- Fixed conditions: the env vars listed at the top of `scripts/arch/snap.sh` (`SWISH_SPAWN`, `SWISH_CAMERA`,
-  `SWISH_TOD`). `R` cycles rain 0 / 0.35 / 1.0.
+> [!hint]- Hint 2: the approach
+>
+> Work in this order.
+>
+> 1. **Arithmetic bug.** A span that is "negative by one tick" wraps to a huge number. Treat any span above half
+>    the counter range as zero. Write the failing test first.
+> 2. **Not-ready bug.** When `collect` returns early on `VK_NOT_READY`, the same slot is reset a moment later by
+>    `on_record_begin`. Either wait for the result (the fence is already signalled, so the wait is short) or do
+>    not record into a slot that is still pending. Pick one.
+> 3. **Capture.** Keep the smoothed display as it is. Add a second path: when a capture is armed, push each
+>    frame's `ms` vector into a buffer. After N frames, sort each pass's column, take the middle value and the
+>    95th percentile, and print rows. Put the pure part (median of a vector) in `TimestampMath.h` so it has a test.
+> 4. **Trigger.** One more action callback in `RenderToolsView` and a button, following the two that exist.
+> 5. **Protocol.** Park the car (do not drive: the scene changes), fix camera and time of day with the env vars,
+>    wait until the image is steady (TAA history, auto-exposure, rain wetness ramp), then capture. Repeat once.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The half-range clamp, in `TimestampMath.h`. This is the audit's suggested fix; check it against the existing
+> wraparound tests, which must still pass.
+>
+> ```cpp
+> // A span above half the counter range is a small negative difference (end written just before begin), not a real
+> // wrap: report 0 instead of ~2^validBits ticks.
+> constexpr u64 elapsed_ticks(u64 begin, u64 end, u32 validBits) {
+>     const u64 m = valid_mask(validBits);
+>     if (m == 0) return 0;
+>     const u64 d    = ((end & m) - (begin & m)) & m;
+>     const u64 half = validBits >= 64 ? (u64{1} << 63) : (u64{1} << (validBits - 1));
+>     return d >= half ? 0 : d;
+> }
+> ```
+>
+> And the new test:
+>
+> ```cpp
+> TEST_CASE("elapsed_ticks clamps a one-tick negative span to zero", "[gpuprof]") {
+>     REQUIRE(gp::elapsed_ticks(1000, 999, 64) == 0);
+>     REQUIRE(gp::elapsed_ticks(1000, 999, 36) == 0);
+>     REQUIRE(gp::elapsed_ticks((u64{1} << 36) - 10, 20, 36) == 30);  // a real wrap still works
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Hudson River Trading, Jump
+> "You have 300 frame times and one is a 1e9 spike. What are the mean and the median, and how do you get the median in O(n) without a full sort?" Paste the solution and you skip learning why `nth_element` reorders its input.
 
-Work in this order.
-
-1. **Arithmetic bug.** A span that is "negative by one tick" wraps to a huge number. Treat any span above half
-   the counter range as zero. Write the failing test first.
-2. **Not-ready bug.** When `collect` returns early on `VK_NOT_READY`, the same slot is reset a moment later by
-   `on_record_begin`. Either wait for the result (the fence is already signalled, so the wait is short) or do
-   not record into a slot that is still pending. Pick one.
-3. **Capture.** Keep the smoothed display as it is. Add a second path: when a capture is armed, push each
-   frame's `ms` vector into a buffer. After N frames, sort each pass's column, take the middle value and the
-   95th percentile, and print rows. Put the pure part (median of a vector) in `TimestampMath.h` so it has a test.
-4. **Trigger.** One more action callback in `RenderToolsView` and a button, following the two that exist.
-5. **Protocol.** Park the car (do not drive: the scene changes), fix camera and time of day with the env vars,
-   wait until the image is steady (TAA history, auto-exposure, rain wetness ramp), then capture. Repeat once.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The half-range clamp, in `TimestampMath.h`. This is the audit's suggested fix; check it against the existing
-wraparound tests, which must still pass.
-
-```cpp
-// A span above half the counter range is a small negative difference (end written just before begin), not a real
-// wrap: report 0 instead of ~2^validBits ticks.
-constexpr u64 elapsed_ticks(u64 begin, u64 end, u32 validBits) {
-    const u64 m = valid_mask(validBits);
-    if (m == 0) return 0;
-    const u64 d    = ((end & m) - (begin & m)) & m;
-    const u64 half = validBits >= 64 ? (u64{1} << 63) : (u64{1} << (validBits - 1));
-    return d >= half ? 0 : d;
-}
-```
-
-And the new test:
-
-```cpp
-TEST_CASE("elapsed_ticks clamps a one-tick negative span to zero", "[gpuprof]") {
-    REQUIRE(gp::elapsed_ticks(1000, 999, 64) == 0);
-    REQUIRE(gp::elapsed_ticks(1000, 999, 36) == 0);
-    REQUIRE(gp::elapsed_ticks((u64{1} << 36) - 10, 20, 36) == 30);  // a real wrap still works
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Written from reading the code, not compiled and never run. Names of new members are mine; nothing here exists yet.
-
-**1. Pure helper** in `src/renderer/GpuProfiler/TimestampMath.h` (plus the `elapsed_ticks` fix from Hint 3):
-
-```cpp
-#include <algorithm>
-
-// q in [0,1]: 0.5 = median, 0.95 = p95. Takes a copy because nth_element reorders. Empty input gives 0.
-inline float quantile_ms(std::vector<float> samples, float q) {
-    if (samples.empty()) return 0.0f;
-    const usize k = std::min(samples.size() - 1, static_cast<usize>(q * static_cast<float>(samples.size())));
-    std::nth_element(samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(k), samples.end());
-    return samples[k];
-}
-```
-
-Reason: `nth_element` is O(n) and already in the standard library. No histogram class is needed for 300 samples.
-
-**2. Capture state** in `GpuProfiler.h`, inside the class (the file is already inside `#ifdef SWISH_DEBUG_UI`):
-
-```cpp
-public:
-    // Arm a capture of `frames` read-backs. When it completes, one Markdown row per pass goes to stdout.
-    void start_capture(u32 frames) {
-        m_capLeft = frames;
-        m_cap.assign(m_passCount + 1, {});  // last column is the frame total
-    }
-    bool capturing() const { return m_capLeft > 0; }
-
-private:
-    void finish_capture() const;
-    std::vector<std::vector<float>> m_cap;  // [pass][sample]
-    u32                             m_capLeft = 0;
-```
-
-**3. In `GpuProfiler::collect`**, after `m_snap.totalMs` is set (`GpuProfiler.cpp:110`):
-
-```cpp
-    if (m_capLeft > 0) {
-        for (u32 i = 0; i < m_passCount; ++i) m_cap[i].push_back(ms[i]);
-        m_cap[m_passCount].push_back(m_snap.totalMs);
-        if (--m_capLeft == 0) finish_capture();
-    }
-```
-
-and the not-ready fix on the `vkGetQueryPoolResults` call (`GpuProfiler.cpp:97-98`):
-
-```cpp
-                                             VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-```
-
-Reason: the slot's fence has been waited, so every query in the slice has been written or is about to be. The
-wait is bounded and removes the "read later, but the slot is reset first" hole. The `VK_NOT_READY` branch can
-then go. The other option (skip recording while `m_pending[slot]`) keeps the no-stall promise but drops frames
-from the capture, which biases a median. Check on MoltenVK that the wait never hangs when a frame was recorded
-but not submitted (an early-out between record and submit); if it can, use the skip option instead.
-
-**4. `finish_capture`** in `GpuProfiler.cpp`:
-
-```cpp
-void GpuProfiler::finish_capture() const {
-    std::printf("| Pass | median ms | p95 ms |\n|---|---|---|\n");
-    for (u32 i = 0; i <= m_passCount; ++i) {
-        const char* name = i < m_passCount ? m_snap.names[i].c_str() : "Total";
-        std::printf("| %s | %.3f | %.3f |\n", name, gpuprof::quantile_ms(m_cap[i], 0.5f),
-                    gpuprof::quantile_ms(m_cap[i], 0.95f));
-    }
-    std::fflush(stdout);
-}
-```
-
-Reason: stdout as Markdown means paste, not retype. `dump` functions in `DebugUI.cpp` already print to stdout
-the same way (see the `std::printf` block ending at `DebugUI.cpp:475`).
-
-**5. The button.** Add `std::function<void()> startGpuCapture;` to `RenderToolsView` (`DebugUI.h:56-64`), set it
-next to the other two where the view is filled (`Renderer.cpp:111-116` block), and in `draw_render_tools` after
-the table:
-
-```cpp
-            if (t.startGpuCapture && ImGui::Button("Capture 300 frames to stdout")) t.startGpuCapture();
-```
-
-The Renderer side is `rt.startGpuCapture = [this] { m_gpuProfiler.start_capture(300); };`.
-
-**6. Test** in `tests/utils/test_renderer_TimestampMath.cpp`:
-
-```cpp
-TEST_CASE("quantile_ms: median and p95 ignore one huge spike", "[gpuprof]") {
-    std::vector<float> s(99, 1.0f);
-    s.push_back(1.0e9f);
-    REQUIRE(gp::quantile_ms(s, 0.5f) == 1.0f);
-    REQUIRE(gp::quantile_ms(s, 0.95f) == 1.0f);
-    REQUIRE(gp::quantile_ms({}, 0.5f) == 0.0f);
-}
-```
-
-**7. Protocol** (write this above the table in `tasks/perf-todo.md`):
-
-- Build: `make debug`. Record swapchain extent and SSAA scale.
-- Same start every run: `SWISH_SPAWN`, `SWISH_CAMERA=chase`, `SWISH_TOD=2` (noon) and once more at `5` (midnight).
-- Do not touch the controls. Wait 20 s so TAA, auto-exposure and wetness settle. Then capture 300 frames.
-- Press `R` to reach rain 1.0, wait 20 s again, capture again.
-- Run the whole thing twice. If the two medians differ by more than 5 percent, find out why before recording.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Written from reading the code, not compiled and never run. Names of new members are mine; nothing here exists yet.
+>
+> **1. Pure helper** in `src/renderer/GpuProfiler/TimestampMath.h` (plus the `elapsed_ticks` fix from Hint 3):
+>
+> ```cpp
+> #include <algorithm>
+>
+> // q in [0,1]: 0.5 = median, 0.95 = p95. Takes a copy because nth_element reorders. Empty input gives 0.
+> inline float quantile_ms(std::vector<float> samples, float q) {
+>     if (samples.empty()) return 0.0f;
+>     const usize k = std::min(samples.size() - 1, static_cast<usize>(q * static_cast<float>(samples.size())));
+>     std::nth_element(samples.begin(), samples.begin() + static_cast<std::ptrdiff_t>(k), samples.end());
+>     return samples[k];
+> }
+> ```
+>
+> Reason: `nth_element` is O(n) and already in the standard library. No histogram class is needed for 300 samples.
+>
+> **2. Capture state** in `GpuProfiler.h`, inside the class (the file is already inside `#ifdef SWISH_DEBUG_UI`):
+>
+> ```cpp
+> public:
+>     // Arm a capture of `frames` read-backs. When it completes, one Markdown row per pass goes to stdout.
+>     void start_capture(u32 frames) {
+>         m_capLeft = frames;
+>         m_cap.assign(m_passCount + 1, {});  // last column is the frame total
+>     }
+>     bool capturing() const { return m_capLeft > 0; }
+>
+> private:
+>     void finish_capture() const;
+>     std::vector<std::vector<float>> m_cap;  // [pass][sample]
+>     u32                             m_capLeft = 0;
+> ```
+>
+> **3. In `GpuProfiler::collect`**, after `m_snap.totalMs` is set (`GpuProfiler.cpp:110`):
+>
+> ```cpp
+>     if (m_capLeft > 0) {
+>         for (u32 i = 0; i < m_passCount; ++i) m_cap[i].push_back(ms[i]);
+>         m_cap[m_passCount].push_back(m_snap.totalMs);
+>         if (--m_capLeft == 0) finish_capture();
+>     }
+> ```
+>
+> and the not-ready fix on the `vkGetQueryPoolResults` call (`GpuProfiler.cpp:97-98`):
+>
+> ```cpp
+>                                              VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+> ```
+>
+> Reason: the slot's fence has been waited, so every query in the slice has been written or is about to be. The
+> wait is bounded and removes the "read later, but the slot is reset first" hole. The `VK_NOT_READY` branch can
+> then go. The other option (skip recording while `m_pending[slot]`) keeps the no-stall promise but drops frames
+> from the capture, which biases a median. Check on MoltenVK that the wait never hangs when a frame was recorded
+> but not submitted (an early-out between record and submit); if it can, use the skip option instead.
+>
+> **4. `finish_capture`** in `GpuProfiler.cpp`:
+>
+> ```cpp
+> void GpuProfiler::finish_capture() const {
+>     std::printf("| Pass | median ms | p95 ms |\n|---|---|---|\n");
+>     for (u32 i = 0; i <= m_passCount; ++i) {
+>         const char* name = i < m_passCount ? m_snap.names[i].c_str() : "Total";
+>         std::printf("| %s | %.3f | %.3f |\n", name, gpuprof::quantile_ms(m_cap[i], 0.5f),
+>                     gpuprof::quantile_ms(m_cap[i], 0.95f));
+>     }
+>     std::fflush(stdout);
+> }
+> ```
+>
+> Reason: stdout as Markdown means paste, not retype. `dump` functions in `DebugUI.cpp` already print to stdout
+> the same way (see the `std::printf` block ending at `DebugUI.cpp:475`).
+>
+> **5. The button.** Add `std::function<void()> startGpuCapture;` to `RenderToolsView` (`DebugUI.h:56-64`), set it
+> next to the other two where the view is filled (`Renderer.cpp:111-116` block), and in `draw_render_tools` after
+> the table:
+>
+> ```cpp
+>             if (t.startGpuCapture && ImGui::Button("Capture 300 frames to stdout")) t.startGpuCapture();
+> ```
+>
+> The Renderer side is `rt.startGpuCapture = [this] { m_gpuProfiler.start_capture(300); };`.
+>
+> **6. Test** in `tests/utils/test_renderer_TimestampMath.cpp`:
+>
+> ```cpp
+> TEST_CASE("quantile_ms: median and p95 ignore one huge spike", "[gpuprof]") {
+>     std::vector<float> s(99, 1.0f);
+>     s.push_back(1.0e9f);
+>     REQUIRE(gp::quantile_ms(s, 0.5f) == 1.0f);
+>     REQUIRE(gp::quantile_ms(s, 0.95f) == 1.0f);
+>     REQUIRE(gp::quantile_ms({}, 0.5f) == 0.0f);
+> }
+> ```
+>
+> **7. Protocol** (write this above the table in `tasks/perf-todo.md`):
+>
+> - Build: `make debug`. Record swapchain extent and SSAA scale.
+> - Same start every run: `SWISH_SPAWN`, `SWISH_CAMERA=chase`, `SWISH_TOD=2` (noon) and once more at `5` (midnight).
+> - Do not touch the controls. Wait 20 s so TAA, auto-exposure and wetness settle. Then capture 300 frames.
+> - Press `R` to reach rain 1.0, wait 20 s again, capture again.
+> - Run the whole thing twice. If the two medians differ by more than 5 percent, find out why before recording.
 
 ## Alternatives and trade-offs
 
@@ -298,8 +308,12 @@ idea as `Barrier.h`'s `barrier_masks()` and `Descriptors.h`'s `pool_size_list()`
   boundaries bracket it".
 - Laptop on battery or hot. The GPU clock changes. Plug in and let the fan settle.
 
+> [!question] Interview nugget: Tower Research, Optiver
+> "Two runs of the same benchmark differ by 8 percent. Name four things you pin down before you trust either number." Your own protocol from step 4 is the answer; a generated one gives you the list without the reasons.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan spec: queries](https://docs.vulkan.org/spec/latest/chapters/queries.html), [vkCmdWriteTimestamp2](https://docs.vulkan.org/refpages/latest/refpages/source/vkCmdWriteTimestamp2.html), [vkGetQueryPoolResults](https://docs.vulkan.org/refpages/latest/refpages/source/vkGetQueryPoolResults.html), [std::nth_element](https://en.cppreference.com/w/cpp/algorithm/nth_element)
 - Vulkan specification, chapter "Queries", section "Timestamp Queries": <https://docs.vulkan.org/spec/latest/chapters/queries.html>
 - `VkPhysicalDeviceLimits::timestampPeriod` and `VkQueueFamilyProperties::timestampValidBits` in the registry: <https://registry.khronos.org/vulkan/>
 - Audit VK-30: [docs/audit/vulkan-and-gpu/README.md](../../docs/audit/vulkan-and-gpu/README.md) (section 30)
@@ -310,3 +324,10 @@ idea as `Barrier.h`'s `barrier_masks()` and `Descriptors.h`'s `pool_size_list()`
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

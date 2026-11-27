@@ -27,6 +27,7 @@ open: 2
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
 >   - [[#2. Withdrawn duplicate of `BP-06`|CL-02]] Withdrawn: duplicate of `BP-06`
 >   - [[#3. Key toggles miss taps shorter than a frame (no `GLFW_STICKY_KEYS`)|CL-03]] Key toggles miss taps shorter than a frame (no `GLFW_STICKY_KEYS`)
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -215,3 +216,15 @@ void App::process_key_bindings() {
 ---
 
 > **Ruled out or already reported this round:** the negative `SWISH_TOD` / `T`-key wrap (`BP`); VP-02 (cockpit yaw wrap); VP-09 (FOV-kick baseline on camera switch); VP-11 (null window, diagonal free-fly speed); WC-04 (camera one frame behind the origin rebase); WC-06 (rebuild flash and free-fly reset); WC-10 (stale network ground and minimap caches on rebuild); WC-11 (Treadmill unused); DT-14, DT-15, DT-17 and DT-19 (lab rebuild, Reset, text-field keys, HUD `front()`); `SH` (TAA / velocity history across a rebase); and the documented B9 behaviour change (`G` can pick a clear-day sky while it rains). Checked and found correct: the minimize branch resets `last_frame_time`; the first frame's `dt` is about $0$ and the only `/dt` in this area is guarded by `std::max(dt, 1e-4f)`; GLFW synthesizes key releases on focus loss, and `DebugUI::focus_callback` releases I/J/K/L; `App` member order destroys `CorridorDriver` before the alignment it borrows; `SceneManager` only re-runs the callback, which uses `GeometryProducer::destroy_scene()` to clear every corridor segment before re-uploading; and `time_of_day_from_table()` rejects NaN and inverted EV ranges.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **Optiver** (`CL-03`): "Key toggles are polled once per frame, so short taps get lost at low fps. Polling or an event queue: what are the trade-offs, and how do you never miss an event?"
+> - [ ] **Tower Research** (`CL-03`): "At 20 fps, what is the worst-case latency from key press to reaction in a poll-per-frame loop? How would you measure it?"
+> - [ ] **Google** (`CL-01`): "A feature toggle is off, but 26 crossroads stay in the world. How would you test that a flag removes all of its effects?"
+>
+> Notes (optional):
+> -

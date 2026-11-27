@@ -37,6 +37,7 @@ open: 0
 >   - [[#VR-13 — Car paint reads matte|VR-13]] Car paint reads matte
 >   - [[#VR-14 — Car shadow is a black dithered blob with no contact grounding|VR-14]] Car shadow is a black dithered blob with no contact grounding
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -208,3 +209,16 @@ $$b_\text{needed} \approx \frac{2r}{N}\,\tan(90^\circ - \theta_\text{sun}) \appr
 ## Medium / Nice to Fix
 
 None filed yet.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **NVIDIA** (`VR-04`): "A road texture has no mipmaps and no anisotropic filtering. What artifacts appear at grazing angles, and what does each feature fix?"
+> - [ ] **AMD** (`VR-03`): "Shadow edges stair-step at low sun. Why does shadow-map texel density drop at grazing light angles, and what does each fix trade?"
+> - [ ] **Google** (`VR-09`): "Realism features are compiled out of release by a build flag. How do you stop debug and release from drifting apart?"
+> - [ ] **D. E. Shaw** (`VR-06`): "A 2100 K light makes the frame nearly monochrome. Why, and how do you turn a colour temperature into linear RGB?"
+>
+> Notes (optional):
+> -

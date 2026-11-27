@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `lighting.frag` at line 384 and read the roof loop; then find where `wetness` is used at 407-419
+> - [ ] **Measure:** rain 1.0 screenshots inside the tube and at the portal (chase and hood), plus open road at noon and midnight
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** one "is this point sheltered from rain?" test, used by the road, the streaks and the windshield
+> - [ ] **Done-check:** in the tube at rain 1.0, no streaks, a dry road a few metres in, and the windshield stays clear
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Drive into the Queens-Midtown Tunnel in the rain today and it keeps raining inside. Streaks fall through the
@@ -94,185 +104,183 @@ Stage 1, analytic volumes:
 4. The interior chunks are 25 m boxes side by side. A shifted test point leaves one box and lands in the
    next. What must your function do so there is no wet stripe at every chunk boundary?
 
+> [!question] Interview nugget: Jane Street, Google
+> "Two boxes share a face. Why does taking the max of their covers leave no seam, and what breaks with min?" Writing the boundary test yourself is what makes this a one-line answer.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - `roof_sky_visibility` in `SkyVisibility.h`, and its tests.
+> - `lighting.frag` 384-403 (the loop to copy the shape of), 407-419 and 457-461 (where wetness is used).
+> - `SceneParamsUniform::update` lines 38-39 and 55-63, and the matching rows at `lighting.frag` 65-87.
+> - `RainSystem::beginFrame` 62-69 (the two winds); `gunn_kinzer_speed` at `RainPhysics.h:28`; `rain.vert` 53, 65, 107.
+> - `FrameState` in `IRenderPass.h`, and `WindshieldRainPass::update` line 93.
+> - The forward block from task 06, which its page calls "a place to grow (ambient, later roofs)".
+> - Rain guide chapter 3, "A roof for the rain": the proposition, the listing, the decision box.
 
-- `roof_sky_visibility` in `SkyVisibility.h`, and its tests.
-- `lighting.frag` 384-403 (the loop to copy the shape of), 407-419 and 457-461 (where wetness is used).
-- `SceneParamsUniform::update` lines 38-39 and 55-63, and the matching rows at `lighting.frag` 65-87.
-- `RainSystem::beginFrame` 62-69 (the two winds); `gunn_kinzer_speed` at `RainPhysics.h:28`; `rain.vert` 53, 65, 107.
-- `FrameState` in `IRenderPass.h`, and `WindshieldRainPass::update` line 93.
-- The forward block from task 06, which its page calls "a place to grow (ambient, later roofs)".
-- Rain guide chapter 3, "A roof for the rain": the proposition, the listing, the decision box.
+> [!hint]- Hint 2: the approach
+>
+> Ask a different question of the same boxes. For rain only the footprint matters: shift the point upwind by
+> (roof height minus point height) times wind over fall speed, then ask whether the shifted point is under any
+> box. Take the maximum over the boxes, so neighbours form one roof. Soft edge of a metre, only at an open end.
+>
+> Two winds. Streaks exist now: gusting ground wind, each drop's own fall speed. Road wetness builds up over
+> minutes: mean wind, one typical fall speed (a 2 mm drop, 6.5 m/s). Neither uses the car-relative wind.
+>
+> Three consumers, cheapest first. The lighting shader has the boxes: add the function, two free lanes for the
+> drift, and a local wetness in the puddle, rut and film lines. The windshield is CPU only: compute "sky open
+> above the car" once per frame, publish it on the blackboard, scale the intensity the windshield receives. The
+> streaks need the boxes in a vertex shader: put them where every forward pass can read them.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The CPU function, built on what exists. A volume with a 1 m fade and a floor of 0 turns `roof_sky_visibility`
+> into the edge you want: 1 outside, 0 once you are a metre in, 0 everywhere in a closed room.
+>
+> ```cpp
+> // SkyVisibility.h (not compiled)
+> // How much of the rain a roof stops at `p`: 1 = fully sheltered, 0 = open sky.
+> // drift = horizontal wind / fall speed, world (x, z), dimensionless. GLSL copy: shaders/common/roof.glsl.
+> [[nodiscard]] inline float roof_cover(std::span<const RoofVolume> volumes, const glm::vec3& p, const glm::vec2& drift,
+>                                       float edgeWu) {
+>     float cover = 0.0f;
+>     for (const RoofVolume& v : volumes) {
+>         if (p.y > v.max.y) continue;                 // above this roof
+>         const float     rise = v.max.y - p.y;        // h_r - y
+>         const glm::vec3 q(p.x - drift.x * rise, 0.5f * (v.min.y + v.max.y), p.z - drift.y * rise);
+>         RoofVolume      edge = v;                    // same box, a rain-sized edge
+>         edge.fadeWu          = edgeWu;
+>         edge.floor           = 0.0f;
+>         cover = std::max(cover, 1.0f - roof_sky_visibility(edge, q));  // max: neighbours make one roof
+>     }
+>     return cover;  // q.y is mid-box, so only the footprint is tested
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: Hudson River Trading, Tower Research
+> "This loop runs for every pixel and every drop over 12 boxes. Estimate the cost. When does one texture lookup win?" Only your own pass timings from task 01 turn that into a number.
 
-Ask a different question of the same boxes. For rain only the footprint matters: shift the point upwind by
-(roof height minus point height) times wind over fall speed, then ask whether the shifted point is under any
-box. Take the maximum over the boxes, so neighbours form one roof. Soft edge of a metre, only at an open end.
-
-Two winds. Streaks exist now: gusting ground wind, each drop's own fall speed. Road wetness builds up over
-minutes: mean wind, one typical fall speed (a 2 mm drop, 6.5 m/s). Neither uses the car-relative wind.
-
-Three consumers, cheapest first. The lighting shader has the boxes: add the function, two free lanes for the
-drift, and a local wetness in the puddle, rut and film lines. The windshield is CPU only: compute "sky open
-above the car" once per frame, publish it on the blackboard, scale the intensity the windshield receives. The
-streaks need the boxes in a vertex shader: put them where every forward pass can read them.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The CPU function, built on what exists. A volume with a 1 m fade and a floor of 0 turns `roof_sky_visibility`
-into the edge you want: 1 outside, 0 once you are a metre in, 0 everywhere in a closed room.
-
-```cpp
-// SkyVisibility.h (not compiled)
-// How much of the rain a roof stops at `p`: 1 = fully sheltered, 0 = open sky.
-// drift = horizontal wind / fall speed, world (x, z), dimensionless. GLSL copy: shaders/common/roof.glsl.
-[[nodiscard]] inline float roof_cover(std::span<const RoofVolume> volumes, const glm::vec3& p, const glm::vec2& drift,
-                                      float edgeWu) {
-    float cover = 0.0f;
-    for (const RoofVolume& v : volumes) {
-        if (p.y > v.max.y) continue;                 // above this roof
-        const float     rise = v.max.y - p.y;        // h_r - y
-        const glm::vec3 q(p.x - drift.x * rise, 0.5f * (v.min.y + v.max.y), p.z - drift.y * rise);
-        RoofVolume      edge = v;                    // same box, a rain-sized edge
-        edge.fadeWu          = edgeWu;
-        edge.floor           = 0.0f;
-        cover = std::max(cover, 1.0f - roof_sky_visibility(edge, q));  // max: neighbours make one roof
-    }
-    return cover;  // q.y is mid-box, so only the footprint is tested
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-**1. CPU.** `roof_cover` from Hint 3. Tests with a box `min (0, 0, 0)`, `max (10 m, 5 m, 50 m)`, open at -Z
-(`openAxis = 4`), edge 1 m: `(5 m, 0, 25 m)` gives 1; `(5 m, 0, -5 m)` and `(5 m, 6 m, 25 m)` give 0. At
-`(5 m, 0, 0.5 m)` a drift of `(0, +0.5)` moves the test point to z = -2 m, so 0 (wind into the mouth wets the
-first 2.5 m); a drift of `(0, -0.5)` gives z = 3 m, so 1. Two closed boxes side by side give 1 on both sides
-of the shared face, with any drift.
-
-**2. Shared constants.** Move the base wind from `RainSystem.h` to `RainPhysics.h` as `kRainBaseWindX`,
-`kRainBaseWindZ` (WU/s over the ground), and add `kShelterDropDiaMm = 2.0f` (`gunn_kinzer_speed(2)` is 6.5 m/s).
-
-**3. Shared GLSL**, new file `shaders/common/roof.glsl`. The includer says where the rows live.
-
-```glsl
-// roof.glsl -- GLSL copy of util::light::roof_cover. Define first: ROOF_COUNT, ROOF_MIN(i), ROOF_MAX(i), ROOF_EDGE_WU.
-#ifndef SWISH_ROOF_GLSL
-#define SWISH_ROOF_GLSL
-float roofCover(vec3 P, vec2 drift) {  // 1 = sheltered, 0 = open sky; drift = wind / fall speed, world xz
-    float cover = 0.0;
-    for (int i = 0; i < ROOF_COUNT; ++i) {
-        vec3 lo = ROOF_MIN(i).xyz, hi = ROOF_MAX(i).xyz;
-        if (P.y > hi.y) continue;
-        vec2 q = P.xz - drift * (hi.y - P.y);                 // where the drop crossed roof height
-        if (q.x < lo.x || q.x > hi.x || q.y < lo.z || q.y > hi.z) continue;
-        float open = ROOF_MAX(i).w;                           // same codes as lighting.frag:392-398
-        float dx = min(q.x - lo.x, hi.x - q.x), dz = min(q.y - lo.z, hi.z - q.y);
-        float depthIn = open < -0.5 ? 1.0e9 : open < 1.0 ? dx : open > 3.5 ? q.y - lo.z : open > 2.5 ? min(dx, dz) : dz;
-        cover = max(cover, smoothstep(0.0, ROOF_EDGE_WU, depthIn));
-    }
-    return cover;
-}
-#endif
-```
-
-**4. Road wetness**, `lighting.frag`. After the UBO block (line 87):
-
-```glsl
-#define ROOF_COUNT       int(sp.roofCount.x)
-#define ROOF_MIN(i)      sp.roofMin[i]
-#define ROOF_MAX(i)      sp.roofMax[i]
-#define ROOF_EDGE_WU     sp.roofInfo[0].z                                   // soft edge (WU)
-#define SP_SHELTER_DAMP  sp.roofInfo[0].y                                   // wetness left under cover
-#define SP_RAIN_DRIFT    vec2(sp.skyZenithOvercast.w, sp.skyZenithClear.w)  // mean wind / fall speed
-#include "roof.glsl"
-```
-
-In `main`, lines 407-419 use a local value in place of `wetness`:
-
-```glsl
-    float skyOpen = 1.0 - roofCover(fragWorldPos, SP_RAIN_DRIFT);
-    float wetHere = wetness * mix(SP_SHELTER_DAMP, 1.0, skyOpen);   // tyres drag a little water in
-    float puddle  = puddleAmount(fragWorldPos.xz, SP_PUDDLE_COVERAGE, road) * smoothstep(0.05, 0.5, wetHere);
-    float rutWater = rut * SP_RUT_WATER * smoothstep(0.1, 0.6, wetHere) * wettable;
-    puddle         = max(puddle, rutWater);
-    float wetLocal = max(wetHere * wettable, puddle);
-```
-
-Add `&& skyOpen > 0.05` to the ripple test on line 458: rings need falling drops. Leave the uses of `wetness`
-on lines 362 and 686 alone; they describe the weather, not this spot. Pack in `SceneParamsUniform::update`:
-
-```cpp
-const float     fall  = gunn_kinzer_speed(kShelterDropDiaMm) * util::units::kWuPerMetre;  // WU/s
-const glm::vec2 drift = glm::vec2(kRainBaseWindX, kRainBaseWindZ) / fall;                 // dimensionless
-ubo.skyZenithOvercast = glm::vec4(p.skyZenithOvercast, drift.x);
-ubo.skyZenithClear    = glm::vec4(p.skyZenithClear, drift.y);
-// in the roof loop:
-ubo.roofInfo[i] = glm::vec4(v.floor, p.shelterDamp, util::units::m(p.shelterEdgeM), 0.0f);
-```
-
-Reading row 0 for two global values is a shortcut that saves a UBO row; with no roof `skyOpen` is 1 and they
-are unused. `lighting.frag` reads the zenith rows as `.rgb` only (lines 91-92), so `.w` is free.
-
-**5. Streaks.** The roofs go into the forward block of task 06, so splashes (task 16) and spray get them too.
-In `SceneTypes.h` append `Vec4 roofMin[kMaxRoofVolumes]` (w = soft edge, WU) and `roofMax` (w = open sides) to
-`ForwardLightsUBO`, use `count.y` for the number of roofs, and update the `static_assert`. Add
-`set_roofs(std::span<const util::light::RoofVolume>, float edgeWu)` to `CameraUniforms` in the style of
-`set_world_spot_lights` (`CameraUniforms.h:41`) and call it next to `m_sceneParams.update(...)` at
-[Renderer_Frame.cpp:156](../../src/renderer/Renderer/Renderer_Frame.cpp). Mirror the arrays in
-`forward_lights.glsl`. Then in `rain.vert` (a fourth UBO row after task 07's third):
-
-```glsl
-    vec4 shelter;      // new RainUBO row: xy = ground wind xz (WU/s, NOT car-relative)
-#define ROOF_COUNT   int(fwd.count.y)
-#define ROOF_MIN(i)  fwd.roofMin[i]
-#define ROOF_MAX(i)  fwd.roofMax[i]
-#define ROOF_EDGE_WU fwd.roofMin[0].w
-#include "roof.glsl"
-...
-    fragAlpha *= 1.0 - roofCover(worldPos, rain.shelter.xy / dropSpeed);   // each drop has its own fall speed
-```
-
-In `RainSystem::beginFrame` keep `gustWind` in a member and write it into `ubo.shelter` in both layer fills.
-
-**6. Windshield.** `FrameState` gets `float rainShelter = 1.0f;  // sky open above the car`. In
-`RainSystem::beginFrame`:
-
-```cpp
-const float     fall  = gunn_kinzer_speed(kShelterDropDiaMm) * util::units::kWuPerMetre;
-const glm::vec2 drift = glm::vec2(gustWind.x, gustWind.z) / fall;
-const std::span roofs(u.tune.labRoofs.data(), static_cast<size_t>(u.tune.labRoofCount));
-u.state.rainShelter = 1.0f - util::light::roof_cover(roofs, u.carPosition + Vec3(0.0f, util::units::m(1.2f), 0.0f),
-                                                     drift, util::units::m(u.tune.shelterEdgeM));
-```
-
-and `WindshieldRainPass::update` passes `u.state.rainIntensity * u.state.rainShelter` as the intensity. `u.tune`
-is the renderer's own `DebugParams` in both builds (`Renderer::tune()`); the comment at `IRenderPass.h:95` is stale.
-
-**7. Tunables**, `"wet"` group:
-
-```cpp
-TUNE_F(shelterDamp, "wet", "shelter_damp", 0.1f, 0.0f, 1.0f, "Wetness left under a roof", "%.2f", 2, NOPUSH, NOREL)
-TUNE_F(shelterEdgeM, "wet", "shelter_edge_m", 1.0f, 0.1f, 5.0f, "Roof rain edge (m)", "%.1f", 1, NOPUSH, NOREL)
-```
-
-**Stage 2, as a plan.** One `R16F` texture, 512 x 512 over about 128 m, holding top-surface height in WU,
-centred on the car and snapped to whole texels. Fill it on the CPU as chunks stream in, from
-`corridor_tunnel_roofs` and the deck footprints behind `corridor_bridges` (I read only that header), with a
-sampler from task 12's allocator. `roofCover` becomes the guide's two-lookup `skyOpen`; no call site changes.
-
-Unsure: whether `debug/` may include `renderer/RainSystem/RainPhysics.h` under the layering rules (it is std-only).
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> **1. CPU.** `roof_cover` from Hint 3. Tests with a box `min (0, 0, 0)`, `max (10 m, 5 m, 50 m)`, open at -Z
+> (`openAxis = 4`), edge 1 m: `(5 m, 0, 25 m)` gives 1; `(5 m, 0, -5 m)` and `(5 m, 6 m, 25 m)` give 0. At
+> `(5 m, 0, 0.5 m)` a drift of `(0, +0.5)` moves the test point to z = -2 m, so 0 (wind into the mouth wets the
+> first 2.5 m); a drift of `(0, -0.5)` gives z = 3 m, so 1. Two closed boxes side by side give 1 on both sides
+> of the shared face, with any drift.
+>
+> **2. Shared constants.** Move the base wind from `RainSystem.h` to `RainPhysics.h` as `kRainBaseWindX`,
+> `kRainBaseWindZ` (WU/s over the ground), and add `kShelterDropDiaMm = 2.0f` (`gunn_kinzer_speed(2)` is 6.5 m/s).
+>
+> **3. Shared GLSL**, new file `shaders/common/roof.glsl`. The includer says where the rows live.
+>
+> ```glsl
+> // roof.glsl -- GLSL copy of util::light::roof_cover. Define first: ROOF_COUNT, ROOF_MIN(i), ROOF_MAX(i), ROOF_EDGE_WU.
+> #ifndef SWISH_ROOF_GLSL
+> #define SWISH_ROOF_GLSL
+> float roofCover(vec3 P, vec2 drift) {  // 1 = sheltered, 0 = open sky; drift = wind / fall speed, world xz
+>     float cover = 0.0;
+>     for (int i = 0; i < ROOF_COUNT; ++i) {
+>         vec3 lo = ROOF_MIN(i).xyz, hi = ROOF_MAX(i).xyz;
+>         if (P.y > hi.y) continue;
+>         vec2 q = P.xz - drift * (hi.y - P.y);                 // where the drop crossed roof height
+>         if (q.x < lo.x || q.x > hi.x || q.y < lo.z || q.y > hi.z) continue;
+>         float open = ROOF_MAX(i).w;                           // same codes as lighting.frag:392-398
+>         float dx = min(q.x - lo.x, hi.x - q.x), dz = min(q.y - lo.z, hi.z - q.y);
+>         float depthIn = open < -0.5 ? 1.0e9 : open < 1.0 ? dx : open > 3.5 ? q.y - lo.z : open > 2.5 ? min(dx, dz) : dz;
+>         cover = max(cover, smoothstep(0.0, ROOF_EDGE_WU, depthIn));
+>     }
+>     return cover;
+> }
+> #endif
+> ```
+>
+> **4. Road wetness**, `lighting.frag`. After the UBO block (line 87):
+>
+> ```glsl
+> #define ROOF_COUNT       int(sp.roofCount.x)
+> #define ROOF_MIN(i)      sp.roofMin[i]
+> #define ROOF_MAX(i)      sp.roofMax[i]
+> #define ROOF_EDGE_WU     sp.roofInfo[0].z                                   // soft edge (WU)
+> #define SP_SHELTER_DAMP  sp.roofInfo[0].y                                   // wetness left under cover
+> #define SP_RAIN_DRIFT    vec2(sp.skyZenithOvercast.w, sp.skyZenithClear.w)  // mean wind / fall speed
+> #include "roof.glsl"
+> ```
+>
+> In `main`, lines 407-419 use a local value in place of `wetness`:
+>
+> ```glsl
+>     float skyOpen = 1.0 - roofCover(fragWorldPos, SP_RAIN_DRIFT);
+>     float wetHere = wetness * mix(SP_SHELTER_DAMP, 1.0, skyOpen);   // tyres drag a little water in
+>     float puddle  = puddleAmount(fragWorldPos.xz, SP_PUDDLE_COVERAGE, road) * smoothstep(0.05, 0.5, wetHere);
+>     float rutWater = rut * SP_RUT_WATER * smoothstep(0.1, 0.6, wetHere) * wettable;
+>     puddle         = max(puddle, rutWater);
+>     float wetLocal = max(wetHere * wettable, puddle);
+> ```
+>
+> Add `&& skyOpen > 0.05` to the ripple test on line 458: rings need falling drops. Leave the uses of `wetness`
+> on lines 362 and 686 alone; they describe the weather, not this spot. Pack in `SceneParamsUniform::update`:
+>
+> ```cpp
+> const float     fall  = gunn_kinzer_speed(kShelterDropDiaMm) * util::units::kWuPerMetre;  // WU/s
+> const glm::vec2 drift = glm::vec2(kRainBaseWindX, kRainBaseWindZ) / fall;                 // dimensionless
+> ubo.skyZenithOvercast = glm::vec4(p.skyZenithOvercast, drift.x);
+> ubo.skyZenithClear    = glm::vec4(p.skyZenithClear, drift.y);
+> // in the roof loop:
+> ubo.roofInfo[i] = glm::vec4(v.floor, p.shelterDamp, util::units::m(p.shelterEdgeM), 0.0f);
+> ```
+>
+> Reading row 0 for two global values is a shortcut that saves a UBO row; with no roof `skyOpen` is 1 and they
+> are unused. `lighting.frag` reads the zenith rows as `.rgb` only (lines 91-92), so `.w` is free.
+>
+> **5. Streaks.** The roofs go into the forward block of task 06, so splashes (task 16) and spray get them too.
+> In `SceneTypes.h` append `Vec4 roofMin[kMaxRoofVolumes]` (w = soft edge, WU) and `roofMax` (w = open sides) to
+> `ForwardLightsUBO`, use `count.y` for the number of roofs, and update the `static_assert`. Add
+> `set_roofs(std::span<const util::light::RoofVolume>, float edgeWu)` to `CameraUniforms` in the style of
+> `set_world_spot_lights` (`CameraUniforms.h:41`) and call it next to `m_sceneParams.update(...)` at
+> [Renderer_Frame.cpp:156](../../src/renderer/Renderer/Renderer_Frame.cpp). Mirror the arrays in
+> `forward_lights.glsl`. Then in `rain.vert` (a fourth UBO row after task 07's third):
+>
+> ```glsl
+>     vec4 shelter;      // new RainUBO row: xy = ground wind xz (WU/s, NOT car-relative)
+> #define ROOF_COUNT   int(fwd.count.y)
+> #define ROOF_MIN(i)  fwd.roofMin[i]
+> #define ROOF_MAX(i)  fwd.roofMax[i]
+> #define ROOF_EDGE_WU fwd.roofMin[0].w
+> #include "roof.glsl"
+> ...
+>     fragAlpha *= 1.0 - roofCover(worldPos, rain.shelter.xy / dropSpeed);   // each drop has its own fall speed
+> ```
+>
+> In `RainSystem::beginFrame` keep `gustWind` in a member and write it into `ubo.shelter` in both layer fills.
+>
+> **6. Windshield.** `FrameState` gets `float rainShelter = 1.0f;  // sky open above the car`. In
+> `RainSystem::beginFrame`:
+>
+> ```cpp
+> const float     fall  = gunn_kinzer_speed(kShelterDropDiaMm) * util::units::kWuPerMetre;
+> const glm::vec2 drift = glm::vec2(gustWind.x, gustWind.z) / fall;
+> const std::span roofs(u.tune.labRoofs.data(), static_cast<size_t>(u.tune.labRoofCount));
+> u.state.rainShelter = 1.0f - util::light::roof_cover(roofs, u.carPosition + Vec3(0.0f, util::units::m(1.2f), 0.0f),
+>                                                      drift, util::units::m(u.tune.shelterEdgeM));
+> ```
+>
+> and `WindshieldRainPass::update` passes `u.state.rainIntensity * u.state.rainShelter` as the intensity. `u.tune`
+> is the renderer's own `DebugParams` in both builds (`Renderer::tune()`); the comment at `IRenderPass.h:95` is stale.
+>
+> **7. Tunables**, `"wet"` group:
+>
+> ```cpp
+> TUNE_F(shelterDamp, "wet", "shelter_damp", 0.1f, 0.0f, 1.0f, "Wetness left under a roof", "%.2f", 2, NOPUSH, NOREL)
+> TUNE_F(shelterEdgeM, "wet", "shelter_edge_m", 1.0f, 0.1f, 5.0f, "Roof rain edge (m)", "%.1f", 1, NOPUSH, NOREL)
+> ```
+>
+> **Stage 2, as a plan.** One `R16F` texture, 512 x 512 over about 128 m, holding top-surface height in WU,
+> centred on the car and snapped to whole texels. Fill it on the CPU as chunks stream in, from
+> `corridor_tunnel_roofs` and the deck footprints behind `corridor_bridges` (I read only that header), with a
+> sampler from task 12's allocator. `roofCover` becomes the guide's two-lookup `skyOpen`; no call site changes.
+>
+> Unsure: whether `debug/` may include `renderer/RainSystem/RainPhysics.h` under the layering rules (it is std-only).
 
 ## Alternatives and trade-offs
 
@@ -307,6 +315,7 @@ from task 05: mean wind for the road, gust wind for the streaks. See
 
 ## Resources
 
+- **Fundamentals (read before any summary):** [guide: mapping data to shaders](https://docs.vulkan.org/guide/latest/mapping_data_to_shaders.html), [GLSL specification 4.60](https://registry.khronos.org/OpenGL/specs/gl/GLSLangSpec.4.60.pdf), [Giesen, A trip through the graphics pipeline](https://fgiesen.wordpress.com/2011/07/09/a-trip-through-the-graphics-pipeline-2011-index/), [std::span](https://en.cppreference.com/w/cpp/container/span)
 - Rain guide, chapter 3, "A roof for the rain" (the shelter proposition and its proof, the roof-test listing,
   the render-or-bake decision box): [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf), source
   [tex/s3.tex](../../docs/rain/guide/tex/s3.tex). Decision table: [guide README](../../docs/rain/guide/README.md), sections 5, 6.
@@ -318,3 +327,10 @@ from task 05: mean wind for the road, gust wind for the streaks. See
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

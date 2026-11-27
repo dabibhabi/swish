@@ -9,6 +9,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/SpraySystem/SpraySystem.h` at lines 35-36 and 90 and find how the wheel emitters reach the spray pass
+> - [ ] **Measure:** baseline shots 20 m behind task 22's second car (rain 1.0, noon and midnight, chase and cockpit) and the spray GPU times
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** the prototype only: spray from the car ahead wets your glass, the second car gets a plume, its headlights light the rain
+> - [ ] **Done-check:** `tests/test_spray_hit.cpp` passes, and at 20 m behind the glass beads faster than in open rain
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Driving behind a truck in the rain is driving through a second, dirtier rainstorm that the truck makes. Every
@@ -115,146 +125,144 @@ With traffic (after T1):
 5. An NPC stores "road piece, distance along it, lane", not a world position (roadmap A0). Where should the
    cone test be done so the origin rebase cannot break it?
 
+> [!question] Interview nugget: Google
+> "Each frame, pick the best 8 of 200 lights under a fixed budget without flicker. Which algorithm, what cost, and how do you stop churn?" You can name the trade-offs only if you watched your own ranking pop.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The emitter list: `SpraySystem.h` 35-36 and 90, `SpraySystem.cpp` `update`, `shaders/spray_sim.comp` (the line
+>   that picks a wheel from the particle index), `App.cpp` where the four emitters are built (388-411 before task 17).
+> - The glass: `windshield_wetness.frag` line 83, `WetnessPush` in `WindshieldRainPass.cpp` 36-48, and the upper
+>   bound you added in task 19.
+> - The lights: `SceneTypes.h` 128-160, `shaders/common/lights.glsl`, `CarLights.h`, and what task 06 built.
+> - Car poses: task 22's `EntityManager::get` and the car's position and forward accessors in `CarEntity.h`.
+> - The design: rain guide chapter 8, "Particles, or something cheaper at distance?" and "Spray on your glass".
+> - What traffic will give you: roadmap sections A0 and A1.
 
-- The emitter list: `SpraySystem.h` 35-36 and 90, `SpraySystem.cpp` `update`, `shaders/spray_sim.comp` (the line
-  that picks a wheel from the particle index), `App.cpp` where the four emitters are built (388-411 before task 17).
-- The glass: `windshield_wetness.frag` line 83, `WetnessPush` in `WindshieldRainPass.cpp` 36-48, and the upper
-  bound you added in task 19.
-- The lights: `SceneTypes.h` 128-160, `shaders/common/lights.glsl`, `CarLights.h`, and what task 06 built.
-- Car poses: task 22's `EntityManager::get` and the car's position and forward accessors in `CarEntity.h`.
-- The design: rain guide chapter 8, "Particles, or something cheaper at distance?" and "Spray on your glass".
-- What traffic will give you: roadmap sections A0 and A1.
+> [!hint]- Hint 2: the approach
+>
+> **Spray on glass.** Work in the lead car's frame. Take the vector from its rear to the player's windshield.
+> Its part along the car's backward axis is the distance behind; the rest is the distance off the axis. Inside
+> the cone, the airborne water $\eta\,\dot m$ is spread over the cone's cross-section at that distance, which
+> gives a flux in kg per m² per second. Divide by the flux of the heaviest rain and you have the spray in the
+> same unit as rain intensity. Add it to the intensity the wetness shader already uses. Sum over the cars ahead.
+>
+> **Tiers.** Give each car a tier from its distance to the camera, with two thresholds per boundary: a car
+> moves to the cheaper tier a little further out than it moves back. Cap the particle tier by count, nearest
+> first. Share one particle buffer by giving each particle an emitter index; the player keeps a fixed share.
+>
+> **Lights.** Rank NPC headlights by how much they can matter: distance, and whether the car faces the camera.
+> Give the best few a spot slot. The rest keep an emissive lens and no light.
+>
+> **Prototype first.** Keep the second car on a string: a fixed offset ahead of the player, same speed. Build the
+> pure function and its test, then the glass term, then the second plume, then the turned-round car with lights.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> The cone test and the flux, for one lead car. Metres and SI units throughout:
+>
+> ```cpp
+> // How hard one car's spray hits a point, as an equivalent rain intensity (1 = the heaviest rain, 25 mm/h).
+> inline float spray_hit_intensity(Vec3 leadRearM, Vec3 leadFwd, float leadSpeedMps, float filmMm, Vec3 glassM,
+>                                  const SprayHitParams& p = {}) {
+>     if (leadSpeedMps <= 0.0f || filmMm <= 0.0f) return 0.0f;
+>     const Vec3  d      = glassM - leadRearM;
+>     const float behind = glm::dot(d, -leadFwd);                       // distance behind the car
+>     const float length = std::min(leadSpeedMps * p.lifeS, p.maxLengthM);
+>     if (behind <= 1.0f || behind >= length) return 0.0f;
+>     const float radius = behind * p.tanHalfAngle;                     // cone radius at that distance
+>     const float off    = glm::length(d + leadFwd * behind);           // distance from the axis
+>     if (off >= radius) return 0.0f;
+>     const float mdot = p.airborne * 4.0f * kWaterDensity * p.tyreWidthM * (filmMm * 1.0e-3f) * leadSpeedMps;   // kg/s
+>     const float flux = mdot / (util::units::kPi * radius * radius);   // kg/m^2/s across the cone
+>     const float fade = (1.0f - behind / length) * (1.0f - (off / radius) * (off / radius));
+>     return flux * fade / p.fullRainFlux;                              // fullRainFlux = 25 kg/m^2/h in kg/m^2/s
+> }
+> ```
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: D. E. Shaw
+> "Your model says following a car is seven times the heaviest rain. Walk me through the units. Which input dominates the error?" A number you derived by hand you can sanity-check; a pasted one you cannot.
 
-**Spray on glass.** Work in the lead car's frame. Take the vector from its rear to the player's windshield.
-Its part along the car's backward axis is the distance behind; the rest is the distance off the axis. Inside
-the cone, the airborne water $\eta\,\dot m$ is spread over the cone's cross-section at that distance, which
-gives a flux in kg per m² per second. Divide by the flux of the heaviest rain and you have the spray in the
-same unit as rain intensity. Add it to the intensity the wetness shader already uses. Sum over the cars ahead.
-
-**Tiers.** Give each car a tier from its distance to the camera, with two thresholds per boundary: a car
-moves to the cheaper tier a little further out than it moves back. Cap the particle tier by count, nearest
-first. Share one particle buffer by giving each particle an emitter index; the player keeps a fixed share.
-
-**Lights.** Rank NPC headlights by how much they can matter: distance, and whether the car faces the camera.
-Give the best few a spot slot. The rest keep an emissive lens and no light.
-
-**Prototype first.** Keep the second car on a string: a fixed offset ahead of the player, same speed. Build the
-pure function and its test, then the glass term, then the second plume, then the turned-round car with lights.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-The cone test and the flux, for one lead car. Metres and SI units throughout:
-
-```cpp
-// How hard one car's spray hits a point, as an equivalent rain intensity (1 = the heaviest rain, 25 mm/h).
-inline float spray_hit_intensity(Vec3 leadRearM, Vec3 leadFwd, float leadSpeedMps, float filmMm, Vec3 glassM,
-                                 const SprayHitParams& p = {}) {
-    if (leadSpeedMps <= 0.0f || filmMm <= 0.0f) return 0.0f;
-    const Vec3  d      = glassM - leadRearM;
-    const float behind = glm::dot(d, -leadFwd);                       // distance behind the car
-    const float length = std::min(leadSpeedMps * p.lifeS, p.maxLengthM);
-    if (behind <= 1.0f || behind >= length) return 0.0f;
-    const float radius = behind * p.tanHalfAngle;                     // cone radius at that distance
-    const float off    = glm::length(d + leadFwd * behind);           // distance from the axis
-    if (off >= radius) return 0.0f;
-    const float mdot = p.airborne * 4.0f * kWaterDensity * p.tyreWidthM * (filmMm * 1.0e-3f) * leadSpeedMps;   // kg/s
-    const float flux = mdot / (util::units::kPi * radius * radius);   // kg/m^2/s across the cone
-    const float fade = (1.0f - behind / length) * (1.0f - (off / radius) * (off / radius));
-    return flux * fade / p.fullRainFlux;                              // fullRainFlux = 25 kg/m^2/h in kg/m^2/s
-}
-```
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Not compiled, not run. This is mostly a design. `EntityManager` names come from task 22's page; the traffic
-types do not exist yet and are described, not named.
-
-**1. Spray on glass.** The function in Hint 3, with:
-
-```cpp
-struct SprayHitParams {
-    float airborne     = 0.10f;    // eta: tuning number, the same one as task 17
-    float tyreWidthM   = 0.30f;
-    float tanHalfAngle = 0.20f;    // a cone of about 11 degrees
-    float lifeS        = 2.0f;     // the plume is two seconds of travel long ...
-    float maxLengthM   = 60.0f;    // ... up to this
-    float fullRainFlux = 25.0f / 3600.0f;   // 25 mm/h = 25 kg/m^2 per hour
-};
-inline constexpr float kWaterDensity = 1000.0f;   // kg/m^3 (not the world-unit factor)
-```
-
-Hand check for "Measure first": $\dot m = 1000 \times 0.30 \times 0.001 \times 30 = 9$ kg/s per tyre, 36 for
-four, 3.6 airborne. At 20 m the radius is 4 m and the area 50 m², so the flux is 0.072 kg/m²/s. Heavy rain is
-0.0069. On the axis at 20 m of a 60 m plume the fade is 0.67, so the result is about 7: seven times the heaviest
-rain. That is why following a truck blinds you, and why the value must be clamped before it is used.
-
-Wiring:
-
-- `App` (or the traffic update later) sums `spray_hit_intensity` over the cars ahead and passes one float to
-  the renderer beside the wiper frame. Convert positions with `util::units::to_m` (check the name in `Units.h`).
-- `WindshieldRainPass`: `pc.intensity = std::min(m_curIntensity + m_sprayHit, kMaxGlassIntensity)`. The shader
-  line stays `w += p.intensity * p.dt * WS_WET_GAIN`; no new shader term is needed if the push value carries
-  the sum. Multiply only the rain part by sky-open (task 13): spray reaches you in a tunnel too.
-- Task 19's gate: use the same sum in the upper bound and in the "not raining" test, or the pass will be
-  skipped while spray is landing at rain 0 on a wet road.
-- The drop layers in `windshield_rain.frag` scale with rain intensity; give them the same sum so spray shows
-  as fresh impact beads, not only as film.
-
-Test (`tests/test_spray_hit.cpp`): the cases in "Done when". Each is one call with hand-built vectors.
-
-**2. Tiers.**
-
-```cpp
-enum class SprayTier : u8 { Particles, Billboard, Fog };
-
-// Hysteresis: a car leaves a tier at `out` and comes back at `in` (in < out), so it cannot flicker.
-inline SprayTier spray_tier(float distM, SprayTier prev, const SprayTierParams& p = {}) {
-    const float nearEdge = prev == SprayTier::Particles ? p.particlesOutM : p.particlesInM;   // 60 / 50
-    const float farEdge  = prev == SprayTier::Fog ? p.billboardInM : p.billboardOutM;         // 180 / 220
-    if (distM < nearEdge) return SprayTier::Particles;
-    return distM < farEdge ? SprayTier::Billboard : SprayTier::Fog;
-}
-```
-
-- **Particles.** Raise `kMaxWheelEmitters` to 10: the player's four wheels plus two rear emitters for each of
-  the three nearest cars. In `spray_sim.comp` the particle index picks the emitter; reserve the first half of
-  the buffer for the player so its plume does not thin, and split the second half among the others. If more
-  than three cars want particles, the nearest three win and the rest fall to billboards.
-- **Billboard.** One camera-facing quad per car, anchored at the rear axle, stretched backward by speed, with
-  opacity from $\eta\,\dot m$. Light it per vertex with task 17's function and fade it against scene depth the
-  same way. Draw all of them in the spray pass as instances from a small per-frame buffer.
-- **Fog.** Nothing is drawn. When the camera itself is inside a cone (the Hint 3 test with the camera as the
-  point), shift the rain fog colour toward the spray colour and pull the fog in, as MotoGP did, instead of
-  drawing more particles in front of the lens.
-
-**3. Headlights in the light list.** There are 40 spot slots and the player's car uses 7. Budget 8 for
-traffic: four cars. Score each NPC headlight pair by `facing / (1 + dist^2)`, where `facing` is how directly
-the car points at the camera, clamped to 0..1, plus a small constant so cars ahead of you still count. Take the
-best four each frame, with the same in/out margin idea as the tiers. With $g = 0.8$ an oncoming lamp lights
-the rain you see many times more strongly than your own, so facing is the right weight. The other cars keep
-emissive lenses, which bloom and reflect in the wet road through SSR, and cost no light.
-
-**4. Where it runs.** The tier, the cone test and the light ranking all read "which cars are near, where, how
-fast". Do them in one traffic-side function that returns plain data (emitters, billboards, one float for the
-glass, a list of lights), and let `App` hand that to the renderer. Scene code still never calls Vulkan. Do the
-geometry in the render frame, after the treadmill offset is applied, so an origin rebase moves everything together.
-
-**5. Prototype with the second car.** In task 22's stretch goal the second car follows the lane at a fixed
-gap. Use that: 20 m ahead, the player's speed. Feed its pose to `spray_hit_intensity`; append two emitters for
-it; force its tier with a debug tunable to see the billboard; then park it facing the player with headlights on.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Not compiled, not run. This is mostly a design. `EntityManager` names come from task 22's page; the traffic
+> types do not exist yet and are described, not named.
+>
+> **1. Spray on glass.** The function in Hint 3, with:
+>
+> ```cpp
+> struct SprayHitParams {
+>     float airborne     = 0.10f;    // eta: tuning number, the same one as task 17
+>     float tyreWidthM   = 0.30f;
+>     float tanHalfAngle = 0.20f;    // a cone of about 11 degrees
+>     float lifeS        = 2.0f;     // the plume is two seconds of travel long ...
+>     float maxLengthM   = 60.0f;    // ... up to this
+>     float fullRainFlux = 25.0f / 3600.0f;   // 25 mm/h = 25 kg/m^2 per hour
+> };
+> inline constexpr float kWaterDensity = 1000.0f;   // kg/m^3 (not the world-unit factor)
+> ```
+>
+> Hand check for "Measure first": $\dot m = 1000 \times 0.30 \times 0.001 \times 30 = 9$ kg/s per tyre, 36 for
+> four, 3.6 airborne. At 20 m the radius is 4 m and the area 50 m², so the flux is 0.072 kg/m²/s. Heavy rain is
+> 0.0069. On the axis at 20 m of a 60 m plume the fade is 0.67, so the result is about 7: seven times the heaviest
+> rain. That is why following a truck blinds you, and why the value must be clamped before it is used.
+>
+> Wiring:
+>
+> - `App` (or the traffic update later) sums `spray_hit_intensity` over the cars ahead and passes one float to
+>   the renderer beside the wiper frame. Convert positions with `util::units::to_m` (check the name in `Units.h`).
+> - `WindshieldRainPass`: `pc.intensity = std::min(m_curIntensity + m_sprayHit, kMaxGlassIntensity)`. The shader
+>   line stays `w += p.intensity * p.dt * WS_WET_GAIN`; no new shader term is needed if the push value carries
+>   the sum. Multiply only the rain part by sky-open (task 13): spray reaches you in a tunnel too.
+> - Task 19's gate: use the same sum in the upper bound and in the "not raining" test, or the pass will be
+>   skipped while spray is landing at rain 0 on a wet road.
+> - The drop layers in `windshield_rain.frag` scale with rain intensity; give them the same sum so spray shows
+>   as fresh impact beads, not only as film.
+>
+> Test (`tests/test_spray_hit.cpp`): the cases in "Done when". Each is one call with hand-built vectors.
+>
+> **2. Tiers.**
+>
+> ```cpp
+> enum class SprayTier : u8 { Particles, Billboard, Fog };
+>
+> // Hysteresis: a car leaves a tier at `out` and comes back at `in` (in < out), so it cannot flicker.
+> inline SprayTier spray_tier(float distM, SprayTier prev, const SprayTierParams& p = {}) {
+>     const float nearEdge = prev == SprayTier::Particles ? p.particlesOutM : p.particlesInM;   // 60 / 50
+>     const float farEdge  = prev == SprayTier::Fog ? p.billboardInM : p.billboardOutM;         // 180 / 220
+>     if (distM < nearEdge) return SprayTier::Particles;
+>     return distM < farEdge ? SprayTier::Billboard : SprayTier::Fog;
+> }
+> ```
+>
+> - **Particles.** Raise `kMaxWheelEmitters` to 10: the player's four wheels plus two rear emitters for each of
+>   the three nearest cars. In `spray_sim.comp` the particle index picks the emitter; reserve the first half of
+>   the buffer for the player so its plume does not thin, and split the second half among the others. If more
+>   than three cars want particles, the nearest three win and the rest fall to billboards.
+> - **Billboard.** One camera-facing quad per car, anchored at the rear axle, stretched backward by speed, with
+>   opacity from $\eta\,\dot m$. Light it per vertex with task 17's function and fade it against scene depth the
+>   same way. Draw all of them in the spray pass as instances from a small per-frame buffer.
+> - **Fog.** Nothing is drawn. When the camera itself is inside a cone (the Hint 3 test with the camera as the
+>   point), shift the rain fog colour toward the spray colour and pull the fog in, as MotoGP did, instead of
+>   drawing more particles in front of the lens.
+>
+> **3. Headlights in the light list.** There are 40 spot slots and the player's car uses 7. Budget 8 for
+> traffic: four cars. Score each NPC headlight pair by `facing / (1 + dist^2)`, where `facing` is how directly
+> the car points at the camera, clamped to 0..1, plus a small constant so cars ahead of you still count. Take the
+> best four each frame, with the same in/out margin idea as the tiers. With $g = 0.8$ an oncoming lamp lights
+> the rain you see many times more strongly than your own, so facing is the right weight. The other cars keep
+> emissive lenses, which bloom and reflect in the wet road through SSR, and cost no light.
+>
+> **4. Where it runs.** The tier, the cone test and the light ranking all read "which cars are near, where, how
+> fast". Do them in one traffic-side function that returns plain data (emitters, billboards, one float for the
+> glass, a list of lights), and let `App` hand that to the renderer. Scene code still never calls Vulkan. Do the
+> geometry in the render frame, after the treadmill offset is applied, so an origin rebase moves everything together.
+>
+> **5. Prototype with the second car.** In task 22's stretch goal the second car follows the lane at a fixed
+> gap. Use that: 20 m ahead, the player's speed. Feed its pose to `spray_hit_intensity`; append two emitters for
+> it; force its tier with a debug tunable to see the billboard; then park it facing the player with headlights on.
 
 ## Alternatives and trade-offs
 
@@ -291,7 +299,12 @@ other, which is the layering rule in `CLAUDE.md`.
 - Building tier selection before there is traffic to tune it against. Stop at the prototype.
 - A parked second car makes no spray. Give it speed, or the test proves nothing.
 
+> [!question] Interview nugget: Jane Street, Hudson River Trading
+> "The cone test reads position, forward and speed from 40 large car objects. How many cache lines does one pass touch, and how would you lay the data out instead?" Counting it against your own `CarEntity` beats any generic answer.
+
 ## Resources
+
+- **Fundamentals (read before any summary):** [Data-Oriented Design and C++ (Acton)](https://www.youtube.com/watch?v=rX0ItVEVjHc), [What every programmer should know about memory (Drepper)](https://people.freebsd.org/~lstewart/articles/cpumemory.pdf), [std::nth_element](https://en.cppreference.com/w/cpp/algorithm/nth_element)
 
 - Rain guide, chapter 8 "Tyre spray", sections "Particles, or something cheaper at distance?" and "Spray on
   your glass": [swish-rain-guide.pdf](../../docs/rain/guide/swish-rain-guide.pdf); source
@@ -311,3 +324,10 @@ other, which is the layering rule in `CLAUDE.md`.
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)

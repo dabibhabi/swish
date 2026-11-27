@@ -27,6 +27,7 @@ open: 3
 >   - [[#2. Debug mip chain averages sRGB-encoded bytes, so distant sign atlases render up to 35% too dark|RT-02]] Debug mip chain averages sRGB-encoded bytes, so distant sign atlases…
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
 >   - [[#3. Lighting-lab calibration cards render 18% below their stated reflectance|RT-03]] Lighting-lab calibration cards render 18% below their stated…
+> - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
 
@@ -244,3 +245,15 @@ albedo = mix(albedo, albedo * vec3(0.9, 0.88, 0.85), crack * weather);
 - **glslc output on a failed compile:** `glslc` leaves the existing `-o` file untouched on error (tested in `scratch/audit-round4-repro/rt/`), so the "previous `.spv` stays in use" claim in `ShaderHotReload` holds.
 - **Lighting-lab geometry:** panel facings (`cross(right, up)`), roof-volume open sides, station placement, lamp spacing (the tunnel lux comment re-derives to about 19 / 33 lux) and the garage tube-row float loop (6 rows) all check out.
 - **`FrameCapture` default dir `build-debug/captures`** is relative to the working directory, so it fails in a packaged `.app` (cwd `/`). This has the same root cause as `BP-09` item 3 (the telemetry dir) and is not filed separately.
+
+## Interview nuggets
+
+> [!question]- Interview nuggets for this topic (open before you ask an AI to fix a finding)
+> Illustrative questions, not confirmed ones. Each is tied to a finding here. If an AI fixes the finding for you, these are the follow-ups you will not be able to answer. More: [workbook/INTERVIEWS.md](../../../workbook/INTERVIEWS.md) · study list: [FUNDAMENTALS.md](../../../workbook/FUNDAMENTALS.md).
+>
+> - [ ] **NVIDIA** (`RT-02`): "Why is averaging sRGB bytes wrong when building mips? Work the error for one black and one white texel."
+> - [ ] **AMD** (`RT-01`): "A missing normal map falls back to a white (1, 1, 1) texture. Which normal does that decode to, and what is the right default texel?"
+> - [ ] **Google** (`RT-03`): "Calibration cards read 18% darker than stated. How do you design a test scene that isolates one term of a lighting pipeline?"
+>
+> Notes (optional):
+> -

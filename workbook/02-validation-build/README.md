@@ -8,6 +8,16 @@
 
 *Largely AI-generated (Claude); written from reading the code on 2026-11-26. The solution was not compiled or run.*
 
+> [!todo] Start here (tick as you go)
+> - [ ] **First 15 minutes:** open `src/renderer/VulkanContext/VulkanContext.cpp:13-17` and find why `make run` and `make debug` print no validation messages.
+> - [ ] **Measure:** run `make debug`, confirm there are no `Validation:` lines, and check `vulkaninfo --summary` lists the layer.
+> - [ ] **Write your prediction** in "My notes" below (one sentence)
+> - [ ] **Build:** one `make` target that builds a separate Debug tree and runs it with sync validation, saving the log.
+> - [ ] **Done-check:** a triage table lists every distinct message with a count and an audit id or "new".
+> - [ ] **Explain it out loud** in two sentences, no notes (the interview test)
+>
+> Stuck for 20 minutes? Open Hint 1 below. Only that one.
+
 ## In plain words
 
 Vulkan does almost no checking of its own. If you break a rule, the driver may still draw a correct picture on
@@ -83,140 +93,138 @@ Do not fix the bugs here. That is tasks 08, 09, 15 and 18.
 5. The app will be several times slower at `-O0` with layers. Which timing-dependent behaviour might change
    (frame cap, fence timeouts, treadmill)?
 
+> [!question] Interview nugget: NVIDIA, AMD
+> "Your frame looks right on your GPU with no barrier between a write and a read. Why is that no evidence the code is correct, and what could differ on a tile-based GPU?" You believe this only after seeing a hazard report on a frame that looked fine.
+
 ## Help, one level at a time
 
-<details><summary>Hint 1: where to look</summary>
+> [!hint]- Hint 1: where to look
+>
+> - The switch: `VulkanContext.cpp:13-17`.
+> - The ready-made configure line: `Makefile:44`.
+> - The env var: `docs/RECIPES.md:136`.
+> - Targets to copy the shape from: `debug-build` and `debug` at `Makefile:45-50`, and the `.PHONY` list at `Makefile:21-22`.
+> - The callback you may want to improve: `VulkanContext.cpp:142-148`.
+> - The audit index with VUIDs: `docs/audit/vulkan-and-gpu/README.md:111-150`.
 
-- The switch: `VulkanContext.cpp:13-17`.
-- The ready-made configure line: `Makefile:44`.
-- The env var: `docs/RECIPES.md:136`.
-- Targets to copy the shape from: `debug-build` and `debug` at `Makefile:45-50`, and the `.PHONY` list at `Makefile:21-22`.
-- The callback you may want to improve: `VulkanContext.cpp:142-148`.
-- The audit index with VUIDs: `docs/audit/vulkan-and-gpu/README.md:111-150`.
+> [!hint]- Hint 2: the approach
+>
+> 1. Add a third build directory variable and two targets, shaped like `debug-build` / `debug`: one builds with
+>    `-DCMAKE_BUILD_TYPE=Debug -DSWISH_DEBUG_UI=ON`, the other runs with the env var set and stderr copied to a file.
+> 2. First run without the sync variable. Fix nothing, but make sure the app starts. Core validation errors come
+>    first and are easier to read.
+> 3. Then run with sync validation. Expect it to be slow.
+> 4. Reduce the log. Each message carries a stable id (a VUID such as `VUID-vkCmdDraw-None-09600`, or a name
+>    such as `SYNC-HAZARD-WRITE-AFTER-READ`). Sort and count by that id, not by the full text, because handles
+>    and frame numbers differ on every line.
+> 5. Triage by id against the audit index. Several audit entries quote their VUID.
+> 6. Optional: make the callback print the id and the severity, and abort on the first error when an env var is set.
+>
+> Do not run `ctest` in the validation tree and expect goldens to mean anything; see Pitfalls.
 
-</details>
+> [!hint]- Hint 3: a snippet for the hard part
+>
+> Reading a message is the hard part. This one is invented for teaching; your real ones will differ.
+>
+> ```text
+> Validation: Validation Error: [ SYNC-HAZARD-WRITE-AFTER-READ ] Object 0: handle = 0x..., type = VK_OBJECT_TYPE_IMAGE;
+> | MessageID = 0x... | vkCmdBeginRenderPass(): Hazard WRITE_AFTER_READ in subpass 0 for attachment 0 ...
+> Access info (usage: SYNC_COLOR_ATTACHMENT_OUTPUT_COLOR_ATTACHMENT_WRITE, prior_usage:
+> SYNC_FRAGMENT_SHADER_SHADER_SAMPLED_READ, read_barriers: ..., command: vkCmdDraw, seq_no: 12, ...)
+> ```
+>
+> Read it in this order:
+>
+> | Part | Question it answers |
+> |---|---|
+> | `[ SYNC-HAZARD-WRITE-AFTER-READ ]` | What kind of mistake. Group and count by this |
+> | `Object 0: ... VK_OBJECT_TYPE_IMAGE` | Which resource. A raw handle; much better with debug names (see `utils/vulkan/DebugLabel.h`, unused today) |
+> | `vkCmdBeginRenderPass():` | Which call triggered the check: the *second* access |
+> | `usage:` | What the second access does: stage and access type |
+> | `prior_usage:` and `command:` | What the first access was and which command made it |
+> | `read_barriers` / `write_barriers` | Which barriers the layer saw in between. Empty means none covered it |
+>
+> Then ask: which pass in `PassList.def` made the prior access, which makes this one, and what barrier or
+> dependency should sit between them.
 
-<details><summary>Hint 2: the approach</summary>
+> [!question] Interview nugget: NVIDIA
+> "Here is a SYNC-HAZARD-WRITE-AFTER-READ. Who wrote, who read, and which stage and access masks belong in the missing barrier?" If an AI decoded your log, you have never read one, and the interviewer will hand you one.
 
-1. Add a third build directory variable and two targets, shaped like `debug-build` / `debug`: one builds with
-   `-DCMAKE_BUILD_TYPE=Debug -DSWISH_DEBUG_UI=ON`, the other runs with the env var set and stderr copied to a file.
-2. First run without the sync variable. Fix nothing, but make sure the app starts. Core validation errors come
-   first and are easier to read.
-3. Then run with sync validation. Expect it to be slow.
-4. Reduce the log. Each message carries a stable id (a VUID such as `VUID-vkCmdDraw-None-09600`, or a name
-   such as `SYNC-HAZARD-WRITE-AFTER-READ`). Sort and count by that id, not by the full text, because handles
-   and frame numbers differ on every line.
-5. Triage by id against the audit index. Several audit entries quote their VUID.
-6. Optional: make the callback print the id and the severity, and abort on the first error when an env var is set.
-
-Do not run `ctest` in the validation tree and expect goldens to mean anything; see Pitfalls.
-
-</details>
-
-<details><summary>Hint 3: a snippet for the hard part</summary>
-
-Reading a message is the hard part. This one is invented for teaching; your real ones will differ.
-
-```text
-Validation: Validation Error: [ SYNC-HAZARD-WRITE-AFTER-READ ] Object 0: handle = 0x..., type = VK_OBJECT_TYPE_IMAGE;
-| MessageID = 0x... | vkCmdBeginRenderPass(): Hazard WRITE_AFTER_READ in subpass 0 for attachment 0 ...
-Access info (usage: SYNC_COLOR_ATTACHMENT_OUTPUT_COLOR_ATTACHMENT_WRITE, prior_usage:
-SYNC_FRAGMENT_SHADER_SHADER_SAMPLED_READ, read_barriers: ..., command: vkCmdDraw, seq_no: 12, ...)
-```
-
-Read it in this order:
-
-| Part | Question it answers |
-|---|---|
-| `[ SYNC-HAZARD-WRITE-AFTER-READ ]` | What kind of mistake. Group and count by this |
-| `Object 0: ... VK_OBJECT_TYPE_IMAGE` | Which resource. A raw handle; much better with debug names (see `utils/vulkan/DebugLabel.h`, unused today) |
-| `vkCmdBeginRenderPass():` | Which call triggered the check: the *second* access |
-| `usage:` | What the second access does: stage and access type |
-| `prior_usage:` and `command:` | What the first access was and which command made it |
-| `read_barriers` / `write_barriers` | Which barriers the layer saw in between. Empty means none covered it |
-
-Then ask: which pass in `PassList.def` made the prior access, which makes this one, and what barrier or
-dependency should sit between them.
-
-</details>
-
-<details><summary>Solution (not compiled; read, close, then write your own)</summary>
-
-Written from reading the Makefile and `VulkanContext.cpp`. Not compiled, never run. I have not seen the real log,
-so the triage table below is a *prediction* from the audit text, not a result.
-
-**1. Makefile** (add `validate-build validate` to `.PHONY` at line 21):
-
-```make
-VALIDATION_BUILD_DIR := build-validation
-VALIDATION_LOG       ?= $(VALIDATION_BUILD_DIR)/validation.log
-
-validate-build: ## Configure + build a plain Debug tree (validation layers ON, debug UI ON)
-	@cmake -S . -B $(VALIDATION_BUILD_DIR) -DCMAKE_BUILD_TYPE=Debug -DSWISH_DEBUG_UI=ON
-	@cmake --build $(VALIDATION_BUILD_DIR)
-
-validate: validate-build ## Run the Debug tree with sync validation; stderr goes to build-validation/validation.log
-	@VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1 ./$(VALIDATION_BUILD_DIR)/swish 2> >(tee $(VALIDATION_LOG) >&2)
-```
-
-Reasons:
-
-- A third tree, because switching `build-debug` between build types would rebuild everything each time. The
-  Makefile header (lines 3-6) gives the same reason for the two trees that exist.
-- Debug UI on, so you can drive rain, time of day and cameras from the panel and exercise the debug-only passes.
-- `2> >(tee ...)` is bash process substitution. `make` uses `/bin/sh` unless told otherwise. Either add
-  `SHELL := /bin/bash` near the top, or use the plain form `2> $(VALIDATION_LOG)` and `tail -f` the file.
-  Check which the Makefile already assumes.
-- A release-shaped validation run (`-DSWISH_DEBUG_UI=OFF` with Debug) is worth one extra run by hand, because
-  release skips debug-only passes and that changes layouts (see VK-26).
-
-**2. Reduce the log** (no script file needed):
-
-```sh
-grep -o '\[ [A-Za-z0-9_-]* \]' build-validation/validation.log | sort | uniq -c | sort -rn
-```
-
-That prints one line per distinct message id with its count. Then `grep -m1 '<id>'` to read one full example.
-
-**3. Optional: a better callback** in `VulkanContext.cpp:142-148`. Small, and it makes triage far easier:
-
-```cpp
-VKAPI_ATTR VkBool32 VKAPI_CALL VulkanContext::debugCallback(
-    VkDebugUtilsMessageSeverityFlagBitsEXT severity, [[maybe_unused]] VkDebugUtilsMessageTypeFlagsEXT type,
-    const VkDebugUtilsMessengerCallbackDataEXT* data, [[maybe_unused]] void* user) {
-    const bool  error = severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    const char* id    = data->pMessageIdName ? data->pMessageIdName : "?";
-    std::cerr << "Validation " << (error ? "ERROR" : "warn") << " [" << id << "]: " << data->pMessage << '\n';
-    // SWISH_VALIDATION_ABORT=1: stop at the first error so the debugger shows the call that caused it.
-    if (error && std::getenv("SWISH_VALIDATION_ABORT")) std::abort();
-    return VK_FALSE;
-}
-```
-
-Reasons: `pMessageIdName` is the stable id to count by. Aborting at the first error turns "which call?" into a
-stack trace in lldb or gdb. Returning `VK_FALSE` stays, because `VK_TRUE` asks the layer to fail the call.
-This code only exists when `NDEBUG` is off, so release output is unchanged; `<cstdlib>` is needed for
-`getenv` and `abort`.
-
-**4. Triage table shape**, with what the audit predicts. Fill counts from your log and delete rows you do not see.
-
-| Message id (expected) | Count | Audit id | Notes |
-|---|---|---|---|
-| `SYNC-HAZARD-WRITE-AFTER-READ` on post-process images | | VK-01 | single-buffered images shared by two frames in flight |
-| `SYNC-HAZARD-*` in the bloom pyramid | | VK-03 | missing subpass dependencies |
-| `SYNC-HAZARD-*` before blended passes with `LOAD_OP_LOAD` | | VK-04 | barrier lacks colour-attachment read |
-| a VUID ending `06145` | | VK-08 | `vkx::depth_attachment` default layout |
-| `SYNC-HAZARD-*` on the spray particle buffer | | VK-22 | compute and vertex stages, one buffer |
-| a VUID ending `04553` | | VK-25 | linear filter on `D32_SFLOAT` |
-| layout `UNDEFINED` sampled by TAA | | VK-26 | only when dynamic geometry is empty |
-| a VUID ending `03320` | | VK-28 | depth+stencil aspect mask |
-| a VUID ending `00944`, on resize only | | VK-05 | zero-pixel image at tiny window sizes |
-| a VUID ending `00067`, in the controls window | | VK-29 | semaphore indexed by frame slot |
-| anything else | | new | add to `docs/audit/Add more to Audit.md` |
-
-The VUID fragments are quoted from the audit index; I did not check them against the specification.
-
-</details>
+> [!success]- Solution (not compiled; read, close, then write your own)
+>
+> Written from reading the Makefile and `VulkanContext.cpp`. Not compiled, never run. I have not seen the real log,
+> so the triage table below is a *prediction* from the audit text, not a result.
+>
+> **1. Makefile** (add `validate-build validate` to `.PHONY` at line 21):
+>
+> ```make
+> VALIDATION_BUILD_DIR := build-validation
+> VALIDATION_LOG       ?= $(VALIDATION_BUILD_DIR)/validation.log
+>
+> validate-build: ## Configure + build a plain Debug tree (validation layers ON, debug UI ON)
+> 	@cmake -S . -B $(VALIDATION_BUILD_DIR) -DCMAKE_BUILD_TYPE=Debug -DSWISH_DEBUG_UI=ON
+> 	@cmake --build $(VALIDATION_BUILD_DIR)
+>
+> validate: validate-build ## Run the Debug tree with sync validation; stderr goes to build-validation/validation.log
+> 	@VK_KHRONOS_VALIDATION_VALIDATE_SYNC=1 ./$(VALIDATION_BUILD_DIR)/swish 2> >(tee $(VALIDATION_LOG) >&2)
+> ```
+>
+> Reasons:
+>
+> - A third tree, because switching `build-debug` between build types would rebuild everything each time. The
+>   Makefile header (lines 3-6) gives the same reason for the two trees that exist.
+> - Debug UI on, so you can drive rain, time of day and cameras from the panel and exercise the debug-only passes.
+> - `2> >(tee ...)` is bash process substitution. `make` uses `/bin/sh` unless told otherwise. Either add
+>   `SHELL := /bin/bash` near the top, or use the plain form `2> $(VALIDATION_LOG)` and `tail -f` the file.
+>   Check which the Makefile already assumes.
+> - A release-shaped validation run (`-DSWISH_DEBUG_UI=OFF` with Debug) is worth one extra run by hand, because
+>   release skips debug-only passes and that changes layouts (see VK-26).
+>
+> **2. Reduce the log** (no script file needed):
+>
+> ```sh
+> grep -o '\[ [A-Za-z0-9_-]* \]' build-validation/validation.log | sort | uniq -c | sort -rn
+> ```
+>
+> That prints one line per distinct message id with its count. Then `grep -m1 '<id>'` to read one full example.
+>
+> **3. Optional: a better callback** in `VulkanContext.cpp:142-148`. Small, and it makes triage far easier:
+>
+> ```cpp
+> VKAPI_ATTR VkBool32 VKAPI_CALL VulkanContext::debugCallback(
+>     VkDebugUtilsMessageSeverityFlagBitsEXT severity, [[maybe_unused]] VkDebugUtilsMessageTypeFlagsEXT type,
+>     const VkDebugUtilsMessengerCallbackDataEXT* data, [[maybe_unused]] void* user) {
+>     const bool  error = severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+>     const char* id    = data->pMessageIdName ? data->pMessageIdName : "?";
+>     std::cerr << "Validation " << (error ? "ERROR" : "warn") << " [" << id << "]: " << data->pMessage << '\n';
+>     // SWISH_VALIDATION_ABORT=1: stop at the first error so the debugger shows the call that caused it.
+>     if (error && std::getenv("SWISH_VALIDATION_ABORT")) std::abort();
+>     return VK_FALSE;
+> }
+> ```
+>
+> Reasons: `pMessageIdName` is the stable id to count by. Aborting at the first error turns "which call?" into a
+> stack trace in lldb or gdb. Returning `VK_FALSE` stays, because `VK_TRUE` asks the layer to fail the call.
+> This code only exists when `NDEBUG` is off, so release output is unchanged; `<cstdlib>` is needed for
+> `getenv` and `abort`.
+>
+> **4. Triage table shape**, with what the audit predicts. Fill counts from your log and delete rows you do not see.
+>
+> | Message id (expected) | Count | Audit id | Notes |
+> |---|---|---|---|
+> | `SYNC-HAZARD-WRITE-AFTER-READ` on post-process images | | VK-01 | single-buffered images shared by two frames in flight |
+> | `SYNC-HAZARD-*` in the bloom pyramid | | VK-03 | missing subpass dependencies |
+> | `SYNC-HAZARD-*` before blended passes with `LOAD_OP_LOAD` | | VK-04 | barrier lacks colour-attachment read |
+> | a VUID ending `06145` | | VK-08 | `vkx::depth_attachment` default layout |
+> | `SYNC-HAZARD-*` on the spray particle buffer | | VK-22 | compute and vertex stages, one buffer |
+> | a VUID ending `04553` | | VK-25 | linear filter on `D32_SFLOAT` |
+> | layout `UNDEFINED` sampled by TAA | | VK-26 | only when dynamic geometry is empty |
+> | a VUID ending `03320` | | VK-28 | depth+stencil aspect mask |
+> | a VUID ending `00944`, on resize only | | VK-05 | zero-pixel image at tiny window sizes |
+> | a VUID ending `00067`, in the controls window | | VK-29 | semaphore indexed by frame slot |
+> | anything else | | new | add to `docs/audit/Add more to Audit.md` |
+>
+> The VUID fragments are quoted from the audit index; I did not check them against the specification.
 
 ## Alternatives and trade-offs
 
@@ -254,8 +262,12 @@ project's rule of one build tree per configuration (`Makefile:3-6`).
   renderer bug.
 - Fixing as you go. Triage first; fixing one message often removes or reveals others.
 
+> [!question] Interview nugget: Google, Datadog
+> "Your log has a million lines and the handles change every frame. How do you reduce it to distinct issues without losing one that appears once?" Choosing the grouping key in step 3 is the skill; a script you did not write hides that choice.
+
 ## Resources
 
+- **Fundamentals (read before any summary):** [Vulkan guide: validation overview](https://docs.vulkan.org/guide/latest/validation_overview.html), [Vulkan guide: synchronization](https://docs.vulkan.org/guide/latest/synchronization.html), [Synchronization Examples](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples), [vkCreateInstance](https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateInstance.html)
 - Vulkan Guide, "Validation Overview": <https://docs.vulkan.org/guide/latest/validation_overview.html>
 - Khronos Synchronization Examples: <https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples>
 - Vulkan specification, "Synchronization and Cache Control": <https://docs.vulkan.org/spec/latest/chapters/synchronization.html>
@@ -268,3 +280,10 @@ project's rule of one build tree per configuration (`Makefile:3-6`).
 
 ## My notes
 
+Optional. One line each is plenty.
+
+- Started:
+- Predicted:
+- What happened:
+- Surprise or mistake:
+- [ ] Ticked the box in the [workbook index](../README.md)
