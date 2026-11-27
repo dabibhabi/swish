@@ -9,6 +9,22 @@
 > shipped: `git log` and [`CHANGELOG.md`](../CHANGELOG.md). Current user goal:
 > [`docs/user-goals/CURRENT.md`](../docs/user-goals/CURRENT.md).
 
+## NPC traffic AI (planned 2026-11-26, grilling session; plan drafted by AI)
+
+Idea doc: [docs/nice-to-have/npc-traffic-ai/README.md](../docs/nice-to-have/npc-traffic-ai/README.md). Showcase (sketch of the behaviour): https://claude.ai/artifact/D4rBLmmjaSbjbQVrknWVEE (private).
+Decisions:
+- Build order: NPC traffic first, then NFS-realistic police (heat, radar + line of sight, box-in, rolling roadblock, PIT, spikes, helicopter, no rubber-banding), then open world.
+- Physics: hybrid. Kinematic on lane splines far away; switch to full 6-DOF within ~60 m of the player or on contact.
+- Personalities: realistic NYC mix (mostly calm; some aggressive: tailgate, weave, brake-check; slow trucks; distracted). Reactions to the player: yield / move right, flash, honk.
+- Models: owner sources Sketchfab models; every model gets a credit (author, licence, URL) in a CREDITS file next to the asset; check each licence allows use (CC-BY needs attribution; no NC models if the project is ever shared commercially).
+- Density follows time of day (rush hour heavy, midnight sparse) with a slider; tied to the T key.
+
+- [ ] **T1** First slice: 20-40 kinematic cars on the LIE mainline, IDM following + MOBIL lane change, Porsche as placeholder model; spawn/despawn around the player on the treadmill; tests for IDM and lane-change safety.
+- [ ] **T2** Personalities + reactions to the player.
+- [ ] **T3** Hybrid physics hand-off near the player / on contact.
+- [ ] **T4** Sketchfab car models + credits pipeline (owner picks the models).
+- [ ] **T5** Density by time of day + slider.
+
 ## Realism pass (planned 2026-11-26, grilling session after the Linux visual pass; plan drafted by AI)
 
 Findings: [docs/audit/visual-realism/README.md](../docs/audit/visual-realism/README.md) (`VR-01`-`VR-12`). Linux debug build: 565/565 tests pass.

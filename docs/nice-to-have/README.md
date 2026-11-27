@@ -90,3 +90,7 @@ A sensible path for the most fun soonest:
 Follow [FEATURE_RULES.md](../FEATURE_RULES.md) (spec, build it dark, prove it, turn it on): debug-UI gating so the
 release build is unchanged until promoted, pure SI headers with Catch2 tests for the math, units from `Units.h`, a
 changelog entry, and the owner checks it in the app.
+
+## Decided so far (2026-11-26 grilling)
+
+NPC traffic comes first (hybrid kinematic/physics, a realistic NYC mix of personalities, density by time of day, owner-sourced Sketchfab models with credits). Police pursuits come next, NFS-realistic. The first slice is calm IDM/MOBIL traffic on the LIE. Live plan: [tasks/todo.md](../../tasks/todo.md) "NPC traffic AI".
