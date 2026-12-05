@@ -57,17 +57,17 @@ void App::set_rain_level(int level) {
 void App::set_weather_preset(WeatherPreset preset) {
     m_weather_preset = preset;
     m_renderer->set_weather_preset(preset);
-    std::cout << "[weather] " << weather_preset_name(preset) << std::endl;
+    m_log.channel("weather").info(weather_preset_name(preset));
 }
 
 void App::set_wiper_mode(WiperMode mode) {
     m_wiper = wiper_set_mode(m_wiper, mode);  // the blade keeps its place; Off finishes the wipe and parks
-    std::cout << "[wiper] " << wiper_mode_name(mode) << std::endl;
+    m_log.channel("weather").info("wiper ", wiper_mode_name(mode));
 }
 
 void App::set_camera_mode(CameraMode mode) {
     m_camera_ctl.set_mode(mode);  // resets look offsets + cockpit smoothing / FOV kick
-    std::cout << "[camera] " << camera_mode_name(mode) << std::endl;
+    m_log.channel("camera").info(camera_mode_name(mode));
 }
 
 void App::set_cursor_captured(bool captured) {

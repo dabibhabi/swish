@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -58,6 +59,10 @@ std::vector<uint8_t> make_rumble_pixels(uint32_t w, uint32_t h) {
 }  // namespace
 
 void App::init() {
+    const std::filesystem::path logPath = std::filesystem::path(util::paths::user_cache_dir()) / "swish.log";
+    m_log.add_output(util::log::ConsoleFactory{});
+    m_log.add_output(util::log::FileFactory{logPath, util::log::Style::ansi});
+    m_log.channel("render").info("logging to ", logPath.string());
 #ifdef SWISH_DEBUG_UI
     if (const char* lookdev = std::getenv("SWISH_LOOKDEV")) m_lookdevMode = lookdev[0] != '\0' && lookdev[0] != '0';
     // SWISH_LAB=1: the lighting lab world instead of the LIE corridor (docs/lighting-lab.md).
@@ -94,6 +99,9 @@ void App::init_window_and_renderer() {
 #endif
 
     m_renderer = std::make_unique<Renderer>();
+#ifdef SWISH_DEBUG_UI
+    m_renderer->set_gpu_logger(m_log.channel("GPU"));  // before init(): the profiler logs while initialising
+#endif
     m_renderer->init(*m_window);
 
     // Wire input callbacks.
@@ -152,10 +160,10 @@ void App::build_road_scene(Renderer& renderer) {
     m_corridor.set_alignment(&m_corridor_alignment);
 
     const CorridorHeader& ch = m_corridor_alignment.header();
-    std::cout << "[corridor] real LIE: " << (ch.totalLength / 1609344.0) << " mi compacted from "
-              << (ch.realLength / 1609344.0) << " mi (N = " << (ch.compactionRadius / 1000.0)
-              << " m, c = " << ch.compactionFactor << "), " << ch.stationCount << " stations, " << ch.landmarkCount
-              << " landmark interchanges" << std::endl;
+    m_log.channel("corridor")
+        .info("real LIE: ", ch.totalLength / 1609344.0, " mi compacted from ", ch.realLength / 1609344.0,
+              " mi (N = ", ch.compactionRadius / 1000.0, " m, c = ", ch.compactionFactor, "), ", ch.stationCount,
+              " stations, ", ch.landmarkCount, " landmark interchanges");
 
     // One vertex buffer + one render offset per 1.2 km segment; see
     // CorridorScene for why the subdivision exists (vertex precision and
@@ -214,10 +222,10 @@ void App::build_road_scene(Renderer& renderer) {
             m_corridor_alignment.set_grading(std::move(cr), m(dp.corridorDipHalfM), m(dp.corridorSrStripM));
         int n[3] = {0, 0, 0}, st[4] = {0, 0, 0, 0};
         for (const CorridorBridge& b : br) ++n[static_cast<int>(b.kind)], ++st[static_cast<int>(b.style)];
-        std::cout << "[corridor] D4: " << m_corridor_alignment.crossings().size() << " OSM crossings -> " << br.size()
-                  << " bridges (road over " << n[0] << ", rail over " << n[1] << ", LIE over " << n[2] << "; steel "
-                  << st[0] << ", concrete " << st[1] << ", stone " << st[2] << ", through-girder " << st[3] << ")"
-                  << std::endl;
+        m_log.channel("corridor")
+            .info("D4: ", m_corridor_alignment.crossings().size(), " OSM crossings -> ", br.size(),
+                  " bridges (road over ", n[0], ", rail over ", n[1], ", LIE over ", n[2], "; steel ", st[0],
+                  ", concrete ", st[1], ", stone ", st[2], ", through-girder ", st[3], ")");
         m_corridor_alignment.set_bridges(std::move(br));
     }
     set_edges();
@@ -227,15 +235,17 @@ void App::build_road_scene(Renderer& renderer) {
         size_t               nw = 0, nr = e.rail[0].size() + e.rail[1].size();
         for (const auto& v : e.wall)
             for (const auto& [a, b] : v) wall += b - a, ++nw;
-        std::cout << "[corridor] D2: " << nw << " sound walls (" << wall / 1e6 << " km), " << nr
-                  << " W-beam runs, wide median " << e.wide0 / 1e6 << ".." << e.wide1 / 1e6 << " km" << std::endl;
+        m_log.channel("corridor")
+            .info("D2: ", nw, " sound walls (", wall / 1e6, " km), ", nr, " W-beam runs, wide median ", e.wide0 / 1e6,
+                  "..", e.wide1 / 1e6, " km");
     }
     CorridorSigns signs;  // D3
     if (dp.corridorSigns) signs = corridor_signs(m_corridor_alignment, paths);
     signs.sheen = dp.signSheen;
     if (!dp.corridorLandmarks) signs.boards.clear();  // D6
-    std::cout << "[corridor] D3: " << signs.gantries.size() << " gantries, " << signs.gores.size() << " gore signs, "
-              << signs.markers.size() << " mile markers" << std::endl;
+    m_log.channel("corridor")
+        .info("D3: ", signs.gantries.size(), " gantries, ", signs.gores.size(), " gore signs, ", signs.markers.size(),
+              " mile markers");
     // N2a: the Queens network loads before the LIE mesh: N7 dresses it, and the LIE's dressing keeps off its ramps
     CorridorNetwork& net = m_corridor.network();
     net.load(util::paths::asset_dir() + "corridor/queens_network_full.bin", util::paths::asset_dir(),
@@ -290,13 +300,13 @@ void App::build_road_scene(Renderer& renderer) {
             nd += s.draws.size();
         }
         corridorDraws += nd;
-        std::cout << "[corridor] N2a network: " << net.road_count() - 1 << " roads, " << net.ramps().size()
-                  << " ramps, " << ns.size() << " segments, " << nd << " draw calls (N2b work zones " << wzd << ")"
-                  << std::endl;
+        m_log.channel("corridor")
+            .info("N2a network: ", net.road_count() - 1, " roads, ", net.ramps().size(), " ramps, ", ns.size(),
+                  " segments, ", nd, " draw calls (N2b work zones ", wzd, ")");
     }
     m_corridor.set_segments(std::move(places));
     m_corridor.set_paths(std::move(paths));  // C3: drivable diamonds, ramps and service roads
-    std::cout << "[corridor] " << segments.size() << " segments, " << corridorDraws << " draw calls" << std::endl;
+    m_log.channel("corridor").info(segments.size(), " segments, ", corridorDraws, " draw calls");
 
     // Setup POV camera on the eastbound LIE
     auto camera = std::make_unique<Camera>();

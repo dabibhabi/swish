@@ -5,8 +5,8 @@
 #include "renderer/GpuProfiler/TimestampMath.h"
 #include "utils/vulkan/Check.h"
 
-#include <iostream>
 #include <cstdio>
+#include <iostream>
 
 namespace swish {
 
@@ -38,9 +38,9 @@ void GpuProfiler::init(const RendererServices& svc, u32 graphicsQueueFamily, con
     m_periodNs  = props.limits.timestampPeriod;
 
     if (m_validBits == 0 || m_periodNs <= 0.0f || m_passCount == 0) {
-        std::cerr << "[GpuProfiler] GPU timestamps unavailable (validBits=" << m_validBits << " period=" << m_periodNs
-                  << " ns, timestampComputeAndGraphics=" << (props.limits.timestampComputeAndGraphics ? "yes" : "no")
-                  << "); per-pass timing disabled\n";
+        m_log.warn("timestamps unavailable (validBits=", m_validBits, " period=", m_periodNs,
+                   " ns, timestampComputeAndGraphics=", props.limits.timestampComputeAndGraphics ? "yes" : "no",
+                   "); per-pass timing disabled");
         return;
     }
 
@@ -53,9 +53,8 @@ void GpuProfiler::init(const RendererServices& svc, u32 graphicsQueueFamily, con
     m_raw.assign(gpuprof::boundary_count(m_passCount), 0);
     m_pending.fill(false);
     m_snap.supported = true;
-    std::cerr << "[GpuProfiler] " << m_passCount << " passes, " << qi.queryCount << " timestamp queries, " << m_periodNs
-              << " ns/tick, " << m_validBits << " valid bits, "
-              << (m_sync2 ? "vkCmdWriteTimestamp2" : "vkCmdWriteTimestamp") << "\n";
+    m_log.info(m_passCount, " passes, ", qi.queryCount, " timestamp queries, ", m_periodNs, " ns/tick, ", m_validBits,
+               " valid bits, ", m_sync2 ? "vkCmdWriteTimestamp2" : "vkCmdWriteTimestamp");
 }
 
 void GpuProfiler::cleanup() {
@@ -105,8 +104,9 @@ void GpuProfiler::collect(u32 frameSlot, float dt) {
     const u32 count = gpuprof::boundary_count(m_passCount);
     // No VK_QUERY_RESULT_WAIT_BIT: the slot's fence is already signalled, so this normally succeeds; if the driver
     // still reports NOT_READY we skip this read-back instead of stalling and try again next time.
-    const VkResult r = vkGetQueryPoolResults(m_device, m_pool, gpuprof::slot_base(slot, m_passCount), count,
-                                             count * sizeof(u64), m_raw.data(), sizeof(u64), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    const VkResult r =
+        vkGetQueryPoolResults(m_device, m_pool, gpuprof::slot_base(slot, m_passCount), count, count * sizeof(u64),
+                              m_raw.data(), sizeof(u64), VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
     if (r == VK_NOT_READY) return;
     VK_CHECK(r);
     m_pending[slot] = false;

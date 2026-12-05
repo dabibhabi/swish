@@ -72,6 +72,9 @@ public:
     ~Renderer();
 
     void init(Window& window);
+#ifdef SWISH_DEBUG_UI
+    void set_gpu_logger(const util::log::Logger& log) { m_gpuProfiler.set_logger(log); }  // call before init()
+#endif
     void cleanup();
     void drawFrame(float deltaTime);
 

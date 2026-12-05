@@ -20,14 +20,11 @@
 #include "utils/types/Types.h"
 #include "utils/vulkan/Check.h"
 
-
-
 //  {#e1f,2}
 #include <cassert>
 #include <cstdio>
 
 namespace swish {
-
 
 Renderer::Renderer()
     : m_context(std::make_unique<VulkanContext>()),
@@ -103,7 +100,7 @@ void Renderer::init(Window& window) {
     m_gpuProfiler.init(services(), m_device->getQueueFamilies().graphicsFamily.value(), m_passes);
     m_passes.set_observer(&m_gpuProfiler);
     m_frameCapture.init(m_device->getAllocator());
-   
+
     {
         RenderToolsView rt;
         rt.gpu                 = &m_gpuProfiler.snapshot();

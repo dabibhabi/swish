@@ -185,8 +185,9 @@ void SceneGeometry::record_draws(VkCommandBuffer cmd, const ScenePipeline& pipel
             pushData.pave2 = Vec4(cull.cameraPos, dc.treeLod.z);
         }
         if (dc.facade.x > 0.0f) {  // VR-12: facades reuse the pavement slots; pave.x = -1 tags them for gbuffer.frag
-            pushData.pave  = Vec4(-1.0f, paint.facadeGrid, paint.facadeLit, dc.facadeTile);
-            pushData.pave2 = dc.facade;
+            pushData.pave    = Vec4(-1.0f, paint.facadeGrid, paint.facadeLit, dc.facadeTile);
+            pushData.pave2   = dc.facade;
+            pushData.extra.w = static_cast<float>(dModel[3].z + dCam.z);  // VR-15: draw origin z rides the rebase
         }
 
         vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0,

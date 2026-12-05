@@ -8,6 +8,7 @@
 #include "scene/LightingLab/LightingLab.h"
 #include "scene/WeatherPreset.h"
 #include "utils/input/InputFrame.h"
+#include "utils/log/LogManager.h"
 #ifdef SWISH_DEBUG_UI
 #include "renderer/WindshieldRainPass/LensWetness.h"  // debug-only CPU lamp-lens wetness model
 #include "scene/Entity/KeyboardSteer.h"
@@ -62,6 +63,7 @@ private:
     // construction order defines destruction order (reverse), so a throw during
     // run() can't leak or double-free these (the old raw new/delete pairs, split
     // across run() and ~App, were a use-after-free waiting to happen).
+    util::log::LogManager           m_log;  // every log line goes through here (colors + swish.log)
     std::unique_ptr<Window>         m_window;
     std::unique_ptr<Renderer>       m_renderer;
     std::unique_ptr<TextureManager> m_textureManager;

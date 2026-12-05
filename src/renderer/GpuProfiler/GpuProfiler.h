@@ -24,6 +24,7 @@
 #include "renderer/Passes/PassRegistry.h"
 #include "renderer/Renderer/RendererServices.h"
 #include "renderer/RendererConfig.h"
+#include "utils/log/LogManager.h"
 #include "utils/types/StdTypes.h"
 
 #include <vulkan/vulkan.h>
@@ -74,22 +75,25 @@ public:
 
     bool capturing() const { return m_capLeft > 0; }
 
+    void set_logger(const util::log::Logger& log) { m_log = log; }  // before init(); default = silent
+
 private:
     void write_boundary(VkCommandBuffer cmd, u32 slot, u32 boundary) const;
     void finish_capture() const;
 
-    VkDevice    m_device    = VK_NULL_HANDLE;
-    VkQueryPool m_pool      = VK_NULL_HANDLE;
-    u32         m_passCount = 0;
-    u32         m_validBits = 0;
-    float       m_periodNs  = 0.0f;  // nanoseconds per tick
-    bool        m_sync2     = false;
-    u32         m_capLeft   = 0;  // frames still to record in the current capture, 0 = idle
-    std::vector<std::vector<float>> m_cap;  // saved samples [pass][frame], last row = frame total
-    std::array<bool, MAX_FRAMES_IN_FLIGHT> m_pending{};  // slot has recorded queries not yet read back
-    std::vector<u64>                       m_raw;        // scratch for vkGetQueryPoolResults
+    VkDevice                               m_device    = VK_NULL_HANDLE;
+    VkQueryPool                            m_pool      = VK_NULL_HANDLE;
+    u32                                    m_passCount = 0;
+    u32                                    m_validBits = 0;
+    float                                  m_periodNs  = 0.0f;  // nanoseconds per tick
+    bool                                   m_sync2     = false;
+    u32                                    m_capLeft   = 0;  // frames still to record in the current capture, 0 = idle
+    std::vector<std::vector<float>>        m_cap;            // saved samples [pass][frame], last row = frame total
+    std::array<bool, MAX_FRAMES_IN_FLIGHT> m_pending{};      // slot has recorded queries not yet read back
+    std::vector<u64>                       m_raw;            // scratch for vkGetQueryPoolResults
 
     GpuProfileSnapshot m_snap;
+    util::log::Logger  m_log;  // channel "GPU"; an empty Logger prints nothing
 };
 
 }  // namespace swish

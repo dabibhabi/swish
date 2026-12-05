@@ -103,7 +103,7 @@ Verification: debug target built, all 415 CTest cases passed, and the updated lo
 
 Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest month first.
 
-### 2026-11 (85 entries)
+### 2026-11 (98 entries)
 
 - 2026-11-14 — [Added the lighting plan, stub headers, hidden tests and a chapter per phase](docs/changelog/2026-11.md#2026-11-14--added-the-lighting-plan-stub-headers-hidden-tests-and-a-chapter-per-phase)
 - 2026-11-15 — [Clearcoat energy, one BRDF LUT, and wetness intent (L0.3–L0.5)](docs/changelog/2026-11.md#2026-11-15--clearcoat-energy-one-brdf-lut-and-wetness-intent-l03l05)
@@ -190,6 +190,19 @@ Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest mon
 - 2026-11-26 — [Replay research: multi-camera replays, drone mode and a follow-me camera](docs/changelog/2026-11.md#2026-11-26--replay-research-multi-camera-replays-drone-mode-and-a-follow-me-camera)
 - 2026-11-27 — [Workbook: 29 hand-work tasks for rain and a renderer redo](docs/changelog/2026-11.md#2026-11-27--workbook-29-hand-work-tasks-for-rain-and-a-renderer-redo)
 - 2026-11-27 — [Workbook: Obsidian callouts, tick boxes, interview nuggets, fundamentals links, Arch sync](docs/changelog/2026-11.md#2026-11-27--workbook-obsidian-callouts-tick-boxes-interview-nuggets-fundamentals-links-arch-sync)
+- 2026-11-27 — [Arch screenshot script for the owner (`scripts/arch/shot.sh`)](docs/changelog/2026-11.md#2026-11-27--arch-screenshot-script-for-the-owner-scriptsarchshotsh)
+- 2026-11-27 — [Project ambition: papers library, Reddit to-do and the GTA-style traffic page](docs/changelog/2026-11.md#2026-11-27--project-ambition-papers-library-reddit-to-do-and-the-gta-style-traffic-page)
+- 2026-11-27 — [Project ambition 2: police that hunt like GTA VI](docs/changelog/2026-11.md#2026-11-27--project-ambition-2-police-that-hunt-like-gta-vi)
+- 2026-11-27 — [Project ambition 3: chases that look like Need for Speed Hot Pursuit](docs/changelog/2026-11.md#2026-11-27--project-ambition-3-chases-that-look-like-need-for-speed-hot-pursuit)
+- 2026-11-27 — [Project ambition 4: rain like Project Cars, and a context to-do for the owner](docs/changelog/2026-11.md#2026-11-27--project-ambition-4-rain-like-project-cars-and-a-context-to-do-for-the-owner)
+- 2026-11-27 — [Project ambition 5: how GTA VI holds 30 fps, and what that means for Swish](docs/changelog/2026-11.md#2026-11-27--project-ambition-5-how-gta-vi-holds-30-fps-and-what-that-means-for-swish)
+- 2026-11-27 — [Project ambition 6: what players and reviewers say](docs/changelog/2026-11.md#2026-11-27--project-ambition-6-what-players-and-reviewers-say)
+- 2026-11-27 — [Project ambition: the 27-page deep-dive PDF](docs/changelog/2026-11.md#2026-11-27--project-ambition-the-27-page-deep-dive-pdf)
+- 2026-11-27 — [Project ambition: the interactive hub artifact](docs/changelog/2026-11.md#2026-11-27--project-ambition-the-interactive-hub-artifact)
+- 2026-11-27 — [Audit round 5: six findings in the code changed since 94b9a8b](docs/changelog/2026-11.md#2026-11-27--audit-round-5-six-findings-in-the-code-changed-since-94b9a8b)
+- 2026-11-27 — [Fixed facade windows sliding at an origin rebase (VR-15) and `snap.sh` with no settings (BP-21)](docs/changelog/2026-11.md#2026-11-27--fixed-facade-windows-sliding-at-an-origin-rebase-vr-15-and-snapsh-with-no-settings-bp-21)
+- 2026-11-27 — [Added colored logs: LogManager, abstract-factory outputs, five channels, and globbed utils tests](docs/changelog/2026-11.md#2026-11-27--added-colored-logs-logmanager-abstract-factory-outputs-five-channels-and-globbed-utils-tests)
+- 2026-11-27 — [Sync script covers `docs/project-ambition`, and `both` no longer drops the Mac file list](docs/changelog/2026-11.md#2026-11-27--sync-script-covers-docsproject-ambition-and-both-no-longer-drops-the-mac-file-list)
 
 ### 2026-10 (21 entries)
 
