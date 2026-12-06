@@ -44,6 +44,12 @@ public:
 private:
     VkCommandPool                m_pool = VK_NULL_HANDLE;
     std::vector<VkCommandBuffer> m_buffers;
+
+
+// anonymous helper functions
+
+/// **Checks if the command pool exists**
+inline bool command_pool_exists() const { return this->m_pool != VK_NULL_HANDLE; }
 };
 
 }  // namespace swish

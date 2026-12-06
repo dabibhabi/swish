@@ -28,6 +28,7 @@ public:
     void        cleanup(VkDevice) override {}
     void        declare(PassDeclaration& d) const override {
         d.read({Img::Hdr});
+        d.write({Img::Hdr});  // the layout change to SHADER_READ is a write: later readers depend on it
         d.write({Img::Lum});  // luminance pyramid (auto-exposure)
     }
 

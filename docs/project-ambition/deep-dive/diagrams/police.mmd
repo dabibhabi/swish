@@ -1,0 +1,10 @@
+stateDiagram-v2
+    [*] --> Unknown
+    Unknown --> Suspected: a report sets a lead
+    Suspected --> Identified: recognition meter fills
+    Identified --> Lost: out of every officer's sight
+    Lost --> Identified: seen again
+    Lost --> Cooling: belief runs out
+    Suspected --> Cooling: leads fade or are removed
+    Cooling --> Unknown: zone heat decays
+    Cooling --> Suspected: seen in a hot zone

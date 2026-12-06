@@ -2,7 +2,7 @@
 
 Swish is a **Vulkan 1.3 / MoltenVK real-time driving simulator on macOS**: a glossy Porsche 911 on a
 procedural Long Island Expressway, rendered through a deferred PBR pipeline with a realism suite and a
-Dear ImGui live-tuning UI. C++20, CMake. Rules before writing code: [`docs/CODING_RULES.md`](docs/CODING_RULES.md) (`make rules`); new features: [`docs/FEATURE_RULES.md`](docs/FEATURE_RULES.md) (`make feature-rules`). Where things live: [`docs/REPO_MAP.md`](docs/REPO_MAP.md) and
+Dear ImGui live-tuning UI. C++23, CMake. Rules before writing code: [`docs/CODING_RULES.md`](docs/CODING_RULES.md) (`make rules`); new features: [`docs/FEATURE_RULES.md`](docs/FEATURE_RULES.md) (`make feature-rules`). Where things live: [`docs/REPO_MAP.md`](docs/REPO_MAP.md) and
 [`docs/DIRECTORY.md`](docs/DIRECTORY.md). How to add X: [`docs/RECIPES.md`](docs/RECIPES.md). Tidy-tree rules:
 [`docs/KEEPING_IT_CLEAN.md`](docs/KEEPING_IT_CLEAN.md). The 2026-09-29 clean-up: [`docs/CLEANUP_2026-09-29.md`](docs/CLEANUP_2026-09-29.md).
 
@@ -32,6 +32,19 @@ tasks, the files those tasks name):
 4. Do not implement workbook tasks on your own initiative, and do not let subagents do so. Explaining, reviewing
    their code, debugging what they wrote and fixing the workbook pages themselves are always fine.
 5. This applies to workbook tasks only. Everything else in the repo is worked on as usual.
+
+## Who does what: workbook vs `tasks/claude-todo.md`
+
+The owner's learning goals are low-level GPU, CPU and performance, rigid-body and vehicle dynamics, the math of
+rain, and the math of traffic and police AI. Those tasks go to [`workbook/`](workbook/README.md) (01-29, planned
+30-46). Everything else goes to [`tasks/claude-todo.md`](tasks/claude-todo.md), and Claude works on it.
+
+- Split by the kind of thinking a task needs, not by subsystem. Equations, controllers, solvers, sync and data
+  layout are the owner's (IDM/MOBIL, pursuit steering, slip, suspension, rain shading, barriers, ring buffers).
+  Spawning, assets, props, cameras, UI, tooling and docs are Claude's.
+- When a feature mixes both, Claude builds the plumbing behind a clear interface and leaves the math for the
+  workbook task it names.
+- A new open item goes on one of the two lists the day it is found. `tasks/todo.md` keeps the detailed plans.
 
 ## Build & run
 

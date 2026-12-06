@@ -1,7 +1,7 @@
 #include "CommandManager.h"
 
 #include "utils/vulkan/Check.h"
-
+#include "utils/types/VulkanTypes.h"
 // Implemented `CommandManager` to spin up command pools matching graphics queue family
 // and gracefully allocate discrete main command buffers.
 
@@ -26,12 +26,14 @@ void CommandManager::init(VkDevice device, uint32_t graphicsQueueFamily, uint32_
     VK_CHECK(vkAllocateCommandBuffers(device, &allocInfo, m_buffers.data()));
 }
 
+
+
+/// Cleanup commands from device.
 void CommandManager::cleanup(VkDevice device) {
-    if (m_pool != VK_NULL_HANDLE) {
-        vkDestroyCommandPool(device, m_pool, nullptr);
-        m_pool = VK_NULL_HANDLE;
+    if (this->command_pool_exists()) { 
+        vkDestroyCommandPool(device, this->m_pool, nullptr); 
+        this->m_pool = VK_NULL_HANDLE;
     }
-    // Command buffers are automatically freed when their pool is destroyed
 }
 
 VkCommandBuffer CommandManager::getBuffer(uint32_t frameIndex) const {

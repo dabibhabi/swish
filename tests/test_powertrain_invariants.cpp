@@ -7,7 +7,7 @@ using namespace swish;
 
 static_assert(gearbox_params_valid(GearboxParams{}));
 static_assert(!gearbox_params_valid(GearboxParams{.upshiftRpm = 3000.f}));
-static_assert(kGearCount == 7);
+static_assert(kGearCount == 8);  // 8 slots since the 8-speed Durango profile; the 992 still uses 7
 
 TEST_CASE("GearboxParams defaults satisfy every invariant", "[car][gearbox][invariants]") {
     const GearboxParams g;

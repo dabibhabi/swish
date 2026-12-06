@@ -16,12 +16,6 @@ namespace um = util::math;  // exp_smooth*, quasi_noise (utils/math/)
 
 namespace {
 
-// ── Cockpit seat (car-mesh space: metres, nose +X, ground y = 0, driver side -Z) ──
-// The entity scale (1000) converts it to world units through the model matrix. The
-// steering-wheel centre sits at (0.18, 0.76, -0.34); the eye goes behind and above it
-// (roof tops out at 1.29).
-const Vec3 kSeatEye(-0.32f, 1.05f, -0.34f);
-
 // Heading yaw ease: only the HEADING-derived term is smoothed (F3) — a light head/neck
 // inertia cue against fast steering. Mouse look is added on top RAW (never smoothed).
 constexpr float kHeadingYawSmoothRate = 18.0f;  // 1/s, tau ~56ms: a cushion, not lag
@@ -123,6 +117,11 @@ void CameraController::update(Camera* camera, const CarEntity* car, float dt, bo
     }
 }
 
+void CameraController::set_cockpit_view(const Vec3& eye_m, float pitch_deg) {
+    m_cockpit_eye_m     = eye_m;
+    m_cockpit_pitch_deg = pitch_deg;
+}
+
 void CameraController::update_cockpit(Camera& camera, const CarEntity& car, float dt, bool debug_edit) {
     // Seat position is a RIGID attach to the car model matrix — never
     // smoothed. The dashboard/steering wheel are meshes baked into
@@ -131,7 +130,7 @@ void CameraController::update_cockpit(Camera& camera, const CarEntity& car, floa
     // the classic chase-cam "swimming" artifact. Any felt motion here
     // comes only from the tiny shake offset added below, which is
     // small enough (single-digit mm) not to read as desync.
-    Vec3 eye = car_local_to_world(car, kSeatEye);
+    Vec3 eye = car_local_to_world(car, m_cockpit_eye_m);
 
     // Camera forward = (cos yaw, ·, sin yaw); car forward =
     // (cos heading, 0, -sin heading) -> camera yaw = -heading.
@@ -146,7 +145,7 @@ void CameraController::update_cockpit(Camera& camera, const CarEntity& car, floa
         m_cam_yaw_smoothed =
             um::exp_smooth_angle_deg(m_cam_yaw_smoothed, target_heading_yaw, kHeadingYawSmoothRate, dt);
     float yaw   = m_cam_yaw_smoothed + m_look_yaw;
-    float pitch = m_look_pitch;
+    float pitch = m_cockpit_pitch_deg + m_look_pitch;
 
     if (!debug_edit) {
         const float speed_ratio = update_cockpit_fov(camera, car, dt);

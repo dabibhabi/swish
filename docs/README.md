@@ -81,6 +81,8 @@ Finished plans, shipped specs, resolved investigations, old notes, research surv
 | [tutorials/lighting/](tutorials/lighting/00-index.md) | Build-it-yourself lighting course, one short chapter per phase (L0 to L10) of the "Lighting" plan in `tasks/todo.md`: structural bug fixes, physical units and EV100, procedural sky and time-of-day presets, sun shadows, golden hour, emissive, street lamps and car lights, local shadows, retroreflection, wet pass. Comes with stub headers and hidden `[learning]` tests. AI-assisted |
 | [adr/](adr/0001-separate-clearcoat-and-velocity-gbuffer-targets.md) | Architecture decision records (0001: separate clearcoat/flake and velocity G-buffer targets) |
 | [nice-to-have/](nice-to-have/README.md) | Ideas, not commitments: what Swish could become (NPC traffic AI, police pursuit, open world, damage, presentation, weather), each in plain words, rigor and choices. AI-assisted |
+| [project-ambition/](project-ambition/README.md) | What GTA VI, Need for Speed Hot Pursuit and Project Cars do, guesses at the maths and code, and how Swish could do it: six pages, a dark diagram PDF each, a papers library. AI-generated; ideas, not a plan |
+| [wishlists/](wishlists/README.md) | One folder per wishlist (`wishlist.md`, optional `motion.csv`): ideas written up with math, TikZ and motion keyframes. Add one with the `add-wishlist` skill. AI-assisted |
 
 Docs that carry `verified:` front matter (`verified: YYYY-MM-DD`, `against: <short sha>`) are checked against the tree
 on that date; the freshness convention is warn-only. Status claims in prose still go stale: prefer

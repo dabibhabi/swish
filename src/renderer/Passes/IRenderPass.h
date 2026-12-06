@@ -97,8 +97,8 @@ struct FrameUpdate {
     const PassResources& res;
     Vec3                 carVelocity;
     Vec3                 carPosition;
-    float                rainIntensity;  // target intensity (R key / debug slider)
-    const WiperFrame&    wiper;          // scene/Entity/WiperBlade.h: angle, rigged blade frames, car model
+    float                rainIntensity;  
+    const WiperFrame&    wiper;          
 };
 
 struct FrameCtx {
@@ -119,31 +119,21 @@ class IRenderPass {
 public:
     virtual ~IRenderPass() = default;
 
-    // Unique, stable name (labels, logs, tests, PassRegistry::find by name).
+
     virtual const char* name() const = 0;
 
-    // Create GPU objects. Called once, in list order, after every Renderer-owned subsystem exists.
     virtual void init(const PassInitCtx& ctx) = 0;
 
-    // Swapchain / SSAA-scale recreate: the PostProcessManager images are new and already re-registered.
-    // Rebuild whatever depends on the render extent or on other images (framebuffers, descriptor writes).
     virtual void onResize(const PassInitCtx& ctx) { (void)ctx; }
 
-    // CPU work before the camera UBO is written this frame (e.g. TaaPass camera jitter, auto-exposure readback).
     virtual void beginFrame(const FrameUpdate& u) { (void)u; }
 
-    // CPU work after the camera UBO is written (uniform uploads, simulation steps, publishing FrameState).
     virtual void update(const FrameUpdate& u) { (void)u; }
 
-    // Record commands. May do nothing (disabled / nothing to draw); when it does record, the images it touches must be
-    // left in the layouts the NEXT pass in the list expects (documented in the pass and in docs/render-pipeline.md).
     virtual void record(const FrameCtx& ctx) = 0;
 
-    // Declare the named images this pass reads / writes (PassDeclaration.h). Optional and purely informational: it
-    // never changes recording. The default declares nothing. Checked by PassDeclarationValidator in debug builds.
     virtual void declare(PassDeclaration& d) const { (void)d; }
 
-    // Destroy GPU objects (device is idle). Called in reverse list order.
     virtual void cleanup(VkDevice device) = 0;
 };
 

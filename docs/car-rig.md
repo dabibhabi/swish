@@ -67,6 +67,9 @@ points to $+Z$.
 
 ## 2. Rigging a new car in Blender
 
+> **Shortcut (2026-11-27):** [tools/car_builder](../tools/car_builder/README.md) builds a blockout with every pivot and
+> lamp already named and placed, and `validate_glb.py` checks any GLB against section 1 without running Swish.
+
 1. **Scale and axes.** Model at real size, metres. Keep the car's nose on Blender **−Y** and its left on **+X**: the
    exporter's Y-up swap, glTF $(x,y,z)$ = Blender $(x, z, -y)$, then gives glTF nose +Z and left +X, the frame above.
    Check the glTF axes after export rather than trusting the Blender view.

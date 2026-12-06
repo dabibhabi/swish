@@ -83,15 +83,15 @@ void App::set_cursor_captured(bool captured) {
 int App::run() {
     init();
 
-    double last_frame_time = glfwGetTime();  // double: a float loses ms precision after ~4.5 h
-    // E4: fps in the title bar (both builds), refreshed twice a second from wall-clock time. frame_delta is
-    // untouched (it is capped at 1/15 s for the physics, so it would under-report slow frames).
+    double last_frame_time = glfwGetTime();
+    
+    
     double fps_window_start = glfwGetTime();
     int    fps_frames       = 0;
-    // CL-04: FIFO vsync alone paces the loop; a 60 Hz sleep on a 144 Hz panel alternated 2- and 3-vblank frames.
+    
     GLFWwindow* const win = m_window->getHandle();
     while (!m_window->shouldClose()) {
-        // P2: a minimized or hidden window renders nothing visible, so idle instead of drawing.
+        
         if (glfwGetWindowAttrib(win, GLFW_ICONIFIED) || !glfwGetWindowAttrib(win, GLFW_VISIBLE)) {
             glfwWaitEventsTimeout(0.1);
             last_frame_time = glfwGetTime();  // no dt spike on restore
@@ -109,7 +109,6 @@ int App::run() {
 #ifdef SWISH_DEBUG_UI
         sync_debug_edit_mode_from_panel();  // the panel may have toggled it last frame
 #endif
-        // In debug edit-mode the scene freezes so you can tune a static frame.
         const bool debug_edit = debug_edit_mode();
 
         poll_events();
@@ -141,13 +140,10 @@ bool App::debug_edit_mode() const {
 }
 
 void App::poll_events() {
-    // The resize flag is NOT consumed here: the renderer's present step reads it and
-    // Renderer::recreateSwapchain clears it. (Clearing it here, before drawFrame, made
-    // that check dead and left resizes relying on VK_ERROR_OUT_OF_DATE alone.)
     m_window->pollEvents();
 }
 
-// Drive the car (arrow keys), then hand its draw state to the renderer.
+
 void App::update_car(float dt, bool debug_edit) {
     if (!m_car) return;
 
@@ -160,7 +156,7 @@ void App::update_car(float dt, bool debug_edit) {
     push_car_to_renderer();
 }
 
-// C3a: span-wire signals run a fixed two-phase cycle (props only, no traffic logic).
+
 void App::step_signals(float dt) {
     m_signalClock += static_cast<double>(dt);
     for (const auto& [seg, l] : m_signalLenses) {
@@ -170,8 +166,7 @@ void App::step_signals(float dt) {
     }
 }
 
-// One wiper angle for the frame: the rigged blades (CarEntity::get_draw_calls) and the windshield
-// rain clear (WindshieldRainPass) both read it, so the cleared glass is where the blades are.
+
 void App::update_wiper(float dt) {
 #ifdef SWISH_DEBUG_UI
     const DebugParams& dp          = m_renderer->debug_params();
@@ -189,7 +184,7 @@ void App::update_wiper(float dt) {
     frame.angle    = angle;
     frame.sweep    = glm::radians(m_wiper_params.sweepDeg);
     frame.active   = wiper_active(m_wiper);
-    frame.carModel = m_car->get_body_model_matrix();  // wipers ride the body (VP-07)
+    frame.carModel = m_car->get_body_model_matrix();
     for (const WiperBlade& b : m_car->get_wiper_blades()) {
         if (frame.bladeCount < frame.blades.size()) frame.blades[frame.bladeCount++] = b;
     }
@@ -197,17 +192,11 @@ void App::update_wiper(float dt) {
 }
 
 void App::step_car_simulation(float dt, bool debug_edit) {
-    // Wet-grip physics (Wave 2 step 4, CarPhysics.h::effective_mu) reads
-    // the SAME integrated wetness the renderer's wet-road/puddle shading
-    // uses — not raw rain intensity — so grip loss outlasts a shower
-    // exactly like the visual sheen does. One frame stale at most (this
-    // reads last frame's RainSystem::update output); wetness ramps at
-    // 0.08/s (wet) or 0.012/s (dry), so that lag is imperceptible.
     m_car->set_wetness(m_renderer->get_wetness());
 
     if (!debug_edit) {
 #ifdef SWISH_DEBUG_UI
-        if (!step_driving_tools(dt))  // gamepad / record / replay; false = the unchanged keyboard path
+        if (!step_driving_tools(dt))  
 #endif
         {
 #ifdef SWISH_DEBUG_UI
@@ -226,25 +215,18 @@ void App::step_car_simulation(float dt, bool debug_edit) {
     }
 
 #ifdef SWISH_DEBUG_UI
-    // Lighting lab: the wall holds the car in (a position clamp; no collision physics).
+
     if (m_labMode) m_car->set_position(lab_clamp_to_wall(m_car->get_position()));
 #endif
 
-    // Finite real corridor: origin rebase, visible-segment window,
-    // corridor-space lateral clamp, terminus stops. Replaced the
-    // treadmill's chunk/interchange windows and ribbon-follower.
+
 #ifdef SWISH_DEBUG_UI
     if (!m_lookdevMode)
 #endif
         m_corridor.update(*m_car, *m_renderer, dt, debug_edit);
 
-    // Snap Y to the road surface so wheels sit on it as the car steers. Runs AFTER the corridor
-    // update, which aims the height query at the surface under the car's new station.
-    // On the Phase 3a corridor that query is a flat height
-    // (RoadGeometry::set_flat_surface) rather than the crown formula,
-    // because world X is not a lateral offset on a curving alignment.
+   
 #ifdef SWISH_DEBUG_UI
-    // The rigid-body chassis owns the car's height (heave); the bicycle model needs the snap.
     const bool car_owns_height = m_car->get_physics_model() == PhysicsModel::RigidBody;
 #else
     constexpr bool car_owns_height = false;
@@ -255,18 +237,13 @@ void App::step_car_simulation(float dt, bool debug_edit) {
         m_car->set_position(pos);
     }
 
-    // Phase-B quarter-car suspension (archive/docs/wheels/phase-b-spec.md): a LATE
-    // update run after the corridor update so the body's Y-snap and any
-    // origin rebase have settled. Draw-matrix-only — never touches the car's
-    // transform (§8).
+    
     m_car->update_wheel_visuals(dt);
     m_car->update_gauges(dt);  // dial needles (named rig only; GaugeNeedles.h)
 }
 
 #ifdef SWISH_DEBUG_UI
-// Steering-wheel gizmo: feed the current wheel pivot to the debug UI, and
-// in edit mode pose the wheel from the gizmo/override angle (the sim is
-// frozen then). The draw calls pushed afterwards re-generate with the new angle.
+
 void App::sync_car_with_debug_panel(float dt, bool debug_edit) {
     DebugParams& dp    = m_renderer->debug_params();
     dp.steerPivotWorld = m_car->get_steering_wheel_pivot_world();
@@ -338,7 +315,7 @@ void App::sync_car_with_debug_panel(float dt, bool debug_edit) {
 
     sync_wheel_fx_with_debug_panel(dt);
 
-    // C2b diamonds: segments are built once, so a slider change rebuilds the scene after 0.5 s without edits.
+    
     const std::array<float, 17> key{dp.corridorDiamonds ? 1.0f : 0.0f,
                                     dp.corridorDipDepthM,
                                     dp.corridorDipHalfM,
@@ -365,12 +342,10 @@ void App::sync_car_with_debug_panel(float dt, bool debug_edit) {
     }
 }
 
-// Wheel Phase C / wet-lens debug wiring. Everything here is debug-only; with perWheelSpray off (default) the
-// SpraySystem is never touched (legacy single rear-axle emitter), and the lens model only feeds the Telemetry panel.
+
 void App::sync_wheel_fx_with_debug_panel(float dt) {
     DebugParams& dp = m_renderer->debug_params();
 
-    // Slip visuals under the panel's thresholds (degrees -> radians for the struct).
     SlipVisualParams sp;
     sp.skidSlipRatio          = dp.slipSkidRatio;
     sp.skidSlipAngle          = dp.slipSkidAngleDeg * SlipVisualParams::kDegToRad;
@@ -436,18 +411,15 @@ void App::push_car_to_renderer() {
     m_renderer->update_dynamic_draw_calls(m_car->get_draw_calls());
     m_renderer->update_glass_draw_calls(m_car->get_glass_draw_calls());
     m_renderer->update_windshield_draw_calls(m_car->get_windshield_draw_calls());
-    // Per-object velocity buffer (TAA, both builds): must be read AFTER get_draw_calls()
-    // above — it stashes each submesh's model matrix as its last step, so this
-    // call sees the matrices as of BEFORE that call (last frame's pose), pairing
-    // index-for-index with the draws just pushed.
+    
+    
     m_renderer->update_dynamic_prev_draw_models(m_car->get_prev_draw_models());
 
-    // Car lights (tasks/todo.md "Car lights"): world spot lights for this frame's pose (both builds since batch 4A).
+    
     {
         const DebugParams&         dp = m_renderer->debug_params();
         std::vector<SpotLightDesc> spots;
-        // Which lamps are on. Mode 0 follows the panel switches and the time of day (lighting L6.6); the other
-        // modes are the showcase's fixed states: off, parking (tail only), low beam, brake held.
+      
         bool  headOn = false, tailOn = false;
         float brake = dp.carBrakeForce ? 1.f : m_car->get_brake();
         switch (dp.carLightsMode) {
@@ -474,24 +446,12 @@ void App::push_car_to_renderer() {
         }
         if (headOn || tailOn || brake > 0.f) {
             CarLightParams params;
-            params.headCutoff   = dp.headlightCutoff;
-            params.headConeRule = true;  // debug first: a tighter beam is brighter (lighting L6.4)
-            params.headLumens   = dp.carHeadLumens;
-            params.headRangeM   = dp.carHeadRangeM;
-            params.headInnerDeg = std::min(dp.carHeadInnerDeg, dp.carHeadOuterDeg);
-            params.headOuterDeg = dp.carHeadOuterDeg;
-            params.tailLumens   = dp.carTailLumens;
-            params.brakeLumens  = dp.carBrakeLumens;
-            params.tailRangeM   = dp.carTailRangeM;
-            params.tailOuterDeg = dp.carTailOuterDeg;
-            spots               = m_car->get_spot_lights(CarLightState{headOn, tailOn, brake}, params);
+            // head_cone_rule = true: debug first, a tighter beam is brighter (lighting L6.4)
+            params.update(dp.carHeadLumens, dp.carHeadRangeM, dp.carHeadInnerDeg, dp.carHeadOuterDeg, dp.headlightCutoff,
+                          true, dp.carTailLumens, dp.carBrakeLumens, dp.carTailRangeM, dp.carTailOuterDeg);
+            spots = m_car->get_spot_lights(CarLightState{headOn, tailOn, brake}, params);
         }
         m_renderer->set_car_spot_lights(spots);
-        // Lighting L5.2: the lenses glow while their lamp is on (emissive, so bloom picks them up).
-        m_car->set_lens_nits(headOn ? dp.lensNitsHead : 0.f, tailOn ? dp.lensNitsTail : 0.f, dp.lensNitsBrake * brake);
-
-        // Car showcase: the paint look goes through the material overrides of the body-paint slots; fixes and
-        // the wet surface are per-draw flags on the car.
         {
             DebugParams&      edit = m_renderer->debug_params();
             const PaintFinish finish =
@@ -508,8 +468,7 @@ void App::push_car_to_renderer() {
                 m_paint_look_applied = look.enabled;
             }
             m_car->set_material_fixes(dp.materialFixes);
-            // L10.2 lens rain: with car_rain_wet, a wet road also beads the car's exterior (body and lamp lenses), in
-            // proportion to the road wetness; the showcase "Wet" surface still forces it fully on.
+ 
             const float rainWet = dp.carRainWet ? m_renderer->get_wetness() : 0.0f;
             m_car->set_surface_wet(std::max(surface == CarSurface::Wet ? 1.f : 0.f, rainWet));
         }
@@ -517,12 +476,10 @@ void App::push_car_to_renderer() {
                                      (dp.carRainWet && m_renderer->get_wetness() > 0.02f));  // lighting L10.1 / L10.2
     }
 
-    // Pass car velocity to renderer so rain streaks lean forward at speed.
-    // Convention (CarEntity.h): forward = (cos yaw_rad, 0, -sin yaw_rad)
+
     float yaw_rad = m_car->get_rotation().y * (util::units::kPi / 180.0f);
     Vec3  carFwd(std::cos(yaw_rad), 0.f, -std::sin(yaw_rad));
     m_renderer->set_car_velocity(carFwd * m_car->get_speed());
-    // Car world position drives the GPU road-spray spawn origin (rear axle).
     m_renderer->set_car_position(m_car->get_position());
 }
 
@@ -530,8 +487,7 @@ void App::update_camera(float dt, bool debug_edit) {
     m_camera_ctl.update(m_renderer->get_camera(), m_car.get(), dt, debug_edit);
     {
         DebugParams& dp = m_renderer->debug_params();
-        // The car's body as a box: contact AO on the road (FV-08) and the grounding shadow under area lights. A sports
-        // car is about 4.5 x 1.3 x 1.9 m with 0.12 m of ground clearance.
+
         using util::units::m;
         CarOccluder box;
         box.center  = m_car->get_position() + Vec3(0.0f, m(0.72f), 0.0f);
@@ -540,7 +496,6 @@ void App::update_camera(float dt, bool debug_edit) {
         box.enabled = dp.groundingShadow;
         m_renderer->set_car_occluder(box);
 #ifdef SWISH_DEBUG_UI
-        // Turntable: orbit the camera around the parked car, always looking at it.
         if (dp.turntable) {
             if (Camera* cam = m_renderer->get_camera()) {
                 dp.turntableAngle  = std::fmod(dp.turntableAngle + dp.turntableSpeed * dt, 360.0f);
@@ -558,9 +513,7 @@ void App::update_camera(float dt, bool debug_edit) {
     }
 }
 
-// Release GPU resources while the device is still alive (reverse order); the
-// owned objects themselves are destroyed automatically (reverse declaration
-// order) when App is destroyed after run() returns — no manual delete needed.
+
 void App::shutdown() {
     m_renderer->wait_for_idle();
     m_car.reset();

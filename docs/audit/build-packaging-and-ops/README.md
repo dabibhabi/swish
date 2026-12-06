@@ -4,8 +4,8 @@ against: 94b9a8b
 topic: Core App, Build System, macOS Packaging & Tooling
 tags: [audit, build-packaging-and-ops]
 cssclasses: [audit]
-findings: 20
-fixed: 5
+findings: 21
+fixed: 6
 partly: 0
 open: 14
 ---
@@ -16,7 +16,7 @@ open: 14
 **[← Master audit index](../README.md)** · Prev: [debug-ui-and-tests](../debug-ui-and-tests/README.md) · Next: [core-loop-input-and-timing](../core-loop-input-and-timing/README.md)
 
 > [!abstract] At a glance
-> **20 findings** · ✅ 5 fixed · 🟡 0 partly · ⚪ 14 open · ↪ 1 promoted · ↩ 0 withdrawn
+> **21 findings** · ✅ 6 fixed · 🟡 0 partly · ⚪ 14 open · ↪ 1 promoted · ↩ 0 withdrawn
 
 > [!note]- Contents (click to expand)
 > - [[#Critical / Must Fix|Critical / Must Fix]]
@@ -42,6 +42,7 @@ open: 14
 >   - [[#14. Remove or tag unused `ShadowFit.h cascade_bias` and empty `pick_shadow_casters` stub|BP-14]] Remove or tag unused `ShadowFit.h::cascade_bias` and empty…
 >   - [[#18. Dead OpenGL `shader-playground/` workspace, 10 unreferenced top-level `textures/*` files, and unused C++ symbols|BP-18]] Dead OpenGL `shader-playground/` workspace, 10 unreferenced…
 >   - [[#19. `car_analyzer` name cleaner strips everything after the first token, so parts collapse and misclassify|BP-19]] `car_analyzer` name cleaner strips everything after the first token,…
+>   - [[#21. `snap.sh` with no `VAR=value` arguments runs an empty command on Arch|BP-21]] `snap.sh` with no `VAR=value` arguments runs an empty command on Arch
 > - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
@@ -68,6 +69,7 @@ open: 14
 | [[#14. Remove or tag unused `ShadowFit.h cascade_bias` and empty `pick_shadow_casters` stub\|BP-14]] | Nice | Remove or tag unused `ShadowFit.h::cascade_bias` and empty `pick_shadow_casters` stub | ⚪ Open |
 | [[#18. Dead OpenGL `shader-playground/` workspace, 10 unreferenced top-level `textures/*` files, and unused C++ symbols\|BP-18]] | Nice | Dead OpenGL `shader-playground/` workspace, 10 unreferenced top-level `textures/*` files, and unused C++ symbols | ⚪ Open |
 | [[#19. `car_analyzer` name cleaner strips everything after the first token, so parts collapse and misclassify\|BP-19]] | Nice | `car_analyzer` name cleaner strips everything after the first token, so parts collapse and misclassify | ⚪ Open |
+| [[#21. `snap.sh` with no `VAR=value` arguments runs an empty command on Arch\|BP-21]] | Nice | `snap.sh` with no `VAR=value` arguments runs an empty command on Arch | ✅ Fixed |
 
 <!-- audit-nav:end -->
 
@@ -1522,7 +1524,7 @@ m_lightsDirty = false;
 ---
 
 ### 19. `car_analyzer` name cleaner strips everything after the first token, so parts collapse and misclassify
-<sup>[[#Dashboard|↑ dashboard]] · [[#18. Dead OpenGL `shader-playground/` workspace, 10 unreferenced top-level `textures/*` files, and unused C++ symbols|← BP-18]]</sup> <!-- audit-nav-line -->
+<sup>[[#Dashboard|↑ dashboard]] · [[#18. Dead OpenGL `shader-playground/` workspace, 10 unreferenced top-level `textures/*` files, and unused C++ symbols|← BP-18]] · [[#21. `snap.sh` with no `VAR=value` arguments runs an empty command on Arch|BP-21 →]]</sup> <!-- audit-nav-line -->
 - **ID:** `BP-19` *(Round 4)*
 - **Where:** [`tools/car_analyzer/car_analyzer/loader.py:22-30, 52-60, 117-118`](../../../tools/car_analyzer/car_analyzer/loader.py), [`tools/car_analyzer/car_analyzer/parts.py:26-88, 98-101`](../../../tools/car_analyzer/car_analyzer/parts.py)
 - **What this is:** `make car-analyze CAR=<glb>`. `_NameCleaner.clean()` turns Sketchfab-style object names into `short_name`. `PartClassifier.classify(short_name)` then sorts every mesh into a car-part category, and `--shorten` prints the cleaned names.
@@ -1546,6 +1548,30 @@ _MAT_SUF = re.compile(r"_[A-Za-z][A-Za-z0-9]*_\d+$")    # "body_black_EXT_0" -> 
 - **Repro:** [`scratch/audit-round4-repro/db/namecleaner_repro.py`](../../../scratch/audit-round4-repro/db/namecleaner_repro.py) (regexes copied verbatim, real `PartClassifier`) prints `body_black_…_EXT_0 -> 'body'`, `wheel_FL_rim_…_Metal_0 -> 'wheel'`, `wheel_FR_rim_…_Metal_0 -> 'wheel'`, `door_glass_…_Glass_0 -> 'door' 'Doors' (intended 'door_glass': 'Glass / Windows')`, `front_bumper_light_…_EXT_0 -> 'front' 'Uncategorized' (intended …: 'Bumpers')`.
 - **Smallest fix:** Drop `_` from the middle class (`[A-Za-z0-9]*`). Material tokens with an inner underscore, such as the docstring's `_INT_Metal_0`, then need an explicit alternative, e.g. `r"_(?:INT_|EXT_)?[A-Za-z][A-Za-z0-9]*_\d+$"`. Add a two-line self-check on the docstring example.
 - **If we skip it:** Car-rig inspection (wheel corners, glass and lamp grouping before wiring a new GLB) reports collapsed, misfiled parts. The tool's part counts and category lists are wrong for any Sketchfab-named model.
+
+### 21. `snap.sh` with no `VAR=value` arguments runs an empty command on Arch
+<sup>[[#Dashboard|↑ dashboard]] · [[#19. `car_analyzer` name cleaner strips everything after the first token, so parts collapse and misclassify|← BP-19]]</sup> <!-- audit-nav-line -->
+- **ID:** `BP-21` *(Round 5)*
+- **Status:** Fixed 2026-11-27: the quoted settings are built only when there are any; see fix 21 in the [fixes log](../fixes/README.md).
+- **Severity:** Should Fix. Regression from the round-4 quoting fix (`BP-07`).
+- **Where:** [`scripts/arch/snap.sh:23`](../../../scripts/arch/snap.sh)
+- **What this is:** The Mac-side screenshot script. It builds the remote command with `printf '%q ' "$@"` so settings such as `SWISH_TOD=5` cannot be split or expanded by the remote shell.
+- **Problem:** With no settings (`scripts/arch/snap.sh /tmp/a.png`, the plain form in the usage line) `"$@"` is empty, and `printf '%q '` then prints `'' ` (two quotes and a space). The remote line becomes `'' OUT=/tmp/swish_snap.png bash ...`. The remote shell tries to run an empty command name, fails with "command not found", and `set -e` stops the script after the sync and build. No screenshot is taken.
+
+```bash
+# Problem: scripts/arch/snap.sh:23
+ssh "$HOST" "$(printf '%q ' "$@")OUT=/tmp/swish_snap.png bash ~/swish-agent/scripts/arch/remote_shot.sh"
+```
+
+```bash
+# Fix: quote only when there is something to quote
+args=; [ $# -gt 0 ] && args=$(printf '%q ' "$@")
+ssh "$HOST" "${args}OUT=/tmp/swish_snap.png bash ~/swish-agent/scripts/arch/remote_shot.sh"
+```
+
+- **Repro:** `bash -c 'set --; printf "%q " "$@" | xxd'` prints `2727 20`, that is `'' `.
+- **Smallest fix:** The two lines above.
+- **If we skip it:** The simplest documented call never takes a shot. Every call that passes at least one setting works, which is why it went unnoticed.
 
 ## Interview nuggets
 

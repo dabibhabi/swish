@@ -347,6 +347,12 @@ void CorridorDriver::update(CarEntity& car, Renderer& renderer, float deltaTime,
             (m_side >= 0 ? "EB" : "WB"), kPiece[static_cast<int>(m_prevPiece)],
             static_cast<double>(car.get_position().y), m_lanes, m_originShift, static_cast<double>(pos.z),
             visible.size());
+        // One line of car state a second, key=value so scripts/swish_logdb.py can load it into SQLite.
+        std::printf("[drive] mph=%.1f rpm=%.0f gear=%d needle_speed=%.1f needle_rpm=%.1f profile=%.*s\n",
+                    static_cast<double>(car.get_speed_mps()) * 2.23694, static_cast<double>(car.get_engine_rpm()),
+                    car.get_gear() + 1, static_cast<double>(car.get_gauge_state().speed.pos),
+                    static_cast<double>(car.get_gauge_state().rpm.pos), static_cast<int>(car.get_profile().name.size()),
+                    car.get_profile().name.data());
         if (onNet)
             std::printf("[network] %s ramp=%d s=%.3f km lat=%+.0f y=%.0f\n", m_net.road_key(m_np.road), m_np.ramp,
                         m_np.s / 1e6, static_cast<double>(m_np.lat), static_cast<double>(m_prevY));

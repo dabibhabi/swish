@@ -1,8 +1,9 @@
 #pragma once
 
-// Purpose:    One car's complete physics description (CarProfile) and the two shipped profiles:
+// Purpose:    One car's complete physics description (CarProfile) and the shipped profiles:
 //             car_profiles::turbo_s_992() (the default; exactly the pre-profile numbers the goldens pin)
-//             and car_profiles::rs_993() (the 1995 911 Carrera RS of the rigged mesh).
+//             car_profiles::rs_993() (the 1995 911 Carrera RS of the rigged mesh) and
+//             car_profiles::civic_ek9() (front-wheel drive), car_profiles::durango_hellcat() (AWD, 8-speed).
 // Units:      SI (kg, m, N, N·m, rpm, rad, deg for the steering fields). CarEntity converts to WU.
 // Complexity: O(1); every function here is constexpr.
 // Example:    car.apply_profile(car_profiles::rs_993(&rigGeometry));
@@ -125,7 +126,7 @@ inline constexpr float kMinTyreRadiusM = 0.25f, kMaxTyreRadiusM = 0.45f;
     // Ratios and final drive as briefed (period figures, unverified offline) [spec?]. Speeds at the
     // 6800 rpm cut with r = 0.320 m: 75 / 119 / 157 / 192 / 233 / 290 km/h; 277 km/h in 6th is 6484 rpm,
     // at peak power, so top speed is drag-limited in top gear (consistent; no adjustment needed).
-    p.gearbox.ratios     = {3.154f, 2.000f, 1.522f, 1.242f, 1.024f, 0.820f, 0.f};  // slot 6 unused
+    p.gearbox.ratios     = {3.154f, 2.000f, 1.522f, 1.242f, 1.024f, 0.820f};  // later slots unused
     p.gearbox.gearCount  = 6;
     p.gearbox.finalDrive = 3.444f;
     // Shift band [est]: upshift 200 rpm under the cut (the 992 keeps 300 under its 7200). Worst landings:
@@ -147,10 +148,155 @@ inline constexpr float kMinTyreRadiusM = 0.25f, kMaxTyreRadiusM = 0.45f;
     return p;
 }
 
+// 1997-2000 Honda Civic Type R (EK9), front-wheel drive, 5-speed manual (driven by the same auto-shift machine).
+// Sources: [G] Goo-net catalogue GF-EK9; [H] Honda fact book 1997-08 (cv97-013); [L] lapmeta model 1432;
+// [F] fastestlaps EK9 page; [est] = engineering estimate. Links: assets/cars/ek9/brief.md.
+// shortcut: engine rpm and engine braking still follow the rear axle (CarEntity), so front wheelspin does not
+// reach the limiter; give CarEntity a driven-axle switch if a second front-drive car arrives.
+[[nodiscard]] constexpr CarProfile civic_ek9(const CarRigGeometry* measured = nullptr) {
+    float wheelbase = 2.620f;  // m [G]
+    float radius    = 0.298f;  // m, 195/55R15 [G]: 0.1905 + 0.55 * 0.195
+    if (measured) {
+        if (measured->wheelbase_m >= kMinWheelbaseM && measured->wheelbase_m <= kMaxWheelbaseM)
+            wheelbase = measured->wheelbase_m;
+        if (measured->tyre_radius_front_m >= kMinTyreRadiusM && measured->tyre_radius_front_m <= kMaxTyreRadiusM)
+            radius = measured->tyre_radius_front_m;  // the driven axle
+    }
+
+    CarProfile p;
+    p.name = "Civic Type R EK9";
+
+    p.car.mass          = 1040.0f;    // kg kerb [G]
+    p.car.powerMax      = 136000.0f;  // W, 185 PS at 8200 rpm [G] (reference only)
+    p.car.drivetrainEff = 0.85f;      // [est] the 992's generic value
+    // Cd * A calibrated to the 235 km/h top speed [F], as the 993 is to 277; pinned by the top-speed test.
+    p.car.dragCoeff   = 0.322f;
+    p.car.frontalArea = 1.84f;  // m^2 [est] 0.8 * 1.695 * 1.360
+    p.car.tireMu      = 1.0f;   // [est] period street tyre, as the 993
+    p.car.wheelbase   = wheelbase;
+
+    // 61/39 front/rear static load [est, typical for a front-drive hatch]: a = 0.39 L.
+    p.tire.a  = 0.39f * wheelbase;
+    p.tire.b  = wheelbase - p.tire.a;
+    p.tire.iz = 1899.0f;  // kg m^2 [est] the 992's 3050 scaled by mass
+    // The 992's per-newton cornering stiffness (14.65 / 17.70 per rad) on 6223 N front, 3979 N rear [est].
+    p.tire.cAlphaFront = 91200.0f;
+    p.tire.cAlphaRear  = 70400.0f;
+    p.tire.hCg         = 0.50f;  // m [est]
+
+    // B16B 1595 cc. Anchors: 16.3 kg m = 159.8 N m at 7500 rpm [H]; 136 kW at 8200 rpm = 158.4 N m [G];
+    // fuel cut 8400 rpm [L]. The rest [est]: a VTEC step near 6000 rpm.
+    p.torque = TorqueCurve{
+        .points  = {{{900.f, 95.f},
+                     {2000.f, 118.f},
+                     {3500.f, 132.f},
+                     {5000.f, 138.f},
+                     {5800.f, 140.f},
+                     {6200.f, 150.f},
+                     {7000.f, 157.f},
+                     {7500.f, 159.8f},
+                     {8200.f, 158.4f},
+                     {8300.f, 150.f},
+                     {8400.f, 0.f}}},
+        .count   = 11,
+        .redline = 8400.f,
+    };
+
+    p.gearbox.ratios     = {3.230f, 2.105f, 1.458f, 1.107f, 0.848f};  // [G]; later slots unused
+    p.gearbox.gearCount  = 5;
+    p.gearbox.finalDrive = 4.400f;  // [G]
+    // Shift at peak power. Worst landings: up 8200 * 2.105 / 3.230 = 5344 > 4500, down 4500 * 3.230 / 2.105 = 6905 <
+    // 8200.
+    p.gearbox.upshiftRpm   = 8200.f;
+    p.gearbox.downshiftRpm = 4500.f;
+    p.gearbox.shiftDwell   = 0.3f;
+
+    // All drive to the front axle: the lock fraction then stays 0 (no rear demand), so nothing spills rearward.
+    p.drivetrain.frontShareBase = 1.f;
+    p.drivetrain.frontShareMax  = 1.f;
+
+    p.wheelRadiusM = radius;
+    p.steerLockDeg = 33.f;  // [est] 2 * 33 * 15 = 990 deg = 2.75 turns lock to lock
+    p.steerRatio   = 15.f;  // [est]
+    return p;
+}
+
+// Dodge Durango SRT Hellcat (2021 on; the Jailbreak is the same car with free option choices), AWD, 8HP95 8-speed.
+// Sources: [S] Stellantis launch sheet and Dodge 2023 spec sheet (710 hp, 645 lb-ft, gear ratios, quarter mile);
+// [A] Auto123 2026 SRT Hellcat Jailbreak (3.70 axle, 295/45 R20); [C] CarBuzz (119.8 in wheelbase, 180 mph);
+// [mem] = figure from memory, no source found this session; [est] = engineering estimate.
+[[nodiscard]] constexpr CarProfile durango_hellcat(const CarRigGeometry* measured = nullptr) {
+    float wheelbase = 3.043f;  // m, 119.8 in [C]
+    float radius    = 0.387f;  // m, 295/45 R20 [A]: 0.254 + 0.45 * 0.295
+    if (measured) {
+        if (measured->wheelbase_m >= kMinWheelbaseM && measured->wheelbase_m <= kMaxWheelbaseM)
+            wheelbase = measured->wheelbase_m;
+        if (measured->tyre_radius_rear_m >= kMinTyreRadiusM && measured->tyre_radius_rear_m <= kMaxTyreRadiusM)
+            radius = measured->tyre_radius_rear_m;
+    }
+
+    CarProfile p;
+    p.name = "Durango SRT Hellcat";
+
+    p.car.mass          = 2590.0f;    // kg, about 5,710 lb [mem]
+    p.car.powerMax      = 529400.0f;  // W, 710 hp [S] (reference only)
+    p.car.drivetrainEff = 0.85f;      // [est] the 992's generic value
+    // Cd * A calibrated to the 180 mph (289.7 km/h) top speed [C], as the other profiles are; pinned by the test.
+    p.car.dragCoeff   = 0.47f;
+    p.car.frontalArea = 2.83f;  // m^2 [est] 0.8 * 1.93 * 1.83
+    p.car.tireMu      = 1.0f;   // [est]
+    p.car.wheelbase   = wheelbase;
+
+    // 52/48 front/rear static load [mem]: a = 0.48 L.
+    p.tire.a  = 0.48f * wheelbase;
+    p.tire.b  = wheelbase - p.tire.a;
+    p.tire.iz = 4730.0f;  // kg m^2 [est] the 992's 3050 scaled by mass
+    // The 992's per-newton cornering stiffness (14.65 / 17.70 per rad) on 13212 N front, 12196 N rear [est].
+    p.tire.cAlphaFront = 193600.0f;
+    p.tire.cAlphaRear  = 215900.0f;
+    p.tire.hCg         = 0.70f;  // m [est] a tall SUV
+
+    // Supercharged 6.2 l V8. Anchors: 645 lb-ft = 875 N m [S] at 4300 rpm [mem]; 710 hp = 529.4 kW [S] at
+    // 6100 rpm [mem] = 828.8 N m. Fuel cut 6400 rpm [est]. The rest [est]: a blown V8 is flat from low revs.
+    p.torque = TorqueCurve{
+        .points  = {{{900.f, 600.f},
+                     {2000.f, 760.f},
+                     {3000.f, 840.f},
+                     {4300.f, 875.f},
+                     {5000.f, 865.f},
+                     {5600.f, 850.f},
+                     {6100.f, 828.8f},
+                     {6300.f, 780.f},
+                     {6400.f, 0.f}}},
+        .count   = 9,
+        .redline = 6400.f,
+    };
+
+    p.gearbox.ratios     = {4.71f, 3.14f, 2.11f, 1.67f, 1.29f, 1.00f, 0.84f, 0.67f};  // [S]
+    p.gearbox.gearCount  = 8;
+    p.gearbox.finalDrive = 3.70f;  // [A]
+    // Shift at peak power. Worst step 4.71 / 3.14 = 1.5: up lands at 4067 > 3000, down at 4500 < 6100.
+    p.gearbox.upshiftRpm   = 6100.f;
+    p.gearbox.downshiftRpm = 3000.f;
+    p.gearbox.shiftDwell   = 0.2f;  // [est] a quick torque-converter automatic
+
+    // Rear-biased all-wheel drive: 35 % front at rest, up to an even split under slip [mem: 40/60 to 30/70 by mode].
+    p.drivetrain.frontShareBase = 0.35f;
+    p.drivetrain.frontShareMax  = 0.50f;
+
+    p.wheelRadiusM = radius;
+    p.steerLockDeg = 33.f;  // [est] 2 * 33 * 16 = 1056 deg = 2.9 turns
+    p.steerRatio   = 16.f;  // [est]
+    return p;
+}
+
 }  // namespace car_profiles
 
 static_assert(car_profile_valid(car_profiles::turbo_s_992()), "the 992 Turbo S profile must be valid");
 static_assert(car_profile_valid(car_profiles::rs_993()), "the 993 Carrera RS spec profile must be valid");
 static_assert(car_profiles::rs_993().gearbox.gearCount == 6, "the G50/31 is a 6-speed");
+static_assert(car_profile_valid(car_profiles::civic_ek9()), "the Civic Type R EK9 spec profile must be valid");
+static_assert(car_profile_valid(car_profiles::durango_hellcat()), "the Durango SRT Hellcat profile must be valid");
+static_assert(car_profiles::durango_hellcat().gearbox.gearCount == 8, "the 8HP95 is an 8-speed");
 
 }  // namespace swish

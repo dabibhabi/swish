@@ -105,3 +105,23 @@ verify HEAD", and names the branch to merge in the report.
 
 ## 2026-11-26 — If a fix doesn't change the screenshot, the cause was wrong: revert it
 Three code-read causes in the realism pass were wrong (dawn block "shadow acne", navy slopes "blue lower sky", magenta dusk "missing multi-scatter"). The real causes (composite contrast crushing linear luma < 5.4 %, ozone coefficients at the wrong wavelengths) were found only by writing single terms to the screen as debug colours in an isolated copy. Rule: after a visual fix, compare the same SWISH_SPAWN/TOD shot; unchanged = revert and diagnose by experiment, never stack a second guess. Suspect the LAST stage of the frame (grade/tonemap) when several unrelated surfaces fail the same way.
+
+## 2026-11-27 — A validator pass is not a load: check alpha modes and the driver side on a downloaded car
+The re-rigged EK9 passed `validate_glb.py` but loaded with a see-through cabin and the camera in the wrong seat. Swish draws every `alphaMode: BLEND` material as glass, and game-extracted models mark opaque interiors BLEND (the alpha channel holds something else). The cockpit eye is per file name in `AppInit.cpp` and defaults to the left seat.
+
+**Rule for myself:** before handing over a downloaded car, list its BLEND materials and make every non-glass one opaque (`opaque` in `rig.json`), and compare the steering wheel's side with the cockpit eye.
+
+## 2026-11-27 — A crash right after `snap.sh` synced new code is a stale Arch build first, a bug second
+`scripts/arch/snap.sh` copies the checkout with `rsync -a`, which keeps file times. A header edited on the Mac before the last Arch build arrives looking older than the objects built from the previous copy, so ninja does not rebuild them and the binary mixes two struct layouts. It crashed in `App::sync_hud` on a `std::string` assignment, nowhere near the change being tested.
+
+**Rule for myself:** when Swish on Arch crashes after a sync, run `cmake --build build-debug --clean-first` in `~/swish-agent` (43 s) before reading the backtrace as a real bug.
+
+## 2026-11-27 — When a part looks wrong, render each object alone before fixing the part
+The Durango's steering wheel and dashboard looked like lumps. I fixed the materials, then built a new wheel, then fitted the owner's wheel, and a lump was still in front of it. Only then did I render `Body` by itself from inside the cabin: the generated shell had a complete second interior welded into it. Three fixes went into parts that were not the problem.
+
+**Rule for myself:** when something in a car looks wrong, first list which objects have geometry in that spot and render the suspects one at a time (`render_view.py ... <name prefix>`). Fix a part only after it is shown to be the thing on screen.
+
+## 2026-11-28 — "Math" features are the owner's, even when they look like gameplay plumbing
+I put NPC traffic and police AI under Claude because they are not rendering. The owner corrected me: they are mostly math (car-following, lane-change decisions, pursuit steering, intercept prediction), and math is a learning goal.
+
+**Rule for myself:** when splitting work, split by *what kind of thinking* the core needs, not by subsystem. Equations, controllers, solvers and sync go to the owner's workbook; spawn/despawn, assets, props, cameras, UI and docs go to `tasks/claude-todo.md`.

@@ -1,0 +1,8 @@
+{
+  "name": "Blockout coupe (993-sized)",
+  "wheelbase": 2.272, "track_front": 1.405, "track_rear": 1.444,
+  "wheel_radius": 0.32, "tyre_width": 0.245,
+  "length": 4.245, "width": 1.735, "height": 1.27,
+  "front_overhang": 0.93, "ground_clearance": 0.11,
+  "paint": [0.55, 0.02, 0.03]
+}

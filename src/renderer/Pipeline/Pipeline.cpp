@@ -11,7 +11,7 @@ namespace swish::pipeline {
 
 VkPipeline create_graphics(VkDevice device, VkPipelineCache cache, const PipelineConfig& config,
                            VkRenderPass renderPass, VkExtent2D extent) {
-    // 1. Load SPIR-V
+                            
     auto vertCode = util::io::read_binary(config.vertShaderPath);
     auto fragCode = util::io::read_binary(config.fragShaderPath);
 

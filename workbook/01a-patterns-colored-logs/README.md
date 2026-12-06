@@ -188,7 +188,7 @@ Optional: an HTML file factory (colors in a browser), a `--log-level` or env var
 > | `config` | white | 37 | CarConfig, config load |
 >
 > Levels override the channel color: warn is yellow, error is red, debug is grey. So an error from any channel is red.
->
+>z
 > **2. Sinks:**
 >
 > ```cpp

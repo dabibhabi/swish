@@ -623,12 +623,10 @@ std::unique_ptr<CarEntity> ModelManager::load_car(const std::string& path) {
                     const auto& bc = gltf.materials[prim.material].pbrMetallicRoughness.baseColorFactor;
                     sm.color = Vec4(static_cast<float>(bc[0]), static_cast<float>(bc[1]), static_cast<float>(bc[2]),
                                     static_cast<float>(bc[3]));
-                } else if (hellcat) {
+                } else {  // the asset's base colour: an untextured material would otherwise draw white
                     const auto& bc = gltf.materials[prim.material].pbrMetallicRoughness.baseColorFactor;
                     sm.color =
                         Vec4(static_cast<float>(bc[0]), static_cast<float>(bc[1]), static_cast<float>(bc[2]), 1.f);
-                } else {
-                    sm.color = Vec4(1.f, 1.f, 1.f, 1.f);
                 }
             } else {
                 sm.material = MAT_DEFAULT;

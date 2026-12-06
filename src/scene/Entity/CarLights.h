@@ -37,31 +37,50 @@ struct CarLightAnchor {
 
 // What is switched on this frame.
 struct CarLightState {
-    bool  headlights = false;
-    bool  tail       = false;
+    bool  headlights_on = false;
+    bool  taillight_on       = false;
     float brake      = 0.f;  // [0,1] brake pedal
+    void update_brake(float brake_) { brake = brake_; }
+    void update_headlights(bool headlights_on_) { headlights_on = headlights_on_; }
+    void update_taillights(bool taillight_on_) { taillight_on = taillight_on_; }
+    void update(bool headlights_on_, bool taillight_on_, float brake_) {
+        headlights_on = headlights_on_;
+        taillight_on = taillight_on_;
+        brake = brake_;
+    }
 };
 
-// Look of each lamp kind. Ranges in metres (converted to WU here); angles are
-// half-angles in degrees. Defaults are the debug-panel defaults (Tunables.def
-// group "car_lights"). Flux is in lumens (typical figures, check a datasheet); car_spot_lights converts to
-// candela with the Frostbite rule I = flux / pi. For a headlight the cone rule
-// util::light::cone_candela_from_lumens is the more physical one: a tighter beam is brighter.
 struct CarLightParams {
-    Vec3  headColor{1.0f, 0.94f, 0.82f};
-    float headLumens   = 1200.0f;  // one low beam, about 1,000 to 1,500 lm
-    float headRangeM   = 60.0f;
-    float headInnerDeg = 12.0f;
-    float headOuterDeg = 28.0f;
-    bool  headCutoff   = false;  // low-beam horizontal cutoff (lighting L6.4)
-    bool  headConeRule = false;  // candela from the cone's solid angle (physical) instead of flux / pi
+    Vec3  head_color{1.0f, 0.94f, 0.82f};
+    float head_lumens       = 1200.0f;  // one low beam, about 1,000 to 1,500 lm
+    float head_range_metres = 60.0f;
+    float head_inner_deg    = 12.0f;
+    float head_outer_deg    = 28.0f;
+    bool  head_cutoff       = false;  // low-beam horizontal cutoff (lighting L6.4)
+    bool  head_cone_rule    = false;  // candela from the cone's solid angle (physical) instead of flux / pi
 
-    Vec3  tailColor{1.0f, 0.05f, 0.02f};
-    float tailLumens  = 20.0f;   // tail lamp, a few candela
-    float brakeLumens = 300.0f;  // stop lamp, tens of candela
-    float tailRangeM  = 6.0f;
+    Vec3  tail_color{1.0f, 0.05f, 0.02f};
+    float tail_lumens       = 20.0f;   // tail lamp, a few candela
+    float brake_lumens      = 300.0f;  // stop lamp, tens of candela
+    float tail_range_metres = 6.0f;
     // FV-19: ECE R7 / SAE J586 aim tail and stop light within +-10 deg vertical; 70 lit the road red.
-    float tailOuterDeg = 15.0f;
+    float tail_outer_deg = 15.0f;
+
+    
+    void update(float head_lumens_, float head_range_metres_, float head_inner_deg_, float head_outer_deg_,
+                bool head_cutoff_, bool head_cone_rule_, float tail_lumens_, float brake_lumens_,
+                float tail_range_metres_, float tail_outer_deg_) {
+        head_lumens       = head_lumens_;
+        head_range_metres = head_range_metres_;
+        head_inner_deg    = head_inner_deg_;
+        head_outer_deg    = head_outer_deg_;
+        head_cutoff       = head_cutoff_;
+        head_cone_rule    = head_cone_rule_;
+        tail_lumens       = tail_lumens_;
+        brake_lumens      = brake_lumens_;
+        tail_range_metres = tail_range_metres_;
+        tail_outer_deg    = tail_outer_deg_;
+    }
 };
 
 // Node name -> lamp kind, exact match on the rig's `_Lamp` nodes only.
@@ -89,31 +108,31 @@ inline std::vector<SpotLightDesc> car_spot_lights(const std::vector<CarLightAnch
         s.direction = glm::normalize(basis * a.direction);
         switch (a.kind) {
             case CarLightKind::Headlight:
-                if (!state.headlights) continue;
-                s.color     = p.headColor;
-                s.intensity = p.headConeRule
-                                  ? util::light::cone_candela_from_lumens(p.headLumens, glm::radians(p.headOuterDeg))
-                                  : util::light::spot_candela_from_lumens(p.headLumens);
-                s.range     = util::units::m(p.headRangeM);
-                s.cosInner  = cosDeg(p.headInnerDeg);
-                s.cosOuter  = cosDeg(p.headOuterDeg);
-                s.cutoff    = p.headCutoff;
+                if (!state.headlights_on) continue;
+                s.color     = p.head_color;
+                s.intensity = p.head_cone_rule
+                                  ? util::light::cone_candela_from_lumens(p.head_lumens, glm::radians(p.head_outer_deg))
+                                  : util::light::spot_candela_from_lumens(p.head_lumens);
+                s.range     = util::units::m(p.head_range_metres);
+                s.cosInner  = cosDeg(p.head_inner_deg);
+                s.cosOuter  = cosDeg(p.head_outer_deg);
+                s.cutoff    = p.head_cutoff;
                 break;
             case CarLightKind::TailLight:
-                if (!state.tail) continue;
-                s.color     = p.tailColor;
-                s.intensity = util::light::spot_candela_from_lumens(p.tailLumens);
-                s.range     = util::units::m(p.tailRangeM);
-                s.cosInner  = cosDeg(p.tailOuterDeg * 0.5f);
-                s.cosOuter  = cosDeg(p.tailOuterDeg);
+                if (!state.taillight_on) continue;
+                s.color     = p.tail_color;
+                s.intensity = util::light::spot_candela_from_lumens(p.tail_lumens);
+                s.range     = util::units::m(p.tail_range_metres);
+                s.cosInner  = cosDeg(p.tail_outer_deg * 0.5f);
+                s.cosOuter  = cosDeg(p.tail_outer_deg);
                 break;
             case CarLightKind::BrakeLight:
                 if (state.brake <= 0.f) continue;
-                s.color     = p.tailColor;
-                s.intensity = util::light::spot_candela_from_lumens(p.brakeLumens) * state.brake;
-                s.range     = util::units::m(p.tailRangeM);
-                s.cosInner  = cosDeg(p.tailOuterDeg * 0.5f);
-                s.cosOuter  = cosDeg(p.tailOuterDeg);
+                s.color     = p.tail_color;
+                s.intensity = util::light::spot_candela_from_lumens(p.brake_lumens) * state.brake;
+                s.range     = util::units::m(p.tail_range_metres);
+                s.cosInner  = cosDeg(p.tail_outer_deg * 0.5f);
+                s.cosOuter  = cosDeg(p.tail_outer_deg);
                 break;
         }
         if (s.intensity <= 0.f) continue;

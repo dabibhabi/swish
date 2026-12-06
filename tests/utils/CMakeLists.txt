@@ -3,47 +3,11 @@
 # never the loader). The .cpp files under test are utils/io/File.cpp and the two Vulkan-free bookkeeping classes of
 # renderer/Passes (PassRegistry, ImageRegistry).
 # The Camera / RoadScene / CarEntity sources stay in swish_tests (they need GLFW).
+# Every test_*.cpp here is picked up automatically (re-checked each build); test_debug_TomlGlm.cpp lives in swish_tests.
+file(GLOB UTILS_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/test_*.cpp)
+list(FILTER UTILS_TEST_SOURCES EXCLUDE REGEX "test_debug_TomlGlm\\.cpp$")
 add_executable(swish_utils_tests
-    test_units_Units.cpp
-    test_types_Types.cpp
-    test_math_Smoothing.cpp
-    test_math_Noise.cpp
-    test_math_Hash.cpp
-    test_math_Sequences.cpp
-    test_physics_RigidBody.cpp
-    test_geometry_Frustum.cpp
-    test_geometry_Polyline.cpp
-    test_color_Color.cpp
-    test_light_SkyVisibility.cpp
-    test_light_Atmosphere.cpp
-    test_light_Photometry.cpp   # hidden [.learning] until the lighting stubs are implemented
-    test_light_ShadowFit.cpp    # hidden [.learning]
-    test_container_VectorOps.cpp
-    test_meta_EnumCycle.cpp
-    test_meta_Tags.cpp
-    test_meta_Concepts.cpp
-    test_fsm_Fsm.cpp
-    test_units_Quantity.cpp
-    test_math_Angle.cpp
-    test_io_File.cpp
-    test_io_AppPaths.cpp
-    test_vulkan_Check.cpp
-    test_vulkan_Init.cpp
-    test_vulkan_PushConstants.cpp
-    test_vulkan_Barrier.cpp
-    test_vulkan_Rendering.cpp
-    test_vulkan_RenderPass.cpp
-    test_vulkan_Descriptors.cpp
-    test_vulkan_Samplers.cpp
-    test_vulkan_ImageView.cpp
-    test_renderer_Bindings.cpp
-    test_renderer_PassRegistry.cpp
-    test_renderer_PassDeclaration.cpp
-    test_renderer_ShaderHotReload.cpp
-    test_renderer_TimestampMath.cpp
-    test_renderer_CapturePath.cpp
-    test_renderer_RendererConfig.cpp
-
+    ${UTILS_TEST_SOURCES}
     ${CMAKE_SOURCE_DIR}/src/utils/io/File.cpp
     ${CMAKE_SOURCE_DIR}/src/utils/io/AppPaths.cpp
     # renderer/Passes: the registry + image registry are Vulkan-handle bookkeeping only (no Vulkan calls)

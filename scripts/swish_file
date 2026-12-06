@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Usage: scripts/swish_file add <test_topic_Name.cpp>  -> stub in tests/utils/, picked up by the glob (no CMake edit).
+# New src/ classes: `make new-class NAME=Foo DIR=scene` (sources are globbed too).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ "${1:-}" = add ] && [ -n "${2:-}" ] || { echo "Usage: $0 add test_<topic>_<Name>.cpp" >&2; exit 1; }
+f="${2%.cpp}.cpp"
+case "$f" in test_*_*.cpp) ;; *) echo "Name must look like test_<topic>_<Name>.cpp: $f" >&2; exit 1 ;; esac
+[ ! -e "tests/utils/$f" ] || { echo "Already exists: tests/utils/$f" >&2; exit 1; }
+printf '#include <catch2/catch_test_macros.hpp>\n\nTEST_CASE("%s", "[%s]") {\n    REQUIRE(true);\n}\n' "${f%.cpp}" "${f#test_}" > "tests/utils/$f"
+cmake -S . -B build >/dev/null && echo "Created tests/utils/$f and re-ran CMake (build with: make test)"

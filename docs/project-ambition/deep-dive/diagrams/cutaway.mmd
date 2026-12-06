@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant G as Game loop
+    participant S as Safety check
+    participant T as Time scale
+    participant A as Autopilot
+    participant C as Camera
+    G->>S: takedown event at position e
+    S-->>G: road clear for v*sigma*T plus one second
+    G->>T: ease to 0.3 over 0.15 s
+    G->>A: hold lane and speed
+    G->>C: cut to best view of e
+    Note over G,C: T real seconds pass, the car moves v*sigma*T
+    G->>T: ease back to 1.0
+    G->>C: cut back to chase camera
+    G->>A: release, control returns

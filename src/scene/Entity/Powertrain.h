@@ -70,9 +70,9 @@ inline float engine_torque(float rpm, const TorqueCurve& curve) {
 inline float engine_torque(float rpm) { return engine_torque(rpm, kTurboS992TorqueCurve); }
 
 struct GearboxParams {
-    std::array<float, 7> ratios = {5.20f, 3.13f, 2.10f, 1.54f, 1.19f, 0.97f, 0.82f};
+    std::array<float, 8> ratios = {5.20f, 3.13f, 2.10f, 1.54f, 1.19f, 0.97f, 0.82f};  // 8th slot: 8-speed cars
     // Gears actually fitted: 7 for the 992's PDK, 6 for the 993's G50. ratios keeps
-    // 7 slots; slots at or past gearCount are unused (the validators skip them).
+    // 8 slots; slots at or past gearCount are unused (the validators skip them).
     int   gearCount  = 7;
     float finalDrive = 3.44f;
 

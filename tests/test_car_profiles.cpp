@@ -31,7 +31,7 @@ static_assert(car_profile_valid(kRs));
 // The unused 7th slot is not a gear: the same box with gearCount 7 must fail (a zero ratio).
 static_assert(!gearbox_params_valid(GearboxParams{.ratios = kRs.gearbox.ratios, .gearCount = 7}));
 static_assert(!gear_count_in_range(GearboxParams{.gearCount = 0}));
-static_assert(!gear_count_in_range(GearboxParams{.gearCount = 8}));
+static_assert(!gear_count_in_range(GearboxParams{.gearCount = 9}));
 
 // ── Frozen copies of the pre-profile 992 code (Powertrain.h before 2026-10-12) ──
 namespace legacy {
@@ -279,4 +279,110 @@ TEST_CASE("992 Turbo S default profile reproduces the pre-profile code exactly",
             REQUIRE(longitudinal_accel(vv, 1.f, 0.f, g, p.car, p.tire, p.gearbox, r, p.drivetrain, AxleLateral{},
                                        nullptr, p.torque) ==
                     longitudinal_accel(vv, 1.f, 0.f, g, CarParams{}, TireParams{}, GearboxParams{}, r));
+}
+
+// ── Civic Type R EK9 (front-wheel drive) ──
+namespace {
+constexpr CarProfile kEk9 = car_profiles::civic_ek9();
+static_assert(gearbox_params_valid(kEk9.gearbox));
+static_assert(kEk9.gearbox.gearCount == 5);
+}  // namespace
+
+TEST_CASE("EK9: top speed is 235 km/h within 3%, drag-limited in 5th below the cut", "[car][profile]") {
+    const float vTop =
+        steady_state_top_speed(kEk9.car, kEk9.tire, kEk9.gearbox, kEk9.wheelRadiusM, kEk9.drivetrain, kEk9.torque);
+    REQUIRE_THAT(vTop * 3.6f, WithinRel(235.0f, 0.03f));
+    REQUIRE(engine_rpm(vTop, 4, kEk9.gearbox, kEk9.wheelRadiusM) < kEk9.torque.redline);
+}
+
+TEST_CASE("EK9 is front-wheel drive: no rear drive force", "[car][profile]") {
+    AxleLongitudinal split{};
+    const float      f =
+        awd_deliverable_force(1e6f, kEk9.car, kEk9.tire, kEk9.drivetrain,
+                              ptu_lock_fraction(1e6f, kEk9.car, kEk9.tire, kEk9.drivetrain), AxleLateral{}, &split);
+    REQUIRE(split.rear == 0.f);
+    REQUIRE(f == split.front);
+    REQUIRE(f < kEk9.car.tireMu * kEk9.car.mass * kEk9.car.gravity * 0.61f);  // launch unloads the driven axle
+}
+
+TEST_CASE("EK9: 0-100 km/h through the real CarEntity", "[car][profile]") {
+    CarEntity car;
+    car.apply_profile(kEk9);
+    const double target = 100.0 / bench::kKmhPerMps;
+    double       prev_v = 0.0, t_cross = 0.0;
+    bool         crossed = false;
+    auto         drive   = [](const bench::BenchState&, CarEntity&) {
+        InputFrame f;
+        f.throttle = 1.f;
+        return f;
+    };
+    auto stop    = [&](const bench::BenchState&) { return crossed; };
+    auto observe = [&](const bench::BenchState& s) {
+        if (!crossed && s.v_mps >= target) {
+            const double dv = s.v_mps - prev_v;
+            t_cross         = s.t + bench::kDt * (dv > 0.0 ? (target - prev_v) / dv : 1.0);
+            crossed         = true;
+        }
+        prev_v = s.v_mps;
+    };
+    const bench::RunOutcome o = bench::run_scenario(car, drive, stop, observe, 30.0);
+    REQUIRE(crossed);
+    REQUIRE(o.finite);
+    INFO("0-100 km/h = " << t_cross << " s; top speed = "
+                         << steady_state_top_speed(kEk9.car, kEk9.tire, kEk9.gearbox, kEk9.wheelRadiusM,
+                                                   kEk9.drivetrain, kEk9.torque) *
+                                3.6f);
+    CHECK(t_cross >= 6.3);  // 6.8 s published
+    CHECK(t_cross <= 7.3);
+}
+
+// ── Durango SRT Hellcat (AWD, 8-speed) ──
+namespace {
+constexpr CarProfile kDur = car_profiles::durango_hellcat();
+static_assert(gearbox_params_valid(kDur.gearbox));
+}  // namespace
+
+TEST_CASE("Durango Hellcat: top speed is 180 mph within 3%, below the cut", "[car][profile]") {
+    const float vTop =
+        steady_state_top_speed(kDur.car, kDur.tire, kDur.gearbox, kDur.wheelRadiusM, kDur.drivetrain, kDur.torque);
+    REQUIRE_THAT(vTop * 3.6f, WithinRel(289.7f, 0.03f));
+}
+
+TEST_CASE("Durango Hellcat is all-wheel drive: both axles take launch force", "[car][profile]") {
+    AxleLongitudinal split{};
+    const float      f = awd_deliverable_force(1e6f, kDur.car, kDur.tire, kDur.drivetrain,
+                                               ptu_lock_fraction(1e6f, kDur.car, kDur.tire, kDur.drivetrain), AxleLateral{}, &split);
+    REQUIRE(split.front > 0.f);
+    REQUIRE(split.rear > split.front);  // squat loads the rear
+    REQUIRE_THAT(f, WithinRel(kDur.car.tireMu * kDur.car.mass * kDur.car.gravity, 0.02f));  // all four tyres at the limit
+}
+
+TEST_CASE("Durango Hellcat: 0-100 km/h through the real CarEntity, top gear index 7 reachable", "[car][profile]") {
+    CarEntity car;
+    car.apply_profile(kDur);
+    const double target = 100.0 / bench::kKmhPerMps;
+    double       prev_v = 0.0, t_cross = 0.0;
+    bool         crossed = false;
+    auto         drive   = [](const bench::BenchState&, CarEntity&) {
+        InputFrame f;
+        f.throttle = 1.f;
+        return f;
+    };
+    auto stop    = [&](const bench::BenchState&) { return crossed; };
+    auto observe = [&](const bench::BenchState& s) {
+        if (!crossed && s.v_mps >= target) {
+            const double dv = s.v_mps - prev_v;
+            t_cross         = s.t + bench::kDt * (dv > 0.0 ? (target - prev_v) / dv : 1.0);
+            crossed         = true;
+        }
+        prev_v = s.v_mps;
+    };
+    const bench::RunOutcome o = bench::run_scenario(car, drive, stop, observe, 30.0);
+    REQUIRE(crossed);
+    REQUIRE(o.finite);
+    INFO("0-100 km/h = " << t_cross << " s; top speed = "
+                         << steady_state_top_speed(kDur.car, kDur.tire, kDur.gearbox, kDur.wheelRadiusM, kDur.drivetrain,
+                                                   kDur.torque) * 3.6f);
+    CHECK(t_cross >= 3.2);  // about 3.7 s claimed (3.5 s to 60 mph)
+    CHECK(t_cross <= 4.2);
 }

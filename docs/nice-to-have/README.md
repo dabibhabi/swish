@@ -27,16 +27,21 @@ Effort for one person with agents: **S** up to 2 days, **M** 1-2 weeks, **L** ab
 | Idea | What you'd see | Effort | Depends on | Wow |
 |---|---|---|---|---|
 | [NPC traffic AI](npc-traffic-ai/README.md) | cars that follow, change lanes, merge, and react to you (yield, brake-check, road rage) | L (first slice S) | network lanes, origin rebase | very high |
+| [Project ambition: GTA-style traffic](../project-ambition/traffic/README.md) | traffic to the horizon that never pops in: two spawn radii, density per road, light-point impostors far away | S on top of T1 | NPC traffic T1 | very high |
 | [Police pursuit](police-pursuit/README.md) | heat levels, radar, line of sight, box-ins, roadblocks, PIT, spikes, a helicopter, cooldown | XL (first slice S) | NPC traffic; contact physics for PIT | very high |
+| [Project ambition: GTA VI-style police](../project-ambition/police/README.md) | police who know only what was reported: six leads you can remove, a recognition meter, heat that stays on a place, units sent from ahead | S on top of P1-P2 | police P1; traffic T1 | very high |
 | [Open world](open-world/README.md) | leave the expressway onto real Queens streets, districts by day and night, pedestrians, radio, missions | XL (first slice S) | OSM bake pipeline, streaming; traffic for life | very high |
 | [Damage and physics](damage-and-physics/README.md) | collisions with barriers and cars, dents, scratches, grime and streaks, tire smoke, skid marks | L (skid marks S) | traffic for car-to-car | high |
 | [Presentation: photo mode](presentation/README.md#21-photo-mode) | pause, free camera, focus, poster screenshots | S | DoF promotion | high |
 | [Presentation: replays and director](presentation/README.md#22-replays-and-cinematic-cameras) | TV-style replays from trackside cameras | M | state snapshots | high |
+| [Project ambition: Hot Pursuit look](../project-ambition/chases/README.md) | a low wide pursuit camera, film motion blur, cars lit by a changing sky, a slow-motion takedown cutaway | S (camera + blur toggle), M (cutaway) | cutaway needs traffic T1 | very high |
 | [Presentation: release HUD](presentation/README.md#23-hud-and-minimap-in-release) | speedometer, minimap, heat meter in the release build | M | SDF text renderer | medium |
 | [Presentation: audio](presentation/README.md#24-audio) | flat-six engine, rain on the roof, tire squeal, sirens with Doppler | L | an audio library | very high |
 | [Presentation: motion design](presentation/README.md#25-motion-design-for-hud-and-menus) | springy needle, gear flick, pulsing heat stars | S | release HUD | medium |
 | [Presentation: showcase mode](presentation/README.md#26-showcase--trailer-mode) | dawn-to-storm trailer, live or rendered frame by frame | M | director, weather timeline | high |
 | [Weather: storms and fog](weather-and-world-life/README.md) | wind gusts, lightning and thunder, height fog | M (first slice S) | WeatherState | high |
+| [Project ambition: water that sits on the road](../project-ambition/rain/README.md) | puddles where the real road dips, a dry line where cars drive, grip and spray from the same water depth | M (first slice S) | workbook task 14; dry line needs traffic T1 | very high |
+| [Project ambition: a frame budget](../project-ambition/performance/README.md) | a quieter fan and room for traffic: measured ms per system, render scale chosen on purpose, detail swapped under one pixel | S (budget table), M (detail levels) | workbook task 01 | medium |
 | [Weather: snow and seasons](weather-and-world-life/README.md#24-snow) | falling and settling snow, slippery road, autumn trees | L | snow cover map, grip factor | high |
 | [Weather: NPC spray and light streaks](weather-and-world-life/README.md#25-spray-and-splashes-from-npcs) | trucks throwing spray, headlight smears on wet asphalt | M | NPC traffic | very high |
 | [Weather: live NYC feed](weather-and-world-life/README.md#28-live-nyc-weather-opt-in) | today's real weather, opt-in | S | WeatherState | medium |

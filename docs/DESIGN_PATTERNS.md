@@ -247,7 +247,7 @@ service: `Renderer` owns the built pass list.
   vectors. Apple must stay byte-identical (`R16G16B16A16_SFLOAT` first, MAILBOX-if-offered).
 - Revisit an abstract factory only if a third backend adds *several* interchangeable objects (surface + input + paths).
 
-#### 3.3.1 Exception: the family of logs (decided 2026-11-27, not built yet)
+#### 3.3.1 Exception: the family of logs (decided 2026-11-27, built)
 
 **Decision:** logging uses an abstract factory. Unlike the swapchain case this *is* a family, because the app will log many
 kinds of things (camera, GPU, corridor, render, weather, config) and we need to know from each line which kind it is.
@@ -371,7 +371,7 @@ vs baseline (window-only screenshot, rain 0 and 1.0); **V** = Debug build with v
 | Flyweight: roadside prop instances | `RoadScene_Furniture.cpp` | later | L | medium | B2, `test_golden_mesh` (will change: deliberate) | not done |
 | Object pool: traffic cars | traffic work | later | M | low | with traffic | not done |
 | RAII spread (`DeviceHandle`) | all managers | incremental | L | medium | B2, V (teardown + resize) | not done |
-| Abstract factory + `LogManager`: family of log kinds (camera, GPU, corridor...) | `src/utils/log/`, `App` | later (task 01a) | M | low | B2, `[log]` unit tests, look at terminal and `less -R` file, `NO_COLOR` | decided, not built (see 3.3.1) |
+| Abstract factory + `LogManager`: family of log kinds (camera, GPU, corridor...) | `src/utils/log/`, `App` | built (task 01a) | M | low | B2, `[log]` unit tests, look at terminal and `less -R` file, `NO_COLOR` | built (see 3.3.1) |
 | Bridge, Prototype, Singleton, Proxy; abstract factory for anything else (e.g. swapchain) | - | **don't** | - | - | - | - |
 
 ---

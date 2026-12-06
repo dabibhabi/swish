@@ -4,10 +4,10 @@ against: 94b9a8b (+ working tree)
 owner: docs-scribe
 tags: [audit, visual-realism]
 cssclasses: [audit]
-findings: 14
-fixed: 14
+findings: 16
+fixed: 15
 partly: 0
-open: 0
+open: 1
 ---
 
 # Audit: Visual Realism and Look (round 5, Linux visual pass)
@@ -16,7 +16,7 @@ open: 0
 **[← Master audit index](../README.md)** · Prev: [utils-math-and-numerics](../utils-math-and-numerics/README.md)
 
 > [!abstract] At a glance
-> **14 findings** · ✅ 14 fixed · 🟡 0 partly · ⚪ 0 open · ↪ 0 promoted · ↩ 0 withdrawn
+> **16 findings** · ✅ 15 fixed · 🟡 0 partly · ⚪ 1 open · ↪ 0 promoted · ↩ 0 withdrawn
 
 > [!note]- Contents (click to expand)
 > - [[#Findings Overview (`VR-01`–`VR-14`)|Findings Overview (`VR-01`–`VR-14`)]]
@@ -36,7 +36,9 @@ open: 0
 >   - [[#VR-12 — Glass towers have no windows|VR-12]] Glass towers have no windows
 >   - [[#VR-13 — Car paint reads matte|VR-13]] Car paint reads matte
 >   - [[#VR-14 — Car shadow is a black dithered blob with no contact grounding|VR-14]] Car shadow is a black dithered blob with no contact grounding
+>   - [[#VR-15 — Facade windows slide at every origin rebase|VR-15]] Facade windows slide at every origin rebase
 > - [[#Medium / Nice to Fix|Medium / Nice to Fix]]
+>   - [[#VR-16 — `trees.toml` `range = 0` draws both tree detail levels at once|VR-16]] `trees.toml` `range = 0` draws both tree detail levels at once
 > - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
@@ -57,6 +59,8 @@ open: 0
 | [[#VR-12 — Glass towers have no windows\|VR-12]] | Should | Glass towers have no windows | ✅ Fixed |
 | [[#VR-13 — Car paint reads matte\|VR-13]] | Should | Car paint reads matte | ✅ Fixed |
 | [[#VR-14 — Car shadow is a black dithered blob with no contact grounding\|VR-14]] | Should | Car shadow is a black dithered blob with no contact grounding | ✅ Fixed |
+| [[#VR-15 — Facade windows slide at every origin rebase\|VR-15]] | Should | Facade windows slide at every origin rebase | ✅ Fixed |
+| [[#VR-16 — `trees.toml` `range = 0` draws both tree detail levels at once\|VR-16]] | Nice | `trees.toml` `range = 0` draws both tree detail levels at once | ⚪ Open |
 
 <!-- audit-nav:end -->
 
@@ -86,6 +90,8 @@ open: 0
 | `VR-12` | Should Fix | Glass towers are one flat dark-blue colour, with no windows | [`CorridorNetLandmarks.cpp:29, 203, 498`](../../../src/scene/Corridor/CorridorNetLandmarks.cpp) |
 | `VR-13` | Should Fix | At noon the car paint reads as matte grey clay with almost no sky reflection | [`CarLooks.h`](../../../src/scene/Entity/CarLooks.h), [`DebugParams.h`](../../../src/debug/DebugParams.h), [`SceneGeometry.cpp`](../../../src/renderer/SceneGeometry/SceneGeometry.cpp) |
 | `VR-14` | Should Fix | Car shadow is a black dithered blob with no contact grounding | [`lighting.frag`](../../../shaders/lighting.frag) (PCSS taps, car box occlusion) |
+| `VR-15` | Should Fix | Facade windows slide at every origin rebase: the grid is tied to the render-frame position *(Round 5)* | [`facade.glsl`](../../../shaders/common/facade.glsl), [`CorridorDriver.cpp`](../../../src/scene/Corridor/CorridorDriver.cpp) |
+| `VR-16` | Nice to Have | `trees.toml` `range = 0` draws both tree detail levels at once *(Round 5)* | [`CorridorTreeModels.cpp`](../../../src/scene/Corridor/CorridorTreeModels.cpp) |
 
 ---
 
@@ -197,18 +203,42 @@ $$b_\text{needed} \approx \frac{2r}{N}\,\tan(90^\circ - \theta_\text{sun}) \appr
 - **Fix:** debug default `paintFinish` = Metallic (metalness 0.7, roughness x1.8, flakes 0.45); new `paintClearcoat` = 1.0 for body paint only (the gloss finishes take it); material fixes applied after the asset metalness.
 
 ### VR-14 — Car shadow is a black dithered blob with no contact grounding
-<sup>[[#Dashboard|↑ dashboard]] · [[#VR-13 — Car paint reads matte|← VR-13]]</sup> <!-- audit-nav-line -->
+<sup>[[#Dashboard|↑ dashboard]] · [[#VR-13 — Car paint reads matte|← VR-13]] · [[#VR-15 — Facade windows slide at every origin rebase|VR-15 →]]</sup> <!-- audit-nav-line -->
 - **ID:** `VR-14`
 - **Status:** Fixed 2026-11-26 (debug build, tested on Arch): bilinear (gather) PCF taps with a 1.5-texel minimum blur, and an exact box form-factor sky occlusion under the car combined with SSAO by `min`; release unchanged until batch 4; see fix 17 in the [fixes log](../fixes/README.md). The black inside of noon sun shadows is global and is logged as `FV-31`.
 - **Seen:** noon chase: a near-black blob behind the car with a jagged, speckled rim; golden hour side: the car barely looks grounded (backlog `FV-08`).
 - **Cause (confirmed by experiment):** (1) the rim is the shadow map's texel grid: the physical sun penumbra under a car is under 1 texel, and each of the 16 Poisson taps was a binary compare over a 1-texel radius; the blocker-search early-out was ruled out. (2) The sky occlusion under the car used 8 fixed rays, which drew hard, lopsided bands up to 3 m out, and it multiplied SSAO for the same body. (3) The pitch-black interior is not the car: with the car AO and SSAO off it is still (0, 0, 0). The noon sky fill is 6-8% of direct sun, and the composite contrast clamps it to zero.
 - **Fix:** per-tap 2x2 bilinear compare plus `min_blur`; Lambert polygon form factor of the box's visible faces, $V = 1 - 0.8\,F$; `ao = min(ssao, V)`. New tunables `[car_shadow] car_ao`, `min_blur`.
 
+### VR-15 — Facade windows slide at every origin rebase
+<sup>[[#Dashboard|↑ dashboard]] · [[#VR-14 — Car shadow is a black dithered blob with no contact grounding|← VR-14]] · [[#VR-16 — `trees.toml` `range = 0` draws both tree detail levels at once|VR-16 →]]</sup> <!-- audit-nav-line -->
+- **ID:** `VR-15` *(Round 5)*
+- **Status:** Fixed 2026-11-27 (built and tested on Arch; not yet viewed in the app): the grid is measured from the draw origin, which moves with the rebase; see fix 21 in the [fixes log](../fixes/README.md).
+- **Severity:** Should Fix. A side effect of the `VR-12` fix.
+- **Where:** [`shaders/common/facade.glsl:23-29`](../../../shaders/common/facade.glsl), [`shaders/gbuffer.frag:135`](../../../shaders/gbuffer.frag), [`shaders/basic.vert:42`](../../../shaders/basic.vert), [`src/scene/Corridor/CorridorDriver.cpp:117-124`](../../../src/scene/Corridor/CorridorDriver.cpp)
+- **What this is:** `VR-12` draws window bays, pane ids and the wall texture from the fragment's position: `h = dot(P, T)`, then `c = (h / bay, P.y / storey)`. `P` is `fragWorldPos`, the position in the *render frame*.
+- **Problem:** The driver moves the whole world back toward $z = 0$ in whole metres whenever $|z|$ passes the rebase threshold. The window grid is tied to the render-frame position, so it moves with the shift unless the shift is a whole number of bays:
+
+$$\Delta c = \frac{\text{shift}}{\text{bay}}, \qquad \text{e.g. } \frac{1201\ \text{m}}{1.5\ \text{m}} = 800.67\ \text{bays}$$
+
+  On a wall along the road, the curtain-wall grid jumps two thirds of a bay (1 m), brick (3 m bays) a third, concrete (1.6 m) 0.625. `floor(c)` changes too, so the pattern of lit windows and blinds reshuffles. It happens at every rebase while buildings are in view, from Long Island City to Maspeth. The comment above the rebase code says the shift "is invisible"; this shader breaks that.
+- **Smallest fix:** Pass the accumulated shift to facade draws (their `extra.w` slot is unused) and use `P.z - shift` in `facadeDetail`, so the grid is tied to true world position.
+- **Fix as built:** the draw origin goes in `extra.w` and the shader subtracts it from `P.z` (not the raw shift, which would cost float precision far along the corridor).
+- **If we skip it:** Windows and wall texture pop on every building in view, most visibly at night.
+
 ---
 
 ## Medium / Nice to Fix
 
-None filed yet.
+### VR-16 — `trees.toml` `range = 0` draws both tree detail levels at once
+<sup>[[#Dashboard|↑ dashboard]] · [[#VR-15 — Facade windows slide at every origin rebase|← VR-15]]</sup> <!-- audit-nav-line -->
+- **ID:** `VR-16` *(Round 5)*
+- **Severity:** Nice to Have.
+- **Where:** [`src/scene/Corridor/CorridorTreeModels.cpp:80-83`](../../../src/scene/Corridor/CorridorTreeModels.cpp), [`src/renderer/SceneGeometry/SceneGeometry.cpp:183`](../../../src/renderer/SceneGeometry/SceneGeometry.cpp)
+- **What this is:** `VR-11` reads the tree detail-level distances from `config/trees.toml` with no clamp. A draw is tagged as a tree when `treeLod.x != 0`.
+- **Problem:** With `range = 0`, mesh draws carry `treeLod.x = 0` and card draws carry `-0.0`. Both fail the `!= 0.0f` test, so neither is tagged and neither is culled by distance: every tree draws its mesh and its card at all distances. A negative `range` swaps the two roles.
+- **Smallest fix:** After the reads: `tm->range = std::max(tm->range, 1.0f); tm->fade = std::clamp(tm->fade, 0.1f, tm->range);`
+- **If we skip it:** Only a hand-edited config hits it. The cost is frame rate, not a crash.
 
 ## Interview nuggets
 

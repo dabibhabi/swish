@@ -7,5 +7,10 @@
     "*.geom": "glsl",
     "*.comp": "glsl",
     "*.glsl": "glsl"
-  }
+  },
+  "clangd.path": "/opt/homebrew/opt/llvm/bin/clangd",
+  "clangd.arguments": [
+    "--background-index",
+    "--query-driver=/usr/bin/c++,/usr/bin/clang++"
+  ]
 }

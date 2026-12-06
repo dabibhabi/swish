@@ -65,15 +65,13 @@ void Renderer::init(Window& window) {
                         m_device->getGraphicsQueue(), m_device->getAllocator(), m_device->getPipelineCache(),
                         m_swapchain->getExtent(), m_swapchain->getImageFormat(), m_swapchain->getImageViews());
 
-    m_postProcess->register_images(m_images);  // named images for the pass registry (re-done on every recreate)
+    m_postProcess->register_images(m_images);  
 
-    // Baked-sky prefiltered-cubemap IBL (set 3). Built before the registry passes: the lighting pipeline layout
-    // references its descriptor-set layout.
     m_ibl = std::make_unique<IBLManager>();
     m_ibl->init(services());
     m_weather.bind_ibl(m_ibl.get());
 
-    // Live-tunables UBO (set 4) — must exist before the lighting pipeline layout (LightingPass::init) is built.
+
     m_sceneParams.init(m_device->getDevice(), m_device->getAllocator(), MAX_FRAMES_IN_FLIGHT);
 
     m_passRes.pp             = m_postProcess.get();
@@ -246,8 +244,7 @@ PassInitCtx Renderer::pass_init_ctx(const RendererServices& svc) {
             this->m_cameraUniforms->get_layout()};
 }
 
-// R10: first-time init, and resize after a swapchain / SSAA recreate. The ctx holds a reference to `svc`, so it stays a
-// local here, alive for the whole call.
+
 void Renderer::init_passes() {
     const RendererServices svc = services();
     this->m_passes.init_all(pass_init_ctx(svc));

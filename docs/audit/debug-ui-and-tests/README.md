@@ -4,10 +4,10 @@ against: 94b9a8b
 topic: Debug UI, Live Tunables, Presets & Test Suite
 tags: [audit, debug-ui-and-tests]
 cssclasses: [audit]
-findings: 21
+findings: 23
 fixed: 0
 partly: 0
-open: 21
+open: 23
 ---
 
 # Audit: Debug UI, Live Tunables, Presets & Test Suite
@@ -16,7 +16,7 @@ open: 21
 **[← Master audit index](../README.md)** · Prev: [world-and-corridor](../world-and-corridor/README.md) · Next: [build-packaging-and-ops](../build-packaging-and-ops/README.md)
 
 > [!abstract] At a glance
-> **21 findings** · ✅ 0 fixed · 🟡 0 partly · ⚪ 21 open · ↪ 0 promoted · ↩ 0 withdrawn
+> **23 findings** · ✅ 0 fixed · 🟡 0 partly · ⚪ 23 open · ↪ 0 promoted · ↩ 0 withdrawn
 
 > [!note]- Contents (click to expand)
 > - [[#Finding Index|Finding Index]]
@@ -44,6 +44,8 @@ open: 21
 >   - [[#11. Delete 7 dead `DebugParams` fields + `envGlossExp` + 5 unread `SceneParamsUBO` `vec4` rows (~80 lines)|DT-11]] Delete 7 dead `DebugParams` fields + `envGlossExp` + 5 unread…
 >   - [[#12. Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated Python-math copy (~60 lines)|DT-12]] Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated…
 >   - [[#21. Ripple rain clock is cast to `float` before its 1 h wrap, so ripples stutter and then freeze on long runs|DT-21]] Ripple rain clock is cast to `float` before its 1 h wrap, so ripples…
+>   - [[#22. GPU capture is half-wired nothing can start it|DT-22]] GPU capture is half-wired: nothing can start it
+>   - [[#23. The "Paint clearcoat" slider is not saved in presets|DT-23]] The "Paint clearcoat" slider is not saved in presets
 > - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
@@ -71,6 +73,8 @@ open: 21
 | [[#11. Delete 7 dead `DebugParams` fields + `envGlossExp` + 5 unread `SceneParamsUBO` `vec4` rows (~80 lines)\|DT-11]] | Nice | Delete 7 dead `DebugParams` fields + `envGlossExp` + 5 unread `SceneParamsUBO` `vec4` rows (~80 lines) | ⚪ Open |
 | [[#12. Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated Python-math copy (~60 lines)\|DT-12]] | Nice | Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated Python-math copy (~60 lines) | ⚪ Open |
 | [[#21. Ripple rain clock is cast to `float` before its 1 h wrap, so ripples stutter and then freeze on long runs\|DT-21]] | Nice | Ripple rain clock is cast to `float` before its 1 h wrap, so ripples stutter and then freeze on long runs | ⚪ Open |
+| [[#22. GPU capture is half-wired nothing can start it\|DT-22]] | Nice | GPU capture is half-wired: nothing can start it | ⚪ Open |
+| [[#23. The "Paint clearcoat" slider is not saved in presets\|DT-23]] | Nice | The "Paint clearcoat" slider is not saved in presets | ⚪ Open |
 
 <!-- audit-nav:end -->
 
@@ -105,6 +109,8 @@ open: 21
 | `DT-11` | Nice to Have | Delete 7 dead `DebugParams` fields, `envGlossExp`, 5 unread `SceneParamsUBO` rows | [`DebugParams.h`](../../../src/debug/DebugParams.h), [`SceneParamsUniform.h`](../../../src/debug/SceneParamsUniform.h) |
 | `DT-12` | Nice to Have | Delete tautological `test_pbr.cpp` and duplicated Python-math copy | [`test_pbr.cpp`](../../../tests/test_pbr.cpp), [`test_corridor.cpp`](../../../tests/test_corridor.cpp) |
 | `DT-21` | Nice to Have | Ripple rain clock is cast to `float` before its 1 h wrap: animation stutters, then freezes, on long runs | [`SceneParamsUniform.cpp`](../../../src/debug/SceneParamsUniform.cpp) |
+| `DT-22` | Nice to Have | GPU capture is half-wired: `start_capture` and `startGpuCapture` have no caller *(Round 5)* | [`GpuProfiler.h`](../../../src/renderer/GpuProfiler/GpuProfiler.h), [`DebugUI.h`](../../../src/debug/DebugUI.h) |
+| `DT-23` | Nice to Have | "Paint clearcoat" slider is not saved in presets: hand-written, not in `Tunables.def` *(Round 5)* | [`DebugUI.cpp`](../../../src/debug/DebugUI.cpp), [`DebugParams.h`](../../../src/debug/DebugParams.h) |
 
 ---
 
@@ -925,7 +931,7 @@ glm::vec4 roofCount;  // x = volumes in use           <- actually yzw = streak o
 - **Detail:** Removes $53$ lines of headerless self-referential tests and $\approx 60$ lines of local corridor math duplicated from the Python baker.
 
 ### 21. Ripple rain clock is cast to `float` before its 1 h wrap, so ripples stutter and then freeze on long runs
-<sup>[[#Dashboard|↑ dashboard]] · [[#12. Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated Python-math copy (~60 lines)|← DT-12]]</sup> <!-- audit-nav-line -->
+<sup>[[#Dashboard|↑ dashboard]] · [[#12. Delete tautological `tests/test_pbr.cpp` (53 lines) and duplicated Python-math copy (~60 lines)|← DT-12]] · [[#22. GPU capture is half-wired nothing can start it|DT-22 →]]</sup> <!-- audit-nav-line -->
 - **ID:** `DT-21` *(Round 4)*
 - **Where:** [`src/debug/SceneParamsUniform.cpp:45-49`](../../../src/debug/SceneParamsUniform.cpp), [`shaders/lighting.frag:119, 313-328, 517-518`](../../../shaders/lighting.frag)
 - **What this is:** The rain-P4 ripple clock `SP_RAIN_CLOCK` (`shadowParams.w` of the set-4 `SceneParamsUBO`). It drives `rippleGradient()` on standing water in the debug build.
@@ -949,6 +955,27 @@ const float  rainClock = static_cast<float>(std::fmod(secs, 3600.0));
 - **Repro:** [`scratch/audit-round4-repro/db/rainclock.cpp`](../../../scratch/audit-round4-repro/db/rainclock.cpp) (600 frames at 60 fps) prints `10 h: per-frame clock step min 11719 us max 19531 us`, `48 h: ... min 0 us max 31250 us, frozen frames 4/599`, `100 h: ... frozen frames 301/599`, and `fixed: 16666..16667 us` at every age.
 - **Smallest fix:** Take the elapsed time as `duration<double>`, `fmod` it in `double`, then cast to `float` (two lines).
 - **If we skip it:** On soak or kiosk runs of the debug build, puddle ripples first jitter (after about 10 h) and then visibly stall (after 2 days or more). The release build is unaffected (no set 4).
+
+### 22. GPU capture is half-wired: nothing can start it
+<sup>[[#Dashboard|↑ dashboard]] · [[#21. Ripple rain clock is cast to `float` before its 1 h wrap, so ripples stutter and then freeze on long runs|← DT-21]] · [[#23. The "Paint clearcoat" slider is not saved in presets|DT-23 →]]</sup> <!-- audit-nav-line -->
+- **ID:** `DT-22` *(Round 5)*
+- **Severity:** Nice to Have.
+- **Where:** [`src/renderer/GpuProfiler/GpuProfiler.h:70`](../../../src/renderer/GpuProfiler/GpuProfiler.h), [`GpuProfiler.cpp:90-95`](../../../src/renderer/GpuProfiler/GpuProfiler.cpp), [`TimestampMath.h:28`](../../../src/renderer/GpuProfiler/TimestampMath.h), [`src/debug/DebugUI.h:64`](../../../src/debug/DebugUI.h)
+- **What this is:** New code that records a number of frames of per-pass GPU times and prints a table of median and 95th-percentile milliseconds: `start_capture`, `quantile_ms`, and a `startGpuCapture` callback slot in the debug UI.
+- **Problem:** A search of `src`, `tests`, `tools` and `scripts` finds no call to `start_capture` and no assignment or use of `startGpuCapture`. The capture counter therefore never leaves zero and the table can never print. `quantile_ms` has no test.
+- **Smallest fix:** Either wire it (assign `startGpuCapture` to a lambda that calls `start_capture(300)` and add one panel button) or delete the symbols. Add one test for `quantile_ms` (empty input, one sample, an even count).
+- **Note:** This is the code [workbook task 01](../../../workbook/01-gpu-baseline/README.md) asks the owner to finish by hand. It may be work in progress, in which case leave it and close this finding when the task is done.
+- **If we skip it:** Code that looks like a working feature and is not.
+
+### 23. The "Paint clearcoat" slider is not saved in presets
+<sup>[[#Dashboard|↑ dashboard]] · [[#22. GPU capture is half-wired nothing can start it|← DT-22]]</sup> <!-- audit-nav-line -->
+- **ID:** `DT-23` *(Round 5)*
+- **Severity:** Nice to Have.
+- **Where:** [`src/debug/DebugUI.cpp:861`](../../../src/debug/DebugUI.cpp), [`src/debug/DebugParams.h:390`](../../../src/debug/DebugParams.h)
+- **What this is:** The live tunable `paintClearcoat`, added for `VR-13` as a hand-written slider and a plain struct field.
+- **Problem:** Set it to 0.3, save a preset, reload: it is back at 1.0. The name appears nowhere in the preset reader or writer, and it is missing from the values print-out. The project rule is that live tunables are one line in [`Tunables.def`](../../../src/debug/Tunables.def), which gives the slider, the preset entry and the print for free.
+- **Smallest fix:** Replace the field and the slider with one `Tunables.def` line for `paintClearcoat` (group `paint`, default 1.0, range 0 to 1).
+- **If we skip it:** A tuned paint look does not survive a preset round trip.
 
 ## Interview nuggets
 

@@ -17,3 +17,4 @@
 #include "GlfwTypes.h"  // IWYU pragma: export
 #include "GlmTypes.h"   // IWYU pragma: export
 #include "StdTypes.h"   // IWYU pragma: export
+#include "VulkanTypes.h"

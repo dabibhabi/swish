@@ -865,6 +865,23 @@ The chase "before" is the batch 4A shot (`rel4a_chase_golden_after.jpg`): the re
 - Some smaller debug-only look items remain gated: spray v2 mist, windshield bead lensing and rim, the glass sun disc, SSR rut water, the SSR swap (`FV-34`) and the SSR stride override (`FV-37`).
 - Re-test whether SSAA 2.0 is still needed with TAA on (`FV-36`).
 
+### 21. Facade windows no longer slide at an origin rebase (VR-15), and `snap.sh` with no settings (BP-21)
+
+Round 5 fixes, 2026-11-27. AI-written; built and tested on Arch, **not yet viewed in the app** (no screenshots).
+
+**VR-15.** The window grid used the fragment's render-frame position, so it moved whenever the world was shifted back toward $z = 0$. The grid is now measured from the draw's own origin, which moves with the shift:
+
+$$c_x = \frac{\big(\mathbf P - (0, 0, z_\text{origin})\big)\cdot\mathbf T}{\text{bay}}, \qquad z_\text{origin} = z_\text{chunk} + \text{shift}$$
+
+A rebase adds the same amount to $P_z$ and to $z_\text{origin}$, so $c_x$ does not change. The value stays small (a position inside one chunk), so it keeps full float precision. [`SceneGeometry.cpp`](../../../src/renderer/SceneGeometry/SceneGeometry.cpp) passes the origin in `extra.w`, which facade draws did not use; [`gbuffer.frag`](../../../shaders/gbuffer.frag) subtracts it. Side effect: each chunk's grid is offset by a constant compared with before, so windows sit in slightly different places than in older screenshots.
+
+**BP-21.** [`scripts/arch/snap.sh`](../../../scripts/arch/snap.sh) builds the quoted settings only when there are any. Checked: no arguments gives `OUT=... bash ...`; `SWISH_TOD=5 "A=b c"` gives `SWISH_TOD=5 A=b\ c OUT=...`.
+
+**What to check in the app (owner):**
+- [ ] At night in Long Island City, watch one tower's lit windows while driving east for 2-3 km (past at least one rebase). They must not jump or reshuffle.
+- [ ] The brick and concrete wall textures on the same drive must not slip.
+- [x] `scripts/arch/snap.sh /tmp/a.png` (no settings) takes a shot. Owner ran it 2026-11-27: saved, 32 fps in the title.
+
 ### Golden note
 
 The release build changed on purpose: `composite.frag`, `bloom_extract.frag`, `atmosphere.glsl` (ozone), lamp routing, mipmaps, anisotropic filtering, frame pacing and the LIE bake. The `.spv` hashes in `tests/golden/release_spv.sha256` are tied to the Mac's Vulkan SDK `glslc` (1.4.321.0), and the mesh and trajectory goldens to Release + Clang on Apple Silicon. All of these skip on the Arch box, so none of them could be checked there. To refresh them on the Mac as an intended change, run `SWISH_UPDATE_GOLDENS=1` and the `shasum` line in [`tests/golden/README.md`](../../../tests/golden/README.md).
@@ -872,3 +889,5 @@ The release build changed on purpose: `composite.frag`, `bloom_extract.frag`, `a
 Batch 4A (fix 19) changes the release build again on purpose: `lighting.frag`, `gbuffer.frag` and `lights.glsl` now compile the debug look (set 4 bound), and the release defaults moved. Refresh the Mac `.spv` hashes as an intended change.
 
 Batch 4B (fix 20) changes the release build again on purpose: `gbuffer.frag` (pavement, facades, tree LOD), `ssao.frag`, `ao_blur.frag`, `composite.frag` (no AO multiply), `lighting.frag` (SSAO read), `ssr.frag` (normal sign), `godrays.frag` and `bloom_extract.frag` now compile the debug path. Refresh the Mac `.spv` hashes as an intended change. `CarEntity` keeps last frame's model matrices in release now; that does not change the trajectory.
+
+Round 5 (fix 21) changes `gbuffer.frag` again on purpose (the facade grid origin, `VR-15`). The Mac `.spv` hashes were already stale for 10 shaders before this change and were not refreshed.

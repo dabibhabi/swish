@@ -1,10 +1,5 @@
 #pragma once
-// PassRegistry: the explicit, ordered list of frame passes and their lifecycle driver.
-//
-// The registry holds factories' products only; it is not a service locator and has no global instance. The
-// Renderer owns one, builds it with make_pass_registry() (PassList.cpp, from PassList.def) and calls
-// init_all / resize_all / begin_frame / update / record_all / cleanup_all. Order never depends on static
-// initialisation: it is the order of lines in PassList.def.
+
 
 #include "renderer/Passes/IRenderPass.h"
 
@@ -16,8 +11,7 @@
 namespace swish {
 
 #ifdef SWISH_DEBUG_UI
-// Debug-only recording observer (GpuProfiler is the user): told when record_all starts and after each pass has
-// recorded (possibly nothing). Called between passes, so never inside a render pass. Compiled out of release.
+
 class IPassObserver {
 public:
     virtual ~IPassObserver()                                                                       = default;

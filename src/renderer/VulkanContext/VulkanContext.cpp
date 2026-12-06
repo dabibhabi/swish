@@ -46,7 +46,7 @@ static void populateDebugMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT&
     info.pUserData       = nullptr;
 }
 
-void VulkanContext::init(GLFWwindow* window) {
+void VulkanContext::init(GLFWwindow* window) { // initializes the vulkan context (vulkan context is the interface between the vulkan api and the window system)
     createInstance();
     setupDebugMessenger();
     createSurface(window);

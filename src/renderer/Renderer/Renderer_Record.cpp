@@ -12,8 +12,7 @@ void Renderer::recordCommandBuffer(uint32_t frameIndex, uint32_t imageIndex) {
     m_commandManager->beginRecording(frameIndex);
     VkCommandBuffer cmd = m_commandManager->getBuffer(frameIndex);
 
-    // SSAA: the whole offscreen chain runs at the render extent; only the
-    // composite pass outputs at the swap extent (downsampling the HDR).
+    
     const FrameCtx ctx{cmd,
                        frameIndex,
                        imageIndex,
@@ -26,7 +25,7 @@ void Renderer::recordCommandBuffer(uint32_t frameIndex, uint32_t imageIndex) {
                        tune(),
                        m_weather.sun_dir()};
 
-    m_passes.record_all(ctx);
+    m_passes.record_all(ctx); // calls all the passes in the registry
 
 #ifdef SWISH_DEBUG_UI
     // Last frame's cull tallies for the debug readout (GeometryProducer measures them while recording).

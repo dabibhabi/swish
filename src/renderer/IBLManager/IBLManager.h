@@ -42,20 +42,16 @@ public:
 
     bool uses_hdri() const { return m_hdriLoaded; }
 
-    // Load/replace HDRI and rebake convolutions. Returns false if load failed.
+
     bool set_hdri(const std::string& path, float exposure = 1.0f, float yaw_rad = 0.0f);
 
-    // L2.4: decode an HDRI on a worker thread ahead of time and keep the pixels, so a later set_hdri(path) only
-    // uploads and bakes (the ~20 ms stbi_loadf decode was the last frame hitch of a rain-onset sky swap). One slot.
+
     void prefetch_hdri(const std::string& path);
-    // Once the prefetch has decoded, upload it as the resident equirect (call once per frame; cheap no-op after).
+
     void poll_prefetch();
 
-    // Procedural bake — no-op while an HDRI is active.
     void bake(const SkyBakeParams& sky);
 
-    // Bake the raymarched atmosphere (lighting L2) into the environment cube and re-run the convolutions. The
-    // cube stores sky nits / cubeScale. Replaces an HDRI environment (uses_hdri() becomes false).
     void bake_atmosphere(const util::light::SkyParams& sky, float cubeScale);
 
 private:
@@ -154,8 +150,7 @@ private:
     bool                            loadEquirect(const std::string& path);
     void                            bakeFromHdri();
     void                            bakeConvolutions(VkCommandBuffer cmd);
-    // L2.4: box-filtered mip chain of the env cube (blits), then SHADER_READ; replaces the mip-0-only transition.
-    void buildEnvMips(VkCommandBuffer cmd);
+    void buildEnvMips(VkCommandBuffer cmd); // box-filtered mip chain of the env cube (blits), then SHADER_READ; replaces the mip-0-only transition.
 
     VkImageView makeView(VkImage img, VkImageViewType type, VkFormat fmt, uint32_t baseMip, uint32_t mipCount,
                          uint32_t baseLayer, uint32_t layerCount);

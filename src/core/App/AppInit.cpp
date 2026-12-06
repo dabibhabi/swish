@@ -434,22 +434,33 @@ void App::load_car() {
         car_path = override_path[0] == '/' ? override_path : util::paths::asset_dir() + override_path;
     auto car_entity = m_modelManager->load_car(car_path);
 
+    // The Durango's dash and cowl are above the 993 eye line. Keep the default for other assets.
+    const std::string car_stem = std::filesystem::path(car_path).stem().string();
+    const bool durango = car_stem == "durango_hellcat_police" || car_stem.starts_with("durango_hellcat_police-v");
+    // 1.38 m: from there the dials show through the upper half of the wheel, as in photos of the real cabin.
+    if (durango) m_camera_ctl.set_cockpit_view(Vec3(0.04f, 1.38f, -0.40f), -3.0f);
+    // shortcut: eye per file name; move it into the car profile when the EK9 gets one. Right-hand drive: +Z.
+    if (car_stem == "ek9") m_camera_ctl.set_cockpit_view(Vec3(-0.15f, 1.12f, 0.33f), 0.0f);
+
     // A named-rig car (porsche_rigged.glb, the 993 Carrera RS) drives with its own physics profile,
     // its wheelbase and tyre radius measured from the hub pivots; every other car keeps the 992 default.
     if (const auto& rig = car_entity->get_rig_geometry(); rig && rig->named_rig)
-        car_entity->apply_profile(car_profiles::rs_993(&*rig));
+        car_entity->apply_profile(car_stem == "ek9" ? car_profiles::civic_ek9(&*rig)
+                                  : durango         ? car_profiles::durango_hellcat(&*rig)
+                                                    : car_profiles::rs_993(&*rig));
 
     // Car visual config (config/car.toml): the release values; debug seeds its sliders from them.
     // [gauges] is the dial-needle calibration (only Needle_* submeshes read it); [wipers] drives
     // the wiper cycle for every car (rigged blades and the shader's clear region).
     const CarConfig car_cfg = CarConfig::load(util::paths::config_dir() + "car.toml");
     car_entity->set_ackermann(car_cfg.wheels.ackermann);
-    car_entity->set_gauge_params(car_cfg.gauges);
+    const GaugeParams gauges = durango ? kGaugeDurango : car_cfg.gauges;  // dial faces differ per car
+    car_entity->set_gauge_params(gauges);
     car_entity->set_keyboard_steer(car_cfg.keyboardSteer);
     m_wiper_params = car_cfg.wipers;
 #ifdef SWISH_DEBUG_UI
     {
-        const GaugeParams& gp  = car_cfg.gauges;
+        const GaugeParams& gp  = gauges;
         DebugParams&       dp  = m_renderer->debug_params();
         dp.wheelAckermann      = car_cfg.wheels.ackermann;
         dp.gaugeTachOffsetDeg  = gp.tachOffsetDeg;

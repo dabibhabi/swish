@@ -59,7 +59,7 @@ See [`docs/diagrams/render-pipeline.excalidraw`](diagrams/render-pipeline.excali
 
 | # | Pass | Shaders | Resolution | Output format |
 |---|------|---------|-----------|--------------|
-| 1 | G-buffer | `basic.vert` + `gbuffer.frag` | Full | Albedo `R8G8B8A8_SRGB`, Normal `R16G16B16A16_SFLOAT`, Material `R8G8B8A8_UNORM`, Depth `D32_SFLOAT` |
+| 1 | G-buffer | `basic.vert` + `gbuffer.frag` | Full | Albedo `R8G8B8A8_UNORM`, Normal `R16G16B16A16_SFLOAT`, Material `R8G8B8A8_UNORM`, Depth `D32_SFLOAT` |
 | 2 | Deferred lighting | `fullscreen.vert` + `lighting.frag` | Full | HDR `R16G16B16A16_SFLOAT` |
 | 3 | Bloom extract | `fullscreen.vert` + `bloom_extract.frag` | 1/4 | Bright pixels `R16G16B16A16_SFLOAT` |
 | 4a | Bloom blur H | `fullscreen.vert` + `bloom_blur.frag` | 1/4 | Horizontally blurred `R16G16B16A16_SFLOAT` |
@@ -80,9 +80,10 @@ See [`docs/diagrams/render-pipeline.excalidraw`](diagrams/render-pipeline.excali
 
 | Attachment | Format | Contents |
 |-----------|--------|---------|
-| Color 0 — Albedo | `VK_FORMAT_R8G8B8A8_SRGB` | Base color; fragments with α < 0.5 are discarded |
-| Color 1 — Normal | `VK_FORMAT_R16G16B16A16_SFLOAT` | World-space normal remapped from $[-1,1]$ to $[0,1]$ |
-| Color 2 — Material | `VK_FORMAT_R8G8B8A8_UNORM` | R = metallic (currently written as the constant `0.04` — every surface is treated as a dielectric), G = roughness, B = 0 |
+| Color 0 — Albedo | `VK_FORMAT_R8G8B8A8_UNORM` | RGB = base color; A = flag (0.5 retroreflective road paint, 0.625-1 foliage, else 0.25 × wet-car amount). Fragments whose texture α < 0.5 are discarded |
+| Color 1 — Normal | `VK_FORMAT_R16G16B16A16_SFLOAT` | RGB = world-space normal remapped from $[-1,1]$ to $[0,1]$; A = emissive |
+| Color 2 — Material | `VK_FORMAT_R8G8B8A8_UNORM` | R = metallic, G = roughness, B = wettable, A = road tag |
+| Color 3 — Clearcoat + flake | `VK_FORMAT_R8G8B8A8_UNORM` | RG = octahedral flake normal, B = clearcoat strength, A = flake mask |
 | Depth | `VK_FORMAT_D32_SFLOAT` | Used in Pass 2 to reconstruct world position from UV + depth |
 
 ### Descriptor Sets

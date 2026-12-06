@@ -558,8 +558,7 @@ void main() {
         float t     = (viewDepth - split * (1.0 - sp.lightFlags.x)) / max(split * sp.lightFlags.x, 1.0);
         if (t > 0.0) vis = mix(vis, cascadePcf3(cascade + 1, fragWorldPos, kShadowBias), clamp(t, 0.0, 1.0));
     }
-    // Shadow floor 0.25: ambient still lights shadowed areas, so shadows read as
-    // darkened rather than pitch black. Works in all weather (no clarity gate).
+    // Shadow floor SP_SHADOW_FLOOR (default 0: the sky fill lights shadows). Works in all weather (no clarity gate).
     // C4: the floor stands in for sky light, so under a roof (a tunnel) it goes with the sky
     float sunShadow = mix(SP_SHADOW_FLOOR * skyVis, 1.0, min(vis, roofSun));
 

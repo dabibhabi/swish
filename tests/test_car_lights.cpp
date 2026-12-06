@@ -46,7 +46,7 @@ TEST_CASE("each switch lights only its own lamps", "[car_lights]") {
     REQUIRE(car_spot_lights(rig_anchors(), Mat4(1.f), {false, true, 0.f}, p).size() == 1);
     const auto brake = car_spot_lights(rig_anchors(), Mat4(1.f), {false, false, 0.5f}, p);
     REQUIRE(brake.size() == 1);
-    REQUIRE(brake[0].intensity == Approx(util::light::spot_candela_from_lumens(p.brakeLumens) * 0.5f));
+    REQUIRE(brake[0].intensity == Approx(util::light::spot_candela_from_lumens(p.brake_lumens) * 0.5f));
 }
 
 TEST_CASE("anchors follow the car's model matrix into world space", "[car_lights]") {
@@ -69,6 +69,6 @@ TEST_CASE("anchors follow the car's model matrix into world space", "[car_lights
     REQUIRE(l.position.y == Approx(640.f));
     REQUIRE(l.position.z == Approx(200.f - 1800.f));
     // Range in WU, cone cosines ordered inner > outer.
-    REQUIRE(l.range == Approx(util::units::m(p.headRangeM)));
+    REQUIRE(l.range == Approx(util::units::m(p.head_range_metres)));
     REQUIRE(l.cosInner > l.cosOuter);
 }

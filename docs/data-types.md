@@ -37,12 +37,11 @@ A uniform block laid out with std140 aligns each member to the following base al
 | `mat4` | 16 bytes (4 × `vec4`) |
 | struct / array element | round up to **16 bytes** |
 
-The trap: a `vec3` consumes 12 bytes but is aligned to 16, so the next scalar does **not** pack into the trailing 4 bytes — it jumps to the next 16-byte boundary. A C++ struct using `glm::vec3` followed by `float` will therefore **not** match the GLSL block, and the GPU reads garbage.
+The trap: a `vec3` is 12 bytes but has a 16-byte **alignment**. A scalar right after it *does* pack into its trailing 4 bytes (offset 12), so `vec3` then `float` matches C++. Everything else around `vec3` breaks: a `vec3` after a scalar jumps to the next 16-byte boundary (GLSL offset 16, C++ `glm` offset 4), two `vec3`s in a row sit at 0 and 16 (C++: 0 and 12), and an array of `vec3` has a 16-byte stride (C++: 12). The GPU then reads garbage, with no error.
 
 ```
-// BROKEN — C++ vec3 + float packs to 16 bytes,
-// but std140 puts 'intensity' at offset 16, not 12.
-struct Light { glm::vec3 position; float intensity; };
+// BROKEN — std140 puts 'position' at offset 16; C++ puts it at 4.
+struct Light { float intensity; glm::vec3 position; };
 
 // CORRECT — pack into one vec4 lane.
 struct Light { glm::vec4 positionIntensity; };  // xyz = pos, w = intensity
@@ -236,8 +235,8 @@ struct RoadLayout {
 
 </details>
 
-<details>
-<summary><strong>RoadScene::SceneData</strong> — <code>src/scene/RoadScene/RoadScene.h</code></summary>
+
+RoadScene::SceneData — src/scene/RoadScene/RoadScene.h
 
 The bundle `generate()` returns — everything needed to upload a scene.
 
@@ -249,10 +248,8 @@ struct SceneData {
 };
 ```
 
-</details>
 
-<details>
-<summary><strong>SceneParamsUBO</strong> — <code>src/debug/SceneParamsUniform.h</code> (set 4, binding 0; both builds since batch 4A)</summary>
+SceneParamsUBO — src/debug/SceneParamsUniform.h (set 4, binding 0; both builds since batch 4A)
 
 Eleven `vec4` rows, `static_assert(sizeof(SceneParamsUBO) == 11 * 16)` = **176 B**. Mirrored by the `SceneParamsUBO` block in
 `shaders/lighting.frag` (the only reader). Set/binding numbers come from `shaders/common/bindings.glsl`.

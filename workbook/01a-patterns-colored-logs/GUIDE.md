@@ -43,13 +43,13 @@ Level colors **override** the channel color, so a problem is always easy to spot
 
 ## Step 0: see a color with no code (2 minutes)
 
-- [ ] Run this in your terminal and see a magenta word, then normal text:
+- [x] Run this in your terminal and see a magenta word, then normal text:
 
 ```fish
 printf '\x1b[35mhello\x1b[0m world\n'
 ```
 
-- [ ] Run it without the reset code and see the rest of the line stay magenta, then type `reset` to fix your terminal:
+- [x] Run it without the reset code and see the rest of the line stay magenta, then type `reset` to fix your terminal:
 
 ```fish
 printf '\x1b[35mhello world\n'
@@ -64,8 +64,8 @@ the off code is the most common bug.
 
 Goal: a function that makes one line, with no printing, so a test can check it exactly.
 
-- [ ] Create the folder `src/utils/log/`.
-- [ ] Create `src/utils/log/LogFormat.h` with exactly this:
+- [x] Create the folder `src/utils/log/`.
+- [x] Create `src/utils/log/LogFormat.h` with exactly this:
 
 ```cpp
 #pragma once
@@ -135,7 +135,7 @@ inline std::string format_line(Style style, Level level, std::string_view channe
 }  // namespace swish::util::log
 ```
 
-- [ ] Create `tests/utils/test_log_LogFormat.cpp`:
+- [x] Create `tests/utils/test_log_LogFormat.cpp`:
 
 ```cpp
 #include "utils/log/LogFormat.h"
@@ -165,8 +165,8 @@ TEST_CASE("format_line: unknown channel, empty message and brackets survive", "[
 }
 ```
 
-- [ ] Register the test: in `tests/utils/CMakeLists.txt`, add `test_log_LogFormat.cpp` to the `add_executable(swish_utils_tests ...)` list, for example right after `test_io_AppPaths.cpp`.
-- [ ] Close the running app, then build and run only your tests:
+- [[Register the test in testsutilsCMakeLists.txt, add test_log_LogFormat.cpp to the add_executable(swish_utils_tests ...) list, for example right after test_io_AppPaths.cpp]]
+- [x] Close the running app, then build and run only your tests:
 
 ```fish
 make test-debug
@@ -184,7 +184,7 @@ missing. If a string comparison fails, Catch2 prints both strings: look for a mi
 
 Goal: the other three headers. Still no change to the app. Each is header-only, as `src/utils/README.md` allows for light code.
 
-- [ ] Create `src/utils/log/LogSinks.h`:
+- [x] Create `src/utils/log/LogSinks.h`:
 
 ```cpp
 #pragma once
@@ -227,7 +227,7 @@ private:
 }  // namespace swish::util::log
 ```
 
-- [ ] Create `src/utils/log/LogFactory.h` (this is the **abstract factory**: `ILogFactory` makes a matching formatter + sink):
+- [x] Create `src/utils/log/LogFactory.h` (this is the **abstract factory**: `ILogFactory` makes a matching formatter + sink):
 
 ```cpp
 #pragma once
@@ -297,7 +297,7 @@ private:
 }  // namespace swish::util::log
 ```
 
-- [ ] Create `src/utils/log/LogManager.h`:
+- [x] Create `src/utils/log/LogManager.h`:
 
 ```cpp
 #pragma once
@@ -361,7 +361,7 @@ template <class... A> void Logger::emit(Level level, const A&... a) const {
 }  // namespace swish::util::log
 ```
 
-- [ ] Add one more test to `tests/utils/test_log_LogFormat.cpp`. First add these includes at the top, next to the existing ones:
+- [x] Add one more test to `tests/utils/test_log_LogFormat.cpp`. First add these includes at the top, next to the existing ones:
 
 ```cpp
 #include "utils/log/LogManager.h"
@@ -396,7 +396,7 @@ TEST_CASE("Logger with no manager does nothing", "[log]") {
 }
 ```
 
-- [ ] Rebuild and run:
+- [x] Rebuild and run:
 
 ```fish
 make test-debug
@@ -410,26 +410,26 @@ compare it character by character.
 place that decides "screen -> colored if a terminal" and "file -> the style I was told". Callers just say
 `add_output(SomeFactory)` and never name a formatter or a sink.
 
-- [ ] Ticked: step 2 passes before I continue.
+- [x] Ticked: step 2 passes before I continue.
 
 ## Step 3: App owns the manager (no log lines converted yet)
 
 Goal: the manager exists and prints one blue line, proving screen and file both work.
 
-- [ ] In `src/core/App/App.h`, add the include with the other project includes (near line 10):
+- [x] In `src/core/App/App.h`, add the include with the other project includes (near line 10):
 
 ```cpp
 #include "utils/log/LogManager.h"
 ```
 
-- [ ] In `src/core/App/App.h`, add the member **just above** `std::unique_ptr<Window> m_window;` (around line 65). It must be declared before the things that log, so it is destroyed after them:
+- [x] In `src/core/App/App.h`, add the member **just above** `std::unique_ptr<Window> m_window;` (around line 65). It must be declared before the things that log, so it is destroyed after them:
 
 ```cpp
     util::log::LogManager m_log;  // every log line goes through here (colors + swish.log)
 ```
 
-- [ ] In `src/core/App/AppInit.cpp`, add `#include <filesystem>` with the other standard includes (`<iostream>` is around line 28).
-- [ ] In `App::init()` in `AppInit.cpp`, add this as the **very first lines** of the function body (above the `#ifdef SWISH_DEBUG_UI` block at line 59):
+- [x] In `src/core/App/AppInit.cpp`, add `#include <filesystem>` with the other standard includes (`<iostream>` is around line 28).
+- [x] In `App::init()` in `AppInit.cpp`, add this as the **very first lines** of the function body (above the `#ifdef SWISH_DEBUG_UI` block at line 59):
 
 ```cpp
     const std::filesystem::path logPath = std::filesystem::path(util::paths::user_cache_dir()) / "swish.log";
@@ -438,16 +438,16 @@ Goal: the manager exists and prints one blue line, proving screen and file both 
     m_log.channel("render").info("logging to ", logPath.string());
 ```
 
-- [ ] Close the app, then `make debug`.
+- [x] Close the app, then `make debug`.
 
 **Test:**
-- [ ] A **blue** line `[render] logging to /home/arch/.cache/swish/swish.log` appears near the top of the output.
-- [ ] `less -R ~/.cache/swish/swish.log` shows the same line, also in blue (press `q` to quit).
-- [ ] `NO_COLOR=1 make debug` prints the line with no color.
+- [x] A **blue** line `[render] logging to /home/arch/.cache/swish/swish.log` appears near the top of the output.
+- [x] `less -R ~/.cache/swish/swish.log` shows the same line, also in blue (press `q` to quit).
+- [x] `NO_COLOR=1 make debug` prints the line with no color.
 
 If the colors look like `^[[34m` in the terminal, your terminal does not interpret them: kitty does, so check you are not inside a pager.
 
-- [ ] Ticked: step 3 passes before I continue.
+- [x] Ticked: step 3 passes before I continue.
 
 ## Step 4: camera (cyan) and weather (bright blue)
 
@@ -458,7 +458,7 @@ The rule for converting any `std::cout` line:
 2. Replace every ` << ` between pieces with `, `.
 3. Delete `<< std::endl` and close with `);`. The manager adds the newline.
 
-- [ ] Change `set_weather_preset`:
+- [x] Change `set_weather_preset`:
 
 ```cpp
 // before
@@ -467,7 +467,7 @@ std::cout << "[weather] " << weather_preset_name(preset) << std::endl;
 m_log.channel("weather").info(weather_preset_name(preset));
 ```
 
-- [ ] Change `set_wiper_mode` (same channel, so the prefix `wiper ` keeps the meaning):
+- [x] Change `set_wiper_mode` (same channel, so the prefix `wiper ` keeps the meaning):
 
 ```cpp
 // before
@@ -476,7 +476,7 @@ std::cout << "[wiper] " << wiper_mode_name(mode) << std::endl;
 m_log.channel("weather").info("wiper ", wiper_mode_name(mode));
 ```
 
-- [ ] Change `set_camera_mode`:
+- [x] Change `set_camera_mode`:
 
 ```cpp
 // before
@@ -488,19 +488,19 @@ m_log.channel("camera").info(camera_mode_name(mode));
 - [ ] Close the app, `make debug`, run.
 
 **Test:**
-- [ ] Press **C**: a **cyan** `[camera] hood` line.
-- [ ] Press **G**: a **bright blue** `[weather] ...` line. Press **V**: `[weather] wiper ...`.
-- [ ] Those lines also appear in `less -R ~/.cache/swish/swish.log`.
+- [x] Press **C**: a **cyan** `[camera] hood` line.
+- [x] Press **G**: a **bright blue** `[weather] ...` line. Press **V**: `[weather] wiper ...`.
+- [x] Those lines also appear in `less -R ~/.cache/swish/swish.log`.
 
 A compile error `m_log was not declared` means the line is not inside an `App::` member function.
 
-- [ ] Ticked: step 4 passes before I continue.
+- [x] Ticked: step 4 passes before I continue.
 
 ## Step 5: render (blue): time of day and render scale
 
 `src/core/App/AppInput.cpp`, lines 98 and 107 (debug-only keys).
 
-- [ ] Time of day:
+- [x] Time of day:
 
 ```cpp
 // before
@@ -509,7 +509,7 @@ std::cout << "[sky] time of day: " << time_of_day_name(static_cast<TimeOfDay>(dp
 m_log.channel("render").info("time of day: ", time_of_day_name(static_cast<TimeOfDay>(dp.timeOfDay)));
 ```
 
-- [ ] Render scale:
+- [x] Render scale:
 
 ```cpp
 // before
@@ -518,11 +518,11 @@ std::cout << "[ssaa] render scale " << dp.ssaaScale << "x" << std::endl;
 m_log.channel("render").info("render scale ", dp.ssaaScale, "x");
 ```
 
-- [ ] `make debug`, run.
+- [x] `make debug`, run.
 
 **Test:**
-- [ ] Press **T**: blue `[render] time of day: ...`.
-- [ ] Press **F3**: blue `[render] render scale 1.5x`.
+- [x] Press **T**: blue `[render] time of day: ...`.
+- [x] Press **F3**: blue `[render] render scale 1.5x`.
 
 Note the tag changed from `[sky]` / `[ssaa]` to `[render]`: that is the point of channels, one word per kind.
 
@@ -538,7 +538,7 @@ grep -n '\[corridor\]' src/core/App/AppInit.cpp
 
 Line numbers shift as you edit; work top to bottom and use the search. The `info(` text no longer repeats `[corridor]`.
 
-- [ ] **real LIE** (around line 156):
+- [x] **real LIE** (around line 156):
 
 ```cpp
 m_log.channel("corridor").info("real LIE: ", ch.totalLength / 1609344.0, " mi compacted from ", ch.realLength / 1609344.0,
@@ -546,7 +546,7 @@ m_log.channel("corridor").info("real LIE: ", ch.totalLength / 1609344.0, " mi co
                                ch.stationCount, " stations, ", ch.landmarkCount, " landmark interchanges");
 ```
 
-- [ ] **D4** (around line 217):
+- [x] **D4** (around line 217):
 
 ```cpp
 m_log.channel("corridor").info("D4: ", m_corridor_alignment.crossings().size(), " OSM crossings -> ", br.size(),
@@ -554,28 +554,28 @@ m_log.channel("corridor").info("D4: ", m_corridor_alignment.crossings().size(), 
                                st[0], ", concrete ", st[1], ", stone ", st[2], ", through-girder ", st[3], ")");
 ```
 
-- [ ] **D2** (around line 230):
+- [x] **D2** (around line 230):
 
 ```cpp
 m_log.channel("corridor").info("D2: ", nw, " sound walls (", wall / 1e6, " km), ", nr, " W-beam runs, wide median ",
                                e.wide0 / 1e6, "..", e.wide1 / 1e6, " km");
 ```
 
-- [ ] **D3** (around line 237):
+- [x] **D3** (around line 237):
 
 ```cpp
 m_log.channel("corridor").info("D3: ", signs.gantries.size(), " gantries, ", signs.gores.size(), " gore signs, ",
                                signs.markers.size(), " mile markers");
 ```
 
-- [ ] **N2a network** (around line 302):
+- [x] **N2a network** (around line 302):
 
 ```cpp
 m_log.channel("corridor").info("N2a network: ", net.road_count() - 1, " roads, ", net.ramps().size(), " ramps, ",
                                ns.size(), " segments, ", nd, " draw calls (N2b work zones ", wzd, ")");
 ```
 
-- [ ] **segments total** (around line 309):
+- [x] **segments total** (around line 309):
 
 ```cpp
 m_log.channel("corridor").info(segments.size(), " segments, ", corridorDraws, " draw calls");
@@ -595,13 +595,13 @@ m_log.channel("corridor").info(segments.size(), " segments, ", corridorDraws, " 
 Goal: hand a `GPU` logger to the profiler. It lives inside the renderer, so it needs a little plumbing. Three small edits, all
 gated by `SWISH_DEBUG_UI` (the profiler only exists in the debug build).
 
-- [ ] `src/renderer/GpuProfiler/GpuProfiler.h`: inside the `#ifdef SWISH_DEBUG_UI` section, add the include with the others:
+- [x] `src/renderer/GpuProfiler/GpuProfiler.h`: inside the `#ifdef SWISH_DEBUG_UI` section, add the include with the others:
 
 ```cpp
 #include "utils/log/LogManager.h"
 ```
 
-- [ ] In the same file, add a setter in the `public:` section (next to `start_capture`) and the member in `private:` (next to `m_snap`):
+- [x] In the same file, add a setter in the `public:` section (next to `start_capture`) and the member in `private:` (next to `m_snap`):
 
 ```cpp
     void set_logger(const util::log::Logger& log) { m_log = log; }  // before init(); default = silent
@@ -611,7 +611,7 @@ gated by `SWISH_DEBUG_UI` (the profiler only exists in the debug build).
     util::log::Logger m_log;  // channel "GPU"; an empty Logger prints nothing
 ```
 
-- [ ] `src/renderer/GpuProfiler/GpuProfiler.cpp`, the "unavailable" message (around line 41):
+- [x] `src/renderer/GpuProfiler/GpuProfiler.cpp`, the "unavailable" message (around line 41):
 
 ```cpp
 // before
@@ -623,7 +623,7 @@ m_log.warn("timestamps unavailable (validBits=", m_validBits, " period=", m_peri
            props.limits.timestampComputeAndGraphics ? "yes" : "no", "); per-pass timing disabled");
 ```
 
-- [ ] The startup line (around line 56):
+- [x] The startup line (around line 56):
 
 ```cpp
 // before
@@ -635,7 +635,7 @@ m_log.info(m_passCount, " passes, ", qi.queryCount, " timestamp queries, ", m_pe
            " valid bits, ", m_sync2 ? "vkCmdWriteTimestamp2" : "vkCmdWriteTimestamp");
 ```
 
-- [ ] `src/renderer/Renderer/Renderer.h`: add right after `void init(Window& window);` (around line 74):
+- [x] `src/renderer/Renderer/Renderer.h`: add right after `void init(Window& window);` (around line 74):
 
 ```cpp
 #ifdef SWISH_DEBUG_UI
@@ -643,7 +643,7 @@ m_log.info(m_passCount, " passes, ", qi.queryCount, " timestamp queries, ", m_pe
 #endif
 ```
 
-- [ ] `src/core/App/AppInit.cpp`, in `init_window_and_renderer()`, **between** `make_unique<Renderer>()` and `m_renderer->init(...)` (around line 94):
+- [x] `src/core/App/AppInit.cpp`, in `init_window_and_renderer()`, **between** `make_unique<Renderer>()` and `m_renderer->init(...)` (around line 94):
 
 ```cpp
     m_renderer = std::make_unique<Renderer>();
@@ -671,11 +671,11 @@ m_log.info(m_passCount, " passes, ", qi.queryCount, " timestamp queries, ", m_pe
 - [ ] **Plain on a pipe:** `make debug 2>&1 | cat | head -20` shows no `^[[` codes.
 - [ ] **NO_COLOR:** `NO_COLOR=1 make debug` shows no colors on screen. (The file keeps its colors; that is by design: it is the `ansi` file output.)
 - [ ] **Red:** temporarily add `m_log.channel("camera").error("test error");` to `set_camera_mode`, press `C`, see a **red** line, then **remove it**.
-- [ ] **Tests:** `make test` and `make test-debug` pass, including the `[log]` cases.
+- [x] **Tests:** `make test` and `make test-debug` pass, including the `[log]` cases.
 - [ ] **Release:** `make build` compiles and `make run` still prints the corridor lines (now through the manager).
-- [ ] **Format:** `make format`, then `make format-check` exits 0.
-- [ ] **Repo checks:** `make check` is clean (new files, no stray root files).
-- [ ] **Changelog** (`CLAUDE.md` requires it for non-trivial changes): add a dated entry to `docs/changelog/2026-11.md`, then run `python3 scripts/changelog_index.py`. Skeleton:
+- [x] **Format:** `make format`, then `make format-check` exits 0.
+- [x] **Repo checks:** `make check` is clean (new files, no stray root files).
+- [x] **Changelog** (`CLAUDE.md` requires it for non-trivial changes): add a dated entry to `docs/changelog/2026-11.md`, then run `python3 scripts/changelog_index.py`. Skeleton:
 
 ```markdown
 ### 2026-11-27 — Added colored logs: LogManager, abstract factory outputs, five channels

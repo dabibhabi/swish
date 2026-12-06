@@ -37,13 +37,13 @@ namespace swish {
 
 // What the UI reads. Index i of names / ms / smoothedMs is registry pass i (PassList.def order).
 struct GpuProfileSnapshot {
-    bool                     supported = false;  // false: timestamps unusable on this device/queue, ms stay empty
+    bool                     supported = false;  
     std::vector<std::string> names;
-    std::vector<float>       ms;          // most recent frame that has been read back
-    std::vector<float>       smoothedMs;  // exponentially smoothed
+    std::vector<float>       ms;          
+    std::vector<float>       smoothedMs;  
     float                    totalMs         = 0.0f;
     float                    smoothedTotalMs = 0.0f;
-    u32                      frames          = 0;  // read-backs completed so far (0 = nothing to show yet)
+    u32                      frames          = 0;  
 };
 
 class GpuProfiler final : public IPassObserver {

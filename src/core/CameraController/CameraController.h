@@ -38,6 +38,9 @@ public:
     // of truth the speed/kick terms widen away from and return to at rest.
     void set_base_fov(float fov_deg) { m_base_fov = fov_deg; }
 
+    // Vehicle-specific driver eye in grounded car-local metres, with a rest pitch in degrees.
+    void set_cockpit_view(const Vec3& eye_m, float pitch_deg);
+
     // Mouse look for car-attached modes (relative to the car-attached framing; helicopter
     // orbits the car). Returns true when consumed; false in free-fly, where the caller
     // forwards the delta to Camera::process_mouse.
@@ -75,7 +78,9 @@ private:
     float m_cam_yaw_smoothed    = 0.0f;
     bool  m_cam_yaw_initialized = false;
 
-    float m_base_fov = 65.0f;
+    Vec3  m_cockpit_eye_m{-0.32f, 1.05f, -0.34f};  // stock 993 driver eye
+    float m_cockpit_pitch_deg = 0.0f;
+    float m_base_fov          = 65.0f;
     // Speed-linked FOV widening (slow, ~400ms ease) and a fast-attack/slow-release "kick"
     // on hard acceleration. Both chase their targets through utils/math/Smoothing.h.
     float m_fov_speed_term = 0.0f;

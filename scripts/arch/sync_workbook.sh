@@ -1,5 +1,6 @@
 #!/bin/bash
-# Sync the hand-work workbook and the audit topic READMEs between this Mac and the Arch Obsidian vault.
+# Sync the hand-work workbook, the audit READMEs and docs/project-ambition (pages, PDFs, papers) between this Mac and
+# the Arch Obsidian vault.
 #   scripts/arch/sync_workbook.sh push [-n]   Mac -> Arch
 #   scripts/arch/sync_workbook.sh pull [-n]   Arch -> Mac
 #   scripts/arch/sync_workbook.sh both [-n]   pull, then push (use this if you edit on both machines)
@@ -14,9 +15,9 @@ DRY=""; [ "${2:-}" = "-n" ] && DRY=--dry-run
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$ROOT"
 
-# The paths that travel: the whole workbook, and the audit READMEs (main + one per topic). Images stay put.
+# The paths that travel: the workbook, the audit READMEs (main + one per topic), all of docs/project-ambition.
 LIST=$(mktemp); trap 'rm -f "$LIST"' EXIT
-{ find workbook -type f -name '*.md'; echo docs/audit/README.md; ls docs/audit/*/README.md; } | sort >"$LIST"
+{ find workbook -type f -name '*.md'; echo docs/audit/README.md; ls docs/audit/*/README.md; find docs/project-ambition -type f; } | sort >"$LIST"
 
 # --update: keep the newer copy; -t: keep mtimes so --update keeps working next time; -R via --files-from.
 OPTS=(-rt --update --itemize-changes $DRY --files-from="$LIST")
@@ -24,8 +25,10 @@ OPTS=(-rt --update --itemize-changes $DRY --files-from="$LIST")
 push() { ssh "$HOST" "mkdir -p '$VAULT'" && rsync "${OPTS[@]}" ./ "$HOST:$VAULT/"; }
 # Pull lists what exists on Arch (so pages made only there come back too, and Mac-only files are not asked for).
 pull() {
-  ssh "$HOST" "cd '$VAULT' && { find workbook -type f -name '*.md' 2>/dev/null; ls docs/audit/README.md docs/audit/*/README.md 2>/dev/null; } | sort" >"$LIST"
-  rsync "${OPTS[@]}" "$HOST:$VAULT/" ./
+  local rl; rl=$(mktemp)  # its own list: `both` must not lose the Mac list that push needs
+  ssh "$HOST" "cd '$VAULT' && { find workbook -type f -name '*.md' 2>/dev/null; ls docs/audit/README.md docs/audit/*/README.md 2>/dev/null; find docs/project-ambition -type f 2>/dev/null; } | sort" >"$rl"
+  rsync -rt --update --itemize-changes $DRY --files-from="$rl" "$HOST:$VAULT/" ./
+  rm -f "$rl"
 }
 
 case "$MODE" in

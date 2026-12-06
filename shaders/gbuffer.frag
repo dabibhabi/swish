@@ -1,6 +1,6 @@
 #version 450
 
-// G-Buffer fragment shader — outputs material properties to 3 MRT attachments.
+// G-Buffer fragment shader — outputs material properties to 4 MRT attachments.
 // NO lighting computation here. Lighting is deferred to lighting.frag.
 
 layout(location = 0) in vec3 fragNormal;
@@ -27,15 +27,15 @@ layout(push_constant) uniform PushConstants {
     // not authored per-material.
     vec4 paint;
     // Lighting L5 / L8: x = emissive strength, already pre-exposed; y = retroreflective (0/1);
-    // z = wet car surface (0..1); w = asphalt UV tile for the ruts (0 = off).
+    // z = wet car surface (0..1); w = asphalt UV tile for the ruts (0 = off), or a facade draw's origin z (VR-15).
     vec4 extra;
     vec4 pave;   // D1: x = surface tag, y = tile start station (WU), z = joint spacing, w = reflector spacing
     vec4 pave2;  // D1: x = polish, y = wear, z = sealant, w = rumble
 } push;
 
 // ── G-Buffer MRT outputs (4 color attachments) ──────────────────
-layout(location = 0) out vec4 outAlbedo;         // RGB = base color, A = 1
-layout(location = 1) out vec4 outNormal;         // RGB = encoded world normal, A = 1
+layout(location = 0) out vec4 outAlbedo;         // RGB = base color, A = retro / foliage / wet-car flag (see main)
+layout(location = 1) out vec4 outNormal;         // RGB = encoded world normal, A = emissive
 layout(location = 2) out vec4 outMaterial;       // R = metallic, G = roughness, B = wettable, A = road tag
 // R,G = octahedral-encoded flake-perturbed world normal (== N when inactive),
 // B = clearcoat lobe strength, A = flake presence mask (0/1). Always-on MRT
@@ -132,8 +132,9 @@ void main() {
     }
     // VR-12: building facade window grid (SceneGeometry tags the draw pave.x = -1); lamps on = night.
     if (push.pave.x < -0.5 && push.pave.x > -1.5)
-        emissive *= facadeDetail(albedo, roughness, N, fragWorldPos, normalize(fragNormal), push.color.rgb, push.pave,
-                                 push.pave2, push.extra.x > 0.0);
+        // VR-15: z relative to the draw origin (extra.w), which moves with the origin rebase; x never shifts.
+        emissive *= facadeDetail(albedo, roughness, N, fragWorldPos - vec3(0.0, 0.0, push.extra.w), normalize(fragNormal),
+                                 push.color.rgb, push.pave, push.pave2, push.extra.x > 0.0);
 
     // Debug per-material roughness multiplier (material.z; 1.0 = unchanged, so
     // release — which always pushes 1.0 — is unaffected).

@@ -20,6 +20,7 @@ if [ -z "${SKIP_SYNC:-}" ]; then
   ssh "$HOST" 'cd ~/swish-agent && { [ -f build-debug/CMakeCache.txt ] || cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSWISH_DEBUG_UI=ON >/dev/null; } && cmake --build build-debug -j16 2>&1 | grep -E "error|warning: unused" | head -20; test -x build-debug/swish'
 fi
 # %q-quote each VAR=value so the remote shell cannot split or expand them (they stay assignments).
-ssh "$HOST" "$(printf '%q ' "$@")OUT=/tmp/swish_snap.png bash ~/swish-agent/scripts/arch/remote_shot.sh"
+args=; [ $# -gt 0 ] && args=$(printf '%q ' "$@")  # BP-21: with no settings, printf '%q ' would emit ''
+ssh "$HOST" "${args}OUT=/tmp/swish_snap.png bash ~/swish-agent/scripts/arch/remote_shot.sh"
 scp -q "$HOST:/tmp/swish_snap.png" "$OUT"
 echo "saved $OUT"

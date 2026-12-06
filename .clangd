@@ -26,3 +26,7 @@ Diagnostics:
       - bugprone-*
     Remove:
       - bugprone-easily-swappable-parameters
+
+# Render doc comments as Markdown in hovers (**bold**, lists, links).
+Documentation:
+  CommentFormat: Markdown

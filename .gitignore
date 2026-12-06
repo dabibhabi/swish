@@ -90,8 +90,15 @@ zip_files/
 /config/presets/
 
 # --- AI tooling: per-machine ---
-# Arch and Mac .claude dirs differ on purpose, so .claude stays local-only.
-*.claude
+# Shared .claude (skills, agents, hooks, settings.json) is tracked so Claude Code cloud sessions get it.
+# Per-machine bits (settings.local.json, worktrees, Arch/Mac differences) stay local-only.
+/.claude/*
+!/.claude/skills/
+!/.claude/agents/
+!/.claude/hooks/
+!/.claude/settings.json
+!/.claude/README.md
+!/.claude/EXTENSIONS.md
 /.mcp.json
 .conductor/
 .dist/
@@ -115,3 +122,14 @@ response.md
 # local-only: Obsidian vault settings and reference PDFs (untracked 2026-09-29 by owner request)
 /.obsidian/
 /References/
+
+# Third-party papers for docs/project-ambition: kept locally, not committed (copyright, ~92 MB). Index: papers/README.md
+docs/project-ambition/papers/**/*.pdf
+/temp
+
+# Obsidian Smart Environment cache
+.smart-env
+
+*.glb
+*.gltf
+*.blend

@@ -1,0 +1,10 @@
+id,t_ms,duration_ms,element,property,from,to,easing,note
+1,0,400,run_picker,opacity,0,1,ease-out-cubic,dashboard opens: run list fades in
+2,0,600,frame_time_chart,path_progress,0,1,ease-in-out-cubic,p50 line draws left to right
+3,200,600,frame_time_chart,band_opacity,0,0.35,ease-out-quad,p95-p99 band fades in behind the line
+4,800,300,commit_badge,scale,0.8,1,spring(180;18),badge pops in for the selected commit
+5,1000,500,diff_overlay,path_progress,0,1,ease-in-out-cubic,previous-commit ECDF draws over the current one
+6,1200,250,regression_flag,opacity,0,1,linear,only when bootstrap CI excludes 0
+7,1200,700,regression_flag,pulse_scale,1,1.25,ease-in-out-sine,two pulses then rest
+8,1600,400,warning_heatmap,cell_opacity,0,1,ease-out-quad,staggered 12 ms per cell
+9,2000,300,tooltip,opacity,0,1,ease-out-quad,on hover; hide after 150 ms of no hover

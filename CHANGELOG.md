@@ -103,7 +103,14 @@ Verification: debug target built, all 415 CTest cases passed, and the updated lo
 
 Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest month first.
 
-### 2026-11 (98 entries)
+### 2026-12 (4 entries)
+
+- 2026-12-05 — [Added the workbook 00 prereq: seven reading pages that walk the renderer before any task](docs/changelog/2026-12.md#2026-12-05--added-the-workbook-00-prereq-seven-reading-pages-that-walk-the-renderer-before-any-task)
+- 2026-12-05 — [Rewrote the prereq pages as layman story, guided code walk, rigor and derived intuition](docs/changelog/2026-12.md#2026-12-05--rewrote-the-prereq-pages-as-layman-story-guided-code-walk-rigor-and-derived-intuition)
+- 2026-12-05 — [Fixed stale G-buffer, shadow-floor and camera-far comments, and two wrong doc tables](docs/changelog/2026-12.md#2026-12-05--fixed-stale-g-buffer-shadow-floor-and-camera-far-comments-and-two-wrong-doc-tables)
+- 2026-12-05 — [HdrFinalize now declares its HDR layout change as a write](docs/changelog/2026-12.md#2026-12-05--hdrfinalize-now-declares-its-hdr-layout-change-as-a-write)
+
+### 2026-11 (114 entries)
 
 - 2026-11-14 — [Added the lighting plan, stub headers, hidden tests and a chapter per phase](docs/changelog/2026-11.md#2026-11-14--added-the-lighting-plan-stub-headers-hidden-tests-and-a-chapter-per-phase)
 - 2026-11-15 — [Clearcoat energy, one BRDF LUT, and wetness intent (L0.3–L0.5)](docs/changelog/2026-11.md#2026-11-15--clearcoat-energy-one-brdf-lut-and-wetness-intent-l03l05)
@@ -203,6 +210,22 @@ Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest mon
 - 2026-11-27 — [Fixed facade windows sliding at an origin rebase (VR-15) and `snap.sh` with no settings (BP-21)](docs/changelog/2026-11.md#2026-11-27--fixed-facade-windows-sliding-at-an-origin-rebase-vr-15-and-snapsh-with-no-settings-bp-21)
 - 2026-11-27 — [Added colored logs: LogManager, abstract-factory outputs, five channels, and globbed utils tests](docs/changelog/2026-11.md#2026-11-27--added-colored-logs-logmanager-abstract-factory-outputs-five-channels-and-globbed-utils-tests)
 - 2026-11-27 — [Sync script covers `docs/project-ambition`, and `both` no longer drops the Mac file list](docs/changelog/2026-11.md#2026-11-27--sync-script-covers-docsproject-ambition-and-both-no-longer-drops-the-mac-file-list)
+- 2026-11-27 — [Car build kit: a blockout builder, a GLB validator, six skills and four car agents](docs/changelog/2026-11.md#2026-11-27--car-build-kit-a-blockout-builder-a-glb-validator-six-skills-and-four-car-agents)
+- 2026-11-27 — [Car build kit: a re-rig script for downloaded cars, first run on the Civic Type R EK9](docs/changelog/2026-11.md#2026-11-27--car-build-kit-a-re-rig-script-for-downloaded-cars-first-run-on-the-civic-type-r-ek9)
+- 2026-11-27 — [Civic Type R EK9: its own front-wheel-drive physics profile and a turning steering wheel](docs/changelog/2026-11.md#2026-11-27--civic-type-r-ek9-its-own-front-wheel-drive-physics-profile-and-a-turning-steering-wheel)
+- 2026-11-27 — [Car build kit: a body repair script for torn AI-generated cars, first pass on the police Durango](docs/changelog/2026-11.md#2026-11-27--car-build-kit-a-body-repair-script-for-torn-ai-generated-cars-first-pass-on-the-police-durango)
+- 2026-11-27 — [Car build kit: a wheel builder, used on the police Durango](docs/changelog/2026-11.md#2026-11-27--car-build-kit-a-wheel-builder-used-on-the-police-durango)
+- 2026-11-27 — [Fixed untextured car materials drawing white; police Durango loads in Swish](docs/changelog/2026-11.md#2026-11-27--fixed-untextured-car-materials-drawing-white-police-durango-loads-in-swish)
+- 2026-11-27 — [Police Durango cabin: a lining made from the body, two-sided window seals, a one-command rebuild](docs/changelog/2026-11.md#2026-11-27--police-durango-cabin-a-lining-made-from-the-body-two-sided-window-seals-a-one-command-rebuild)
+- 2026-11-27 — [Police Durango light kit, and a workspace setting for Arch screenshots](docs/changelog/2026-11.md#2026-11-27--police-durango-light-kit-and-a-workspace-setting-for-arch-screenshots)
+- 2026-11-27 — [Car build kit: a `car-repair` skill](docs/changelog/2026-11.md#2026-11-27--car-build-kit-a-car-repair-skill)
+- 2026-11-27 — [Police Durango: dashboard and steering wheel no longer drawn as solid metal](docs/changelog/2026-11.md#2026-11-27--police-durango-dashboard-and-steering-wheel-no-longer-drawn-as-solid-metal)
+- 2026-11-27 — [Police Durango cockpit: the shell's hidden interior removed, the owner's steering wheel fitted](docs/changelog/2026-11.md#2026-11-27--police-durango-cockpit-the-shells-hidden-interior-removed-the-owners-steering-wheel-fitted)
+- 2026-11-27 — [Durango SRT Hellcat: its own physics profile and dial calibration; new dashboard and a larger wheel](docs/changelog/2026-11.md#2026-11-27--durango-srt-hellcat-its-own-physics-profile-and-dial-calibration-new-dashboard-and-a-larger-wheel)
+- 2026-11-27 — [Drive log into SQLite; Durango steering wheel matched to reference photos](docs/changelog/2026-11.md#2026-11-27--drive-log-into-sqlite-durango-steering-wheel-matched-to-reference-photos)
+- 2026-11-28 — [Claude Code cloud sessions: shared .claude tracked, caveman/ponytail/grilling plugins enabled](docs/changelog/2026-11.md#2026-11-28--claude-code-cloud-sessions-shared-claude-tracked-cavemanponytailgrilling-plugins-enabled)
+- 2026-11-28 — [Mapped the Meshy concept shots onto the Vulkan passes that can reach them](docs/changelog/2026-11.md#2026-11-28--mapped-the-meshy-concept-shots-onto-the-vulkan-passes-that-can-reach-them)
+- 2026-11-28 — [Split open work into the owner's workbook and Claude's queue; ticked stale boxes](docs/changelog/2026-11.md#2026-11-28--split-open-work-into-the-owners-workbook-and-claudes-queue-ticked-stale-boxes)
 
 ### 2026-10 (21 entries)
 

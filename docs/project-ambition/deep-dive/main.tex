@@ -1,0 +1,1160 @@
+\documentclass[11pt]{article}
+
+% ---------- Page & fonts ----------
+% NOTE: do NOT add \usepackage{lmodern} or \usepackage{microtype} in this
+% environment -- lmodern.sty is frequently missing, and microtype's font
+% expansion fails against the default (non-scalable, METAFONT-built) CM
+% fonts with a fatal "auto expansion is only possible with scalable fonts"
+% error. Plain Computer Modern renders fine and looks appropriately
+% "textbook". See references/pitfalls.md before changing this.
+\usepackage[margin=1in]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{setspace}
+\onehalfspacing
+
+% ---------- Math ----------
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{bm}
+
+% ---------- Graphics / diagrams ----------
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,fit,shapes.multipart,matrix,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}   % required for \toprule/\midrule/\bottomrule
+
+% ---------- Code listings ----------
+\usepackage{listings}
+\usepackage{xcolor}
+\definecolor{codebg}{RGB}{247,247,250}
+\definecolor{codekw}{RGB}{0,70,150}
+\definecolor{codestr}{RGB}{140,20,20}
+\definecolor{codecm}{RGB}{100,100,100}
+\lstdefinestyle{cstyle}{
+    language=C++,
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\footnotesize,
+    columns=fullflexible,
+    keepspaces=true,
+    keywordstyle=\color{codekw}\bfseries,
+    stringstyle=\color{codestr},
+    commentstyle=\color{codecm}\itshape,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    numbersep=8pt,
+    frame=single,
+    rulecolor=\color{gray!40},
+    breaklines=true,
+    showstringspaces=false,
+    tabsize=2,
+    xleftmargin=1.2em,
+    framexleftmargin=1.2em
+}
+\lstset{style=cstyle}
+% For other languages, redefine `language=` per-listing (Python, Java, C++,
+% etc. are all built into the listings package without extra setup).
+
+% ---------- Boxes for pedagogy ----------
+\usepackage[most]{tcolorbox}
+\newtcolorbox{layman}{
+    colback=yellow!8, colframe=yellow!55!black,
+    title={Plain-Language Analogy}, fonttitle=\bfseries,
+    boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+\newtcolorbox{rigor}{
+    colback=blue!4, colframe=blue!45!black,
+    title={Formal Treatment}, fonttitle=\bfseries,
+    boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+\newtcolorbox{remark}{
+    colback=gray!6, colframe=gray!55!black,
+    title={Remark}, fonttitle=\bfseries,
+    boxrule=0.6pt, arc=2pt, left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+
+% ---------- Hyperlinks & references ----------
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{cleveref}
+\newcommand{\guess}{\textsc{guess}}
+\newcommand{\fact}{\textsc{fact}}
+\newcommand{\reported}{\textsc{reported}}
+\newcommand{\dd}{\mathrm{d}}
+
+% ---------- Headers ----------
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\itshape Swish Project Ambition}
+\fancyhead[R]{\small\itshape \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\title{\vspace{-1.5cm}\textbf{Project Ambition}\\[4pt]
+\large Traffic, Police, Chases, Rain and the Frame Budget:\\ how the best driving games probably work, and how Swish could do it}
+\author{Swish project notes. Largely AI-generated (Claude); owner review pending}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent These notes study five things that make the best driving games feel alive, and turn each into
+mathematics that the Swish driving simulator could build: ambient traffic in the style of \emph{Grand Theft
+Auto}; police who hunt on what they know, as in \emph{Grand Theft Auto VI}; the cinematic chase look of
+\emph{Need for Speed: Hot Pursuit}; rain that behaves like water, as in \emph{Project CARS 2}; and the frame
+budget that lets a dense world run at 30 frames per second. A sixth chapter reads the reviews. No studio has
+published the code for any of these systems, so every mechanism here is a reconstruction. Each claim is
+labelled \fact{} (a primary or checked source says it), \reported{} (press or an interview) or \guess{} (the
+author's reasoning). What is rigorous is the mathematics of the reconstruction: the equilibrium of the
+car-following model, a necessary and sufficient condition for a slower pursuer to intercept, the optics of
+apparent speed, the steady water film on a draining road, and the arithmetic of a frame. Every number quoted
+was computed by a script, and the two code listings in the police chapter were compiled and run. Nothing
+described here is built in Swish yet.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introduction}
+
+\subsection{What these notes are for}
+
+Swish is a real-time driving simulator: one car, a thirty-mile expressway built from real elevation data,
+rain, wet roads, and a sky that changes with the time of day. It has no traffic, no police and no replay
+director. The owner's ambition is to add them at the standard of the games that do them best.
+
+Those games do not publish how they work. What exists is a patent, a few developers' remarks, frame-by-frame
+analyses by outsiders, and a public literature on the underlying mathematics: car-following theory, pursuit
+geometry, camera optics, open-channel flow. These notes join the two. For each topic they state what is known,
+build the simplest model that reproduces it, prove what can be proved about that model, and say what it would
+cost Swish to build.
+
+\begin{layman}
+A magician's trick and an engineer's bridge are both impressive, but for different reasons. Much of what
+follows is the discovery that a game's ``living city'' is a trick (cars exist only where you look) resting on
+a small bridge (a formula that keeps cars from hitting each other). The notes explain the trick and prove the
+bridge.
+\end{layman}
+
+\subsection{How to read the labels}
+
+\begin{definition}[Evidence labels]
+A statement is marked \fact{} if a primary source or a source opened and checked for these notes says it;
+\reported{} if it comes from press, a guide or an interview at second hand; and \guess{} if it is the author's
+reasoning about how a system probably works. A statement with no label inside a section headed ``model'' is
+part of the model and inherits the label \guess{}.
+\end{definition}
+
+\subsection{Notation}
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Symbol & Meaning \\
+\midrule
+$v$, $v_0$ & speed and desired speed of a car (m/s) \\
+$s$, $s_0$ & gap to the car ahead and its minimum (m) \\
+$T$ & desired time headway (s) \\
+$a$, $b$ & comfortable acceleration and braking (m/s$^2$) \\
+$\mathbf p,\mathbf v$ & position and velocity of the player \\
+$\mathbf c$, $w$ & position and speed of a pursuer \\
+$f$ & focal length of the camera in pixels \\
+$h$ & depth of water on the road (mm unless stated) \\
+$R$ & rain rate \\
+$S$ & slope of the road surface \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Speeds are quoted in metres per second with miles per hour where it helps: $1$ m/s $= 2.237$ mph.
+
+\section{Traffic that feels alive}
+
+\subsection{The spawn bubble}
+
+A city of a hundred thousand cars cannot be simulated. No game tries. Cars are created just outside what the
+player can see and destroyed when they are far enough away.
+
+\begin{layman}
+A theatre does not build the whole street. It builds the part the audience faces, and stagehands move scenery
+on and off in the wings. Turn your head and the stagehands behind you have already cleared the stage.
+\end{layman}
+
+Obbe Vermeij, who wrote this code for \emph{GTA III}, \emph{Vice City} and \emph{San Andreas}, has given the
+numbers \cite{vermeij}: cars were created 70\,m ahead where the player looked and 15\,m away where the player
+did not, and removed at 90\,m and 25\,m respectively (\fact, read through press). \Cref{fig:bubble} draws it.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.62\textwidth]{diagrams/bubble.pdf}
+\caption{The spawn bubble of the early \emph{Grand Theft Auto} games, to scale. Green: where cars are created.
+Red, dashed: where they are removed. The removal radius is larger than the creation radius.}
+\label{fig:bubble}
+\end{figure}
+
+\begin{definition}[Spawn bubble]
+Let $d$ be the distance from the player to a road node and let the node be \emph{in view} if it lies inside
+the camera's cone. A spawn bubble is a pair of creation radii $(r_s^{\mathrm{in}}, r_s^{\mathrm{out}})$ and a
+pair of removal radii $(r_d^{\mathrm{in}}, r_d^{\mathrm{out}})$ with $r_d > r_s$ in each case. A car is created
+on a node with $d$ just beyond the creation radius, and removed when $d$ exceeds the removal radius.
+\end{definition}
+
+\begin{proposition}[No flicker]\label{prop:flicker}
+If $r_d > r_s$ and a car's distance changes by at most $\Delta$ per update with $\Delta < r_d - r_s$, then a
+car created at the creation radius is not removed on the next update.
+\end{proposition}
+\begin{proof}
+A car is created at distance $d_0 \le r_s + \varepsilon$ for a thin creation ring of width $\varepsilon$. After
+one update $d_1 \le d_0 + \Delta < r_s + \varepsilon + (r_d - r_s) = r_d + \varepsilon$. Choosing the ring so that
+$\varepsilon \le r_d - r_s - \Delta$ gives $d_1 < r_d$. With equal radii, a car on the boundary would be created
+and removed on alternate updates.
+\end{proof}
+
+The early games used fixed radii. A faster player needs larger ones.
+
+\begin{proposition}[Creation radius and closing speed]\label{prop:closing}
+If the player closes on a car at relative speed $\Delta v$ and a created car must be on screen for at least
+$t_{\min}$ seconds before the player reaches it, the creation radius must satisfy
+$r_s \ge \Delta v\, t_{\min}$.
+\end{proposition}
+\begin{proof}
+The time to reach a car created at distance $r_s$ is $r_s/\Delta v$; require it to be at least $t_{\min}$.
+\end{proof}
+
+\begin{example}
+At $45$ m/s (100 mph) past traffic at $29$ m/s, $\Delta v = 16$ m/s and a car $400$\,m ahead is reached in
+$25$\,s. An oncoming car closes at $74$ m/s and is reached in $5.4$\,s. Oncoming traffic therefore needs the
+longest creation radius.
+\end{example}
+
+\subsection{How many cars: density along the road}
+
+The Take-Two patent by Hynd and Parr \cite{patent} counts cars along the road network, not inside a circle, so
+that an overpass does not consume the budget of the road beneath it (\fact). The control rule is then local
+to a road link of length $L$ with $n$ lanes: create cars while the count is below
+$N^* = \rho^* L\, n$ for a target density $\rho^*$.
+
+What is a realistic $\rho^*$? The car-following model answers it.
+
+\begin{definition}[Intelligent Driver Model \cite{treiber2000}]
+A car with speed $v$, gap $s$ to its leader and closing speed $\Delta v$ accelerates at
+\begin{equation}\label{eq:idm}
+\dot v = a\left[1 - \left(\frac{v}{v_0}\right)^{\delta} - \left(\frac{s^*(v,\Delta v)}{s}\right)^{2}\right],
+\qquad
+s^*(v,\Delta v) = s_0 + vT + \frac{v\,\Delta v}{2\sqrt{ab}} .
+\end{equation}
+The standard exponent is $\delta = 4$.
+\end{definition}
+
+\begin{theorem}[Equilibrium gap]\label{thm:eq}
+In a platoon moving at a common steady speed $v < v_0$, every car keeps the gap
+\begin{equation}\label{eq:se}
+s_e(v) = \frac{s_0 + vT}{\sqrt{1 - (v/v_0)^{\delta}}} ,
+\end{equation}
+and the density per lane is $\rho(v) = 1/(s_e(v) + \ell)$ for cars of length $\ell$.
+\end{theorem}
+\begin{proof}
+Steady and common speed means $\dot v = 0$ and $\Delta v = 0$, so $s^* = s_0 + vT$. Setting the bracket in
+\eqref{eq:idm} to zero gives $(s^*/s)^2 = 1 - (v/v_0)^\delta$, and solving for $s$ gives \eqref{eq:se}. Each
+car occupies its gap plus its own length, hence $\rho$.
+\end{proof}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\textwidth,height=6cm,xlabel={speed (mph)},ylabel={gap $s_e$ (m)},
+  axis y line*=left, xmin=10,xmax=68,ymin=0,ymax=140,grid=major,legend pos=north west]
+\addplot[blue,very thick,domain=10:68,samples=120]{(2+(x/2.237)*1.5)/sqrt(1-((x/2.237)/31.3)^4)};
+\end{axis}
+\begin{axis}[width=0.8\textwidth,height=6cm,axis y line*=right,axis x line=none,
+  xmin=10,xmax=68,ymin=0,ymax=70,ylabel={density (cars/km/lane)}]
+\addplot[red,very thick,dashed,domain=10:68,samples=120]{1000/((2+(x/2.237)*1.5)/sqrt(1-((x/2.237)/31.3)^4)+4.5)};
+\end{axis}
+\end{tikzpicture}
+\caption{\Cref{thm:eq} with $v_0 = 31.3$ m/s (70 mph), $T = 1.5$\,s, $s_0 = 2$\,m, $\ell = 4.5$\,m. Solid: the
+gap drivers settle at. Dashed: the resulting density. The gap diverges as $v \to v_0$: nobody quite reaches
+their desired speed in a platoon.}
+\label{fig:eq}
+\end{figure}
+
+\begin{example}\label{ex:bubblecount}
+\Cref{eq:se} gives $22.5$\,m at 30 mph, $62.2$\,m at 60 mph and $89.9$\,m at 65 mph: densities of $37$, $15$
+and $10.6$ cars per kilometre per lane. A bubble $400$\,m ahead and $150$\,m behind on six lanes therefore holds
+about $33$ cars in free flow ($10$/km/lane), $83$ when busy ($25$) and $149$ in a jam ($45$).
+\end{example}
+
+\begin{remark}
+Example~\ref{ex:bubblecount} is the whole budget for ``traffic to the horizon'' that actually drives. Digital Foundry
+reports traffic and street lamps to the horizon in \emph{GTA VI} \cite{dfgta6} (\reported). Simulating $149$
+cars per $550$\,m for kilometres is implausible on a console CPU; \cref{sec:tiers} proposes what is drawn
+instead.
+\end{remark}
+
+\subsection{How a car decides}
+
+An analysis of the game files of \emph{GTA V} \cite{malcolm} reports that ambient drivers steer toward the
+next path node, that the files do not say when to change lane so the engine chooses at random, and that a car
+knocked off its node swerves to return to it, across oncoming lanes if need be (\reported). Steering at a
+point ahead is \emph{pure pursuit} \cite{coulter}.
+
+\begin{proposition}[Pure pursuit steering]
+For a car with wheelbase $W$ aiming at a point at distance $\ell$ and bearing $\alpha$ from its heading, the
+steering angle that drives the rear axle along a circular arc through the point is
+$\delta = \arctan\!\left(2W\sin\alpha/\ell\right)$.
+\end{proposition}
+\begin{proof}[Proof sketch]
+The arc through the rear axle and the target, tangent to the heading, has radius $r$ with
+$\ell = 2r\sin\alpha$ (chord subtending angle $2\alpha$). A bicycle model turns on radius $r = W/\tan\delta$.
+Eliminating $r$ gives the result. Full derivation in \cite{coulter}.
+\end{proof}
+
+The formula explains the famous swerve: a sideways shove changes $\alpha$ abruptly and $\delta$ follows
+at once. The lane change is the other weakness. The published alternative is MOBIL.
+
+\begin{definition}[MOBIL lane change \cite{kesting2007}]
+Let tildes denote accelerations after a prospective change, subscript $c$ the changing car, $n$ the new
+follower and $o$ the old follower, all computed by \eqref{eq:idm}. Change lane only if
+\begin{align}
+\tilde a_n &\ge -b_{\mathrm{safe}} && \text{(safety)}, \label{eq:safe}\\
+(\tilde a_c - a_c) + p\,\big[(\tilde a_n - a_n) + (\tilde a_o - a_o)\big] &> \Delta a_{\mathrm{th}} && \text{(incentive)},
+\end{align}
+where $p \in [0,1]$ is the politeness factor.
+\end{definition}
+
+\begin{proposition}[Safety by construction]
+A lane change accepted by MOBIL never requires the new follower to brake harder than $b_{\mathrm{safe}}$ at
+the instant of the change.
+\end{proposition}
+\begin{proof}
+It is the first condition, \eqref{eq:safe}. A random lane change has no such guard, which is the reported
+behaviour of \emph{GTA V}.
+\end{proof}
+
+\begin{lstlisting}[caption={A reconstruction of the two drivers. Lines 2--5: the reported \emph{GTA V}
+behaviour. Lines 8--12: IDM and MOBIL. Illustrative, not compiled.}]
+// GTA V style (reported): chase the dot, random lanes
+steer = pure_pursuit(car, path[next].pos, lookahead);
+speed = node_speed_limit;
+if (rand01() < lane_chance * dt)
+    lane = neighbour_lane();          // no safety check
+
+// IDM + MOBIL: safe by construction
+accel = idm(v, gap, closing_speed, persona);
+if (new_follower_brakes_less_than(b_safe)
+    && my_gain + p * others_loss > threshold)
+    lane = better_lane();
+steer = clamp_rate(lane_follow(car, lane));
+\end{lstlisting}
+
+\begin{remark}
+The politeness factor $p$ is a personality dial. $p = 0$ is a driver who changes lane whenever it helps them
+and it is merely safe; $p = 1$ weighs others' losses equally. A ``New York'' driver population is a
+distribution of small $p$ and short $T$, not a separate behaviour.
+\end{remark}
+
+\subsection{Junctions}
+
+The same file analysis reports that junctions are controlled by attributes on junction nodes, not by the
+visible traffic-light props, and that every junction shares one cycle of $40$\,s red and $5$\,s green with no
+all-red interval (\reported). A clock on the node reproduces it: an approach with phase offset $\phi$ has
+green when $(t + \phi) \bmod T_c < T_g$. The green share is $5/45 = 11\%$, and with no clearance interval a
+car that enters at the end of green is still in the junction when the cross street is released.
+
+\subsection{Three tiers}\label{sec:tiers}
+
+\emph{Driver: San Francisco} documents two tiers: distant cars on rails, near cars with the player's physics
+\cite{driversf} (\fact). A third tier is needed to explain traffic at the horizon (\guess).
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\textwidth]{diagrams/tiers.pdf}
+\caption{Three tiers of traffic. The distances are proposals for Swish and a guess at \emph{GTA VI}.}
+\label{fig:tiers}
+\end{figure}
+
+\begin{center}
+\begin{tabular}{@{}llp{0.38\textwidth}p{0.24\textwidth}@{}}
+\toprule
+Tier & Distance & What it is & Cost per car \\
+\midrule
+Physical & 0--60\,m & rigid body, tyres, the player's physics & high \\
+Kinematic & 60--400\,m & a model sliding along its lane by \eqref{eq:idm} & about 100 operations per update \\
+Impostor & beyond 400\,m & a pair of light points moving at lane speed & a few bytes \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Routes on a coarse graph}
+
+The patent's main claim is route search on a coarse graph built from ``fork'' nodes, those with more than two
+links, which is then expanded back into road nodes \cite{patent} (\fact). For Swish the Long Island Expressway
+alone is about $4{,}800$ nodes at $10$\,m spacing but only about $120$ junction nodes. A search visits the
+$120$.
+
+\begin{remark}
+The press described this patent as a system for smarter drivers. Its claims are narrower: a coarse graph for
+route search, and per-vehicle tables of measured acceleration, braking and cornering speed. Its road tags
+include ``no wagons'' and ``river'', which suggests it was written for \emph{Red Dead Redemption 2}.
+\end{remark}
+
+\subsection{What Swish builds}
+
+Swish already has road positions (\texttt{NetPos}: road, distance, lateral offset, side). The existing plan
+(steps T1 to T5) stands. These notes add: two creation radii with hysteresis (Proposition~\ref{prop:flicker}) scaled by
+closing speed (Proposition~\ref{prop:closing}); density counted along the road with targets from \cref{thm:eq}; the
+impostor tier; and rule bits beside the IDM numbers. The first slice is twenty cars following only, with the
+bubble drawn as an overlay. It passes if a two-minute drive at 100 mph never shows a car appear or vanish.
+
+\section{Police that hunt on what they know}
+
+\subsection{From a switch to knowledge}
+
+In older \emph{Grand Theft Auto} games the wanted level was a switch: with stars showing, every officer knew
+the player's position; with none, they had forgotten. Rockstar's Rob Nelson has said of \emph{GTA VI} that
+``our dispatch is extremely specific in what it knows'' \cite{gtapolice} (\reported). Guides list six
+recognition icons under the stars: appearance, outfit, vehicle, weapon, partner and CCTV, each cleared by
+changing the thing it names \cite{gtaicons} (\reported). After a chase the area stays hot.
+
+\begin{layman}
+The old police were a searchlight that was either on you or off. The new police are a detective's notebook:
+``red car, blue jacket, seen on Fifth''. Cross out a line and that line of enquiry dies. The notebook also
+fades if nobody adds to it.
+\end{layman}
+
+\subsection{A model of knowledge}
+
+\begin{definition}[Leads and knowledge]
+A \emph{lead} $i \in \{1,\dots,6\}$ has a confidence $c_i(t) \in [0,1]$ and a weight $w_i \in [0,1]$. A report
+at time $t_0$ sets $c_i(t_0) = 1$. Unrefreshed, it decays with half-life $h_i$:
+$c_i(t) = c_i(t_0)\,2^{-(t-t_0)/h_i}$. The \emph{knowledge} is
+\begin{equation}\label{eq:K}
+K = 1 - \prod_{i}\,(1 - w_i c_i).
+\end{equation}
+\end{definition}
+
+\begin{proposition}[Properties of $K$]\label{prop:K}
+(i) $K \in [0,1]$. (ii) $K$ is non-decreasing in each $c_i$. (iii) $K = 0$ if and only if every $w_i c_i = 0$.
+(iv) A single lead with $w_i c_i = 1$ gives $K = 1$ whatever the others are.
+\end{proposition}
+\begin{proof}
+Each factor $1 - w_i c_i$ lies in $[0,1]$, so the product does and (i) follows. Raising $c_i$ lowers one
+factor and leaves the rest, so the product falls and $K$ rises: (ii). The product equals $1$ exactly when
+every factor is $1$: (iii). A zero factor makes the product zero: (iv).
+\end{proof}
+
+Property (iv) is the design intent: a face on camera sustains the hunt alone. Property (ii) says that changing
+clothes can only help.
+
+\begin{example}
+With $h = 120$\,s a lead falls below $5\%$ when $2^{-t/120} < 0.05$, that is $t > 120\log_2 20 = 519$\,s.
+Two leads at confidence $\tfrac12$ with unit weights give $K = 1 - \tfrac14 = 0.75$; removing one gives $0.5$.
+\end{example}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.78\textwidth,height=5.6cm,xlabel={seconds since the report},ylabel={confidence $c$},
+  xmin=0,xmax=600,ymin=0,ymax=1.05,grid=major]
+\addplot[orange!80!black,very thick,domain=0:600,samples=100]{2^(-x/120)};
+\addplot[red,dashed,domain=0:600]{0.05};
+\draw[red,dashed] (axis cs:519,0) -- (axis cs:519,0.05);
+\node[red,anchor=south east] at (axis cs:590,0.06) {5\%: dropped};
+\node[red,anchor=south] at (axis cs:519,0.10) {519\,s};
+\end{axis}
+\end{tikzpicture}
+\caption{Decay of one lead with a 120\,s half-life. Illustrative constants.}
+\end{figure}
+
+\begin{lstlisting}[caption={Dispatch knowledge. Compiled with \texttt{clang++ -std=c++20 -Wall -Wextra} and
+run: two leads after 120\,s give $K = 0.75$; after an outfit change, $0.50$; the remaining lead is at $0.050$
+after 519\,s.}]
+enum Lead { Appearance, Outfit, Vehicle, Weapon, Partner, Cctv, kLeads };
+struct Dispatch {
+    float c[kLeads] = {};                              // confidence per lead
+    void report(Lead l)         { c[l] = 1.0f; }       // witness, alarm, camera
+    void player_changed(Lead l) { c[l] = 0.0f; }       // new car, new clothes
+    void tick(float dt) { for (float& x : c) x *= std::exp2(-dt / kHalfLife); }
+    float knowledge() const {
+        float miss = 1;
+        for (int i = 0; i < kLeads; ++i) miss *= 1 - kWeight[i] * c[i];
+        return 1 - miss;
+    }
+};
+\end{lstlisting}
+
+\subsection{Being recognised}
+
+A guide reports a recognition meter that fills while an officer has the player in view \cite{gtapolice}
+(\reported).
+
+\begin{definition}[Recognition meter]
+With distance $d$ to the officer, light level $L \in [0,1]$, gain $k$, leak $\lambda$ and range $d_{\max}$,
+\begin{equation}\label{eq:R}
+\dot R = k\,K\,L\,\max\!\left(0,\,1 - \frac{d}{d_{\max}}\right) - \lambda ,
+\end{equation}
+clamped to $R \ge 0$. The player is recognised when $R \ge 1$.
+\end{definition}
+
+\begin{theorem}[Recognition range]\label{thm:range}
+A stationary player at distance $d$ is eventually recognised if and only if
+\begin{equation}
+d < d^* = d_{\max}\left(1 - \frac{\lambda}{k\,K\,L}\right),
+\end{equation}
+and then after time $1/\dot R$. If $kKL \le \lambda$, no distance suffices.
+\end{theorem}
+\begin{proof}
+$R$ grows without bound exactly when the right side of \eqref{eq:R} is positive. For $d < d_{\max}$ this is
+$kKL(1 - d/d_{\max}) > \lambda$, which rearranges to $d < d^*$; for $d \ge d_{\max}$ it is $-\lambda < 0$.
+If $kKL \le \lambda$ then $d^* \le 0$. When positive, the rate is constant, so $R$ reaches $1$ after $1/\dot R$.
+\end{proof}
+
+\begin{example}
+With $k = 0.5$, $\lambda = 0.1$, $d_{\max} = 80$\,m and $K = 1$: in daylight ($L = 1$) $d^* = 64$\,m, with
+recognition in $3.0$\,s at $10$\,m and $6.7$\,s at $40$\,m. At night or in rain ($L = 0.4$) $d^* = 40$\,m: an
+officer $40$\,m away never recognises the player.
+\end{example}
+
+\begin{remark}
+\Cref{thm:range} with $K = 0$ gives $d^* = -\infty$: an officer with no lead never recognises anyone. A
+hands-on review reports exactly that, police who ``drive right past'' a calm player \cite{gtapolice}. One
+formula covers distance, darkness, and ignorance.
+\end{remark}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.66\textwidth]{diagrams/police.pdf}
+\caption{States of a pursuit under the knowledge model (Mermaid). The guides disagree on what the star colours
+mean; this is the author's arrangement.}
+\end{figure}
+
+\subsection{Interception}
+
+A unit that steers at the player's current position must be faster than the player to catch it from behind. A
+unit that steers at where the player will be need not be.
+
+\begin{layman}
+A dog chasing a ball runs at the ball and curves. A fielder runs to where the ball will land. The fielder is
+slower than the ball and still catches it.
+\end{layman}
+
+\begin{definition}[Interception]
+The player is at $\mathbf p$ with constant velocity $\mathbf v$, speed $u = \lVert\mathbf v\rVert$. A pursuer at
+$\mathbf c$ can move in any direction at speed $w$. An \emph{interception time} is a $t > 0$ with
+$\lVert \mathbf p + \mathbf v t - \mathbf c\rVert = w t$.
+\end{definition}
+
+Squaring gives a quadratic. With $\mathbf r = \mathbf p - \mathbf c$,
+\begin{equation}\label{eq:quad}
+(u^2 - w^2)\,t^2 + 2\,(\mathbf r\cdot\mathbf v)\,t + \lVert\mathbf r\rVert^2 = 0 .
+\end{equation}
+
+\begin{theorem}[The slower pursuer]\label{thm:intercept}
+Let $w < u$ and let $\varphi$ be the angle at the player between its velocity and the direction to the
+pursuer. An interception time exists if and only if
+\begin{equation}\label{eq:cone}
+\varphi < 90^\circ \quad\text{and}\quad \sin\varphi \le \frac{w}{u} .
+\end{equation}
+The earliest is
+\begin{equation}\label{eq:tstar}
+t^* = \frac{\lVert\mathbf r\rVert\left(u\cos\varphi - \sqrt{w^2 - u^2\sin^2\varphi}\right)}{u^2 - w^2} .
+\end{equation}
+\end{theorem}
+\begin{proof}
+The direction from the player to the pursuer is $-\mathbf r/\lVert\mathbf r\rVert$, so
+$\mathbf r\cdot\mathbf v = -\lVert\mathbf r\rVert\,u\cos\varphi$. Write \eqref{eq:quad} as $At^2 + Bt + C = 0$
+with $A = u^2 - w^2 > 0$, $B = -2\lVert\mathbf r\rVert u\cos\varphi$, $C = \lVert\mathbf r\rVert^2 > 0$. The
+product of the roots is $C/A > 0$, so real roots share a sign, and their sum is $-B/A$. Positive roots
+therefore need $B < 0$, that is $\cos\varphi > 0$, and a non-negative discriminant:
+$4\lVert\mathbf r\rVert^2u^2\cos^2\varphi \ge 4(u^2 - w^2)\lVert\mathbf r\rVert^2$, which is
+$w^2 \ge u^2(1 - \cos^2\varphi) = u^2\sin^2\varphi$. Since $\varphi < 90^\circ$ makes $\sin\varphi \ge 0$, this
+is $\sin\varphi \le w/u$. The smaller root of the quadratic is \eqref{eq:tstar}.
+\end{proof}
+
+\Cref{eq:cone} says the pursuer must start inside a cone ahead of the player, of half-angle
+$\arcsin(w/u)$. This is the geometry behind sending units from ahead.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}[x=0.0135cm,y=0.0135cm]
+\fill[green!10] (0,0) -- (216,-420) -- (700,-420) -- (700,0) -- cycle;   % capture cone, half-angle asin(40/45)=62.7 deg
+\draw[gray,dashed,thick] (0,0) -- (700,0);
+\fill (0,0) circle (9); \node[above] at (-10,14) {player, $u = 45$ m/s};
+\draw[-{Stealth},very thick] (0,0) -- (395,0);
+\fill[blue] (600,-300) circle (9); \node[blue,below] at (600,-312) {pursuer, $w = 40$ m/s};
+\draw[-{Stealth},very thick,green!50!black] (600,-300) -- (408,-8);
+\draw[green!50!black,thick] (403,0) circle (14);
+\node[green!40!black,above right] at (420,10) {meet at 403\,m, $t^* = 9.0$\,s};
+\draw[red,thick,dashed] plot[smooth] file {diagrams/pursuit.dat};
+\node[red,left] at (300,-150) {pure pursuit: falls behind};
+\draw (90,0) arc (0:-26.57:90); \node at (125,-28) {$\varphi$};
+\node[green!40!black] at (560,-90) {capture cone};
+\end{tikzpicture}
+\caption{\Cref{thm:intercept} for a pursuer 600\,m ahead and 300\,m aside. Here $\varphi = 26.6^\circ$ and
+$\sin\varphi = 0.447 \le 40/45$. The dashed path is a simulation of the same pursuer aiming at the player's
+current position.}
+\label{fig:intercept}
+\end{figure}
+
+\begin{example}
+For the layout of \cref{fig:intercept}, \eqref{eq:tstar} gives $t^* = 9.0$\,s at $w = 40$ m/s, $7.8$\,s at
+$50$ and $10.7$\,s at $30$. A simulated pure-pursuit unit at $40$ or $30$ m/s never arrives, and at $50$ m/s
+takes $13.3$\,s. A tail chase from $200$\,m at $50$ against $45$ m/s takes $40$\,s and two kilometres.
+\end{example}
+
+\begin{lstlisting}[caption={The earliest interception time. Compiled and run; output $9.0$, $7.8$, $10.7$ for
+the three speeds of the example.}]
+std::optional<float> intercept_time(Vec2 p, Vec2 v, Vec2 c, float vc) {
+    Vec2 d = p - c;
+    float a = dot(v, v) - vc * vc, b = 2 * dot(d, v), k = dot(d, d);
+    if (std::abs(a) < 1e-6f) return b < 0 ? std::optional(-k / b) : std::nullopt;
+    float disc = b * b - 4 * a * k;
+    if (disc < 0) return std::nullopt;        // outside the cone
+    float r = std::sqrt(disc), t0 = (-b - r) / (2 * a), t1 = (-b + r) / (2 * a);
+    float t = std::min(t0 > 0 ? t0 : INFINITY, t1 > 0 ? t1 : INFINITY);
+    return std::isfinite(t) ? std::optional(t) : std::nullopt;
+}
+\end{lstlisting}
+
+\begin{remark}
+On a road network the straight line is replaced by distance along roads and the cone by ``reachable
+junctions ahead''. The conclusion survives: dispatch should place units on roads the player is about to
+reach.
+\end{remark}
+
+\subsection{Close work and tactics}
+
+Three chapters of \emph{Game AI Pro} supply the driving layer (\fact). An AI car must stay inside its tyres'
+grip, so it plans a line and a speed for the grip before steering \cite{racingarch}. Lateral position can be
+chosen with a one-dimensional ``heat line'' across the road: every nearby car adds heat and the AI moves to
+the coolest cell \cite{heatvision}. A box-in is then four slots around the player, each written as a cool spot
+by its unit, with traffic written as hot. Tactics can be chosen by scoring each with response curves and
+taking the best \cite{utility}.
+
+Two distances gate the tactics. Braking the player from $45$ m/s at $3$ m/s$^2$ takes $15$\,s and
+$45^2/(2\cdot 3) = 338$\,m of clear road. A roadblock that needs $8$\,s to form needs a $360$\,m head start at
+$45$ m/s.
+
+\begin{remark}
+Melder's rubber-banding chapter \cite{rubberband} speeds up cars far behind the player and slows those far
+ahead, with a dead zone around the player where nothing changes. That dead zone is the honest version: pace is
+adjusted where it cannot be seen, and physics near the player is never altered.
+\end{remark}
+
+\subsection{What Swish builds}
+
+The plan's steps P1 to P3 stand. These notes add the interception solver on road distances with units created
+ahead (P1); the six-lead knowledge, the recognition meter fed by Swish's own light and rain values, and zone
+heat (P2); slots, a heat line and scored tactics with the two distance gates (P3). The first slice is one
+cruiser created $600$\,m ahead that drives to the predicted meeting point. It passes when a $40$ m/s cruiser
+reaches a $45$ m/s player.
+
+\section{Chases that look like \emph{Hot Pursuit}}
+
+\subsection{What is known}
+
+A frame-by-frame analysis of \emph{Need for Speed: Hot Pursuit} (2010) found a $720$p image with $2\times$
+multisampling plus a custom anti-aliasing step, locked at 30 frames per second, with slowdown only in takedown
+and crash scenes that the player does not control; motion blur that ``helps in making the game feel a tad
+smoother than it is''; and cars lit by image-based lighting, the environment being rendered first and the cars
+shaded from it in a separate pass, so that moving cloud changes the light on the paint \cite{iqm} (\fact).
+Criterion's own account of the roadblock is that the player may call it in at will and that it ``has gaps in
+it'' \cite{psblog} (\reported).
+
+Four things carry the look, and none is geometric detail: a low wide camera, a film shutter, cars lit by a
+changing world, and a short non-interactive cutaway.
+
+\subsection{The optics of speed}
+
+\begin{layman}
+From a train window the fence beside the track is a blur and the hills hardly move. Sit lower and closer to
+the fence and it blurs more. Nothing about the train changed.
+\end{layman}
+
+\begin{definition}[Pinhole camera]
+A camera with focal length $f$ (pixels) maps a point at lateral offset $x$, height $y$ below the optical axis
+and depth $z$ to screen coordinates $(u, w) = (f x/z,\; f y/z)$. For an image $W$ pixels wide with horizontal
+field of view $\theta$, $f = (W/2)/\tan(\theta/2)$.
+\end{definition}
+
+\begin{theorem}[Optical flow of the roadside and the road]\label{thm:flow}
+For a camera moving forward at speed $v$, a stationary point at lateral offset $x$ and depth $z$ moves across
+the screen at $\dot u = f x v/z^2$, and a point on the road under a camera at height $h$ moves at
+$\dot w = f h v/z^2$. When the point is at the screen edge ($u = W/2$) and the road point at the bottom
+($w = H/2$),
+\begin{equation}\label{eq:edge}
+\dot u_{\mathrm{edge}} = \frac{(W/2)^2\,v}{f\,x}, \qquad \dot w_{\mathrm{bottom}} = \frac{(H/2)^2\,v}{f\,h} .
+\end{equation}
+\end{theorem}
+\begin{proof}
+The camera's motion makes $\dot z = -v$ with $x$ fixed, so $\dot u = \frac{\dd}{\dd t}(f x/z) = f x v/z^2$;
+likewise for $w$ with $y = h$. At the screen edge $f x/z = W/2$, so $z = 2 f x/W$, and substituting gives
+$\dot u = f x v\,W^2/(4 f^2 x^2) = (W/2)^2 v/(f x)$. The bottom case is identical with $H$ and $h$.
+\end{proof}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\textwidth,height=6cm,xlabel={depth of the roadside point $z$ (m)},
+  ylabel={screen speed (pixels/s)},ymode=log,xmin=5,xmax=60,grid=major,legend pos=north east]
+\addplot[blue,very thick,domain=5:60,samples=80]{914*4*80/(x^2)}; \addlegendentry{$70^\circ$ lens, $f = 914$}
+\addplot[red,very thick,dashed,domain=5:60,samples=80]{698*4*80/(x^2)}; \addlegendentry{$85^\circ$ lens, $f = 698$}
+\end{axis}
+\end{tikzpicture}
+\caption{\Cref{thm:flow} for a point $4$\,m aside at $v = 80$ m/s on a $1280$-wide image. At a fixed depth the
+wider lens gives a \emph{smaller} screen speed; the gain in \eqref{eq:edge} comes from the wider lens seeing
+nearer points at its edge.}
+\end{figure}
+
+\begin{example}
+For $W = 1280$: $f = 914$ at $70^\circ$ and $698$ at $85^\circ$, so by \eqref{eq:edge} the edge of the frame
+moves $914/698 - 1 = 31\%$ faster with the wider lens. Lowering the camera from $1.6$\,m to $0.6$\,m multiplies
+the road speed at the bottom of the frame by $1.6/0.6 = 2.67$, from $7{,}090$ to $18{,}906$ pixels per second
+at $80$ m/s.
+\end{example}
+
+\begin{remark}
+Both dials are camera settings. They cost nothing to render, which is why a low wide chase camera is the
+first thing to try.
+\end{remark}
+
+\subsection{The film shutter}
+
+\begin{definition}[Blur length]
+A shutter open for a fraction $s$ of the frame time $\Delta t$ smears a point moving at screen speed $\dot u$
+over $\ell = s\,\dot u\,\Delta t$ pixels. Film convention is $s = \tfrac12$.
+\end{definition}
+
+\begin{center}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Roadside post, $4$\,m aside & screen speed & blur at 30 fps & blur at 60 fps \\
+\midrule
+$10$\,m ahead & $2{,}925$ px/s & $48.7$ px & $24.4$ px \\
+$20$\,m ahead & $731$ px/s & $12.2$ px & $6.1$ px \\
+$30$\,m ahead & $325$ px/s & $5.4$ px & $2.7$ px \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The car is stationary relative to the camera and stays sharp; the near roadside streaks; the distance hardly
+moves. That contrast is the appearance of speed, and it is stronger at 30 frames per second than at 60 for the
+same shutter. McGuire et al.\ \cite{mcguire} give the standard real-time reconstruction filter that produces
+such blur from a velocity buffer, which Swish already renders.
+
+\subsection{The cutaway}
+
+Takedown scenes are not player-controlled \cite{iqm}. The mechanism below is a \guess: slow time, cut to a
+camera on the event, let an autopilot hold the player's car, cut back.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\textwidth]{diagrams/cutaway.pdf}
+\caption{The cutaway as a sequence (Mermaid). The safety check comes first.}
+\end{figure}
+
+\begin{proposition}[Hand-back distance]\label{prop:handback}
+If time is scaled by $\sigma$ for $T$ real seconds while the car holds speed $v$, the car travels
+$d = v\,\sigma\,T$ during the cutaway.
+\end{proposition}
+\begin{proof}
+Game time elapsed is $\sigma T$, and the car covers $v$ per unit of game time.
+\end{proof}
+
+\begin{example}
+At $80$ m/s a $2.0$\,s shot at $\sigma = 0.3$ moves the car $48$\,m; a $1.5$\,s shot at $0.25$ moves it $30$\,m.
+A cutaway is therefore safe only if the road is clear for $d$ plus a margin (one second of normal driving is
+$80$\,m) and no other car is closing.
+\end{example}
+
+\begin{lstlisting}[caption={A cutaway guarded by Proposition~\ref{prop:handback}. Illustrative, not compiled.}]
+bool can_cut_away(const Player& p, float real_seconds, float time_scale) {
+    float travel = p.speed * time_scale * real_seconds;     // 48 m at 80 m/s, 0.3x, 2 s
+    return road_clear_ahead(p, travel + 1.0f * p.speed)
+        && !any_car_closing(p) && seconds_since_last_cut() > 45.0f;
+}
+void begin_cut_away(Event e) {
+    time.scale_to(0.3f, 0.15f);            // ease, never a step
+    autopilot.hold_lane(player);
+    camera.cut_to(best_view_of(e.where));
+}
+\end{lstlisting}
+
+\begin{remark}
+\emph{Hot Pursuit} dropped the player-triggered slow motion of earlier games because in multiplayer one
+player would be in slow motion while the other was not \cite{kotakuhp} (\reported). A single-player simulator
+has no such constraint.
+\end{remark}
+
+\subsection{Cars lit by the world, and framing}
+
+Swish also lights its cars from irradiance and prefiltered environment cubes. What the trailer shows that
+Swish lacks is change: cloud shadow moving over paint. The cheapest reconstruction (\guess) scales the
+image-based terms by a cloud-shadow value $S$ at the car,
+$L_{\mathrm{car}} = \big(k_d E(\mathbf n) + k_s R(\mathbf r,\alpha)\big)(1 - c\,S(\mathbf p,t))$,
+one texture lookup per car and no cube re-render.
+
+To hold cars spread over a width $w$ in frame the camera stands back
+$D = w/\big(2\tan(\theta/2)\big)$: three cars across $14$\,m need $10.0$\,m at $70^\circ$ and $19.2$\,m at a
+$40^\circ$ long lens, which compresses them together. Christie and Olivier's course \cite{christie} is the
+reference for automatic framing and cutting, and Martel \cite{martelcam} for making a follow camera robust.
+
+\subsection{What Swish builds}
+
+A ``pursuit'' camera preset ($0.6$\,m, $70^\circ$ rising to $85^\circ$ with speed); the existing motion blur
+promoted from the debug build with $s = \tfrac12$; a scrolling cloud-shadow value on the image-based light;
+police light bars as emissive strips reflected by the wet road rather than as lights; and, once traffic
+exists, the cutaway with its safety check. The first slice is a debug toggle for the look, judged by the same
+midnight rain screenshot with it off and on.
+
+\section{Rain that behaves like water}
+
+\subsection{What is known}
+
+Slightly Mad Studios published no paper on the rain of \emph{Project CARS 2}. Its game director Andy Tudor
+said in interviews that rain is absorbed by the surface, that porous surfaces saturate later, and that water
+then flows ``down the track to its lowest point'' to make dynamic puddles \cite{tudor}; the launch post adds
+that drying depends on temperature and shade and that the racing line dries faster as cars drive it
+\cite{xboxwire} (\reported). iRacing describes its own rain as physically driven, and explains that a polished
+racing line is slicker in the wet because water has fewer valleys in the worn asphalt to hide in
+\cite{iracing} (\fact, the developer's own text).
+
+\begin{layman}
+Pour a jug of water on a sloping driveway. It does not spread evenly: it runs to the low corner and makes a
+puddle there, and the part your car drives over dries first. A game that paints the whole driveway shiny has
+missed all three.
+\end{layman}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.9\textwidth]{diagrams/water.pdf}
+\caption{Where the water in one road cell comes from and goes (Mermaid). The picture, the grip and the spray
+all read the same depth.}
+\end{figure}
+
+\subsection{The water balance}
+
+\begin{definition}[Water strip]
+Divide each lane into cells of length $\Delta x$ along the road. Cell $i$ holds a depth $h_i$ and lies at road
+height $z_i$. Its depth obeys
+\begin{equation}\label{eq:balance}
+\frac{\dd h}{\dd t} = R - I - E - q_{\mathrm{cross}} - q_{\mathrm{along}} - k\,n_{\mathrm{tyres}}\,h ,
+\end{equation}
+with rain $R$, infiltration $I$, evaporation $E$, run-off across the lane to the gutter, run-off along the
+road to the lower neighbour, and removal by tyres.
+\end{definition}
+
+\subsection{Run-off}
+
+\begin{definition}[Manning's formula for sheet flow \cite{chow}]
+A thin sheet of water of depth $h$ on a surface of slope $S$ and roughness $n$ moves at
+$v = h^{2/3} S^{1/2}/n$ (SI units; $n \approx 0.013$ for smooth asphalt).
+\end{definition}
+
+\begin{theorem}[Steady film on a draining lane]\label{thm:film}
+Under steady rain $R$ on an impermeable lane with cross-slope $S$, the film depth at distance $x$ from the
+crown is
+\begin{equation}\label{eq:film}
+h(x) = \left(\frac{n\,R\,x}{\sqrt S}\right)^{3/5} .
+\end{equation}
+\end{theorem}
+\begin{proof}
+In steady state the discharge per unit length of road through the section at $x$ equals the rain collected
+upslope of it: $q(x) = R\,x$. The discharge is also $q = v h = h^{5/3} S^{1/2}/n$ by Manning. Equating and
+solving for $h$ gives \eqref{eq:film}.
+\end{proof}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.8\textwidth,height=5.8cm,xlabel={rain rate (mm/h)},ylabel={film depth at the lane edge (mm)},
+  xmin=0,xmax=60,ymin=0,ymax=0.8,grid=major]
+\addplot[blue,very thick,domain=0.5:60,samples=80]{1000*(0.013*(x/3.6e6)*3.6/sqrt(0.02))^0.6};
+\addplot[only marks,mark=*,red] coordinates {(5,0.16) (25,0.41) (50,0.63)};
+\end{axis}
+\end{tikzpicture}
+\caption{\Cref{thm:film} for a $3.6$\,m lane with a $2\%$ cross-slope. Marked: light, heavy and violent rain.}
+\end{figure}
+
+\begin{remark}
+A well-drained road never becomes deep: $0.63$\,mm in violent rain. Depth comes from shape, where $S \to 0$.
+A dip fed by $200$\,m of two-lane road at $25$ mm/h receives $R A = 10$ litres per second. Because the tracks
+of \emph{Project CARS 2} follow the real ones, the developer could say that water pools ``at the exact same
+spots'' as in life \cite{xboxwire}; that is \cref{thm:film} failing at the real low points.
+\end{remark}
+
+\subsection{A strip model, run}
+
+\Cref{eq:balance} was discretised with explicit steps of $0.5$\,s on $120$ cells of $5$\,m: a road falling at
+$1\%$ into a dip and rising again, $25$ mm/h for ten minutes, the gutter blocked for $25$\,m at the bottom.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.85\textwidth,height=6.2cm,xlabel={distance along the road (m)},ylabel={water depth (mm)},
+  ymode=log,ymin=0.05,ymax=40,xmin=0,xmax=600,grid=major,legend pos=north east]
+\addplot[blue!40,thick] table[x=x,y=h60]{diagrams/strip.dat}; \addlegendentry{after 1 min}
+\addplot[blue!70,thick] table[x=x,y=h300]{diagrams/strip.dat}; \addlegendentry{after 5 min}
+\addplot[blue!60!black,very thick] table[x=x,y=h600]{diagrams/strip.dat}; \addlegendentry{after 10 min}
+\end{axis}
+\end{tikzpicture}
+\caption{The strip model. Away from the dip the film settles at $0.41$\,mm, the value of \cref{thm:film}. The
+dip at $300$\,m reaches $20.6$\,mm. The vertical axis is logarithmic.}
+\end{figure}
+
+\begin{lstlisting}[caption={One step of the strip model. The same update was run in Python to produce the
+figure. Illustrative C++, not compiled.}]
+auto sheet = [](float h_mm, float slope) {   // Manning, m/s
+    return std::pow(h_mm * 1e-3f, 2.0f / 3.0f) * std::sqrt(slope) / kManning;
+};
+for (int i = 1; i + 1 < n; ++i) {
+    Cell& c = cell[i];
+    c.h += (rain_mm_s - soak(c) - evaporation(c)) * dt;
+    c.h -= c.h * std::min(1.0f, sheet(c.h, kCrossfall) * dt / kLaneWidth);  // to the gutter
+    int lower = z[i + 1] < z[i - 1] ? i + 1 : i - 1;
+    float drop = (z[i] + c.h * 1e-3f) - (z[lower] + cell[lower].h * 1e-3f);
+    if (drop > 0) {
+        float moved = c.h * std::min(1.0f, sheet(c.h, drop / kCell) * dt / kCell);
+        c.h -= moved;  cell[lower].h += moved;   // downhill
+    }
+    c.h *= 1.0f - kPerTyre * tyres_this_step[i];   // the dry line
+}
+\end{lstlisting}
+
+\subsection{Drying, grip and spray}
+
+\begin{proposition}[The dry line]
+If each tyre pass removes a fraction $k$ of the film beneath it, the depth after $N$ passes is
+$h_N = h_0(1-k)^N$, and the film is cut to a tenth after $N = \lceil \ln 0.1/\ln(1-k)\rceil$ passes.
+\end{proposition}
+\begin{proof}
+Each pass multiplies the depth by $1-k$; solve $(1-k)^N \le 0.1$.
+\end{proof}
+
+For $k = 0.05, 0.10, 0.20$ that is $45$, $22$ and $11$ passes: a minute or two of traffic. Evaporation alone is
+far slower, of the order of $0.1$ to $1$\,mm per hour (a rough range, not sourced), so the dry line is where
+cars drove.
+
+Grip can follow the iRacing account by filling the texture of depth $h_0$:
+$\mu(h) = \mu_{\mathrm{wet}} + (\mu_{\mathrm{dry}} - \mu_{\mathrm{wet}})e^{-h/h_0}$. With Swish's own
+$1.05$ and $0.60$ and $h_0 = 0.3$\,mm this gives $0.92$ at $0.1$\,mm and $0.62$ at $1$\,mm. Above a critical
+speed the tyre rides on the film. Horne and Dreher's NASA measurement \cite{horne} is
+$v_p \approx 10.35\sqrt{p}$ mph for an inflation pressure of $p$ psi: $62$ mph ($27.9$ m/s) at $250$ kPa, which
+is the $28$ m/s already in Swish's grip code.
+
+Spray is the water the tyre displaces: $\dot m = \rho\,w\,h\,v$, which is $9$ kg/s for a $0.3$\,m tyre at
+$30$ m/s through $1$\,mm. It should scale with the local depth and vanish on the dry line. The visual
+treatment of drops, streaks and wet surfaces is covered by Tatarchuk \cite{tatarchuk}, Garg and Nayar
+\cite{garg2006,garg2007}, Rousseau et al.\ \cite{rousseau} and Tariq \cite{tariq}, and by Swish's own rain
+guide.
+
+\subsection{What Swish builds}
+
+Swish has what the model needs: real road heights, a rain rate, and grip that reads wetness. The proposal is a
+water strip in road coordinates, about $58{,}000$ cells for the whole corridor with $2{,}400$ updated near the
+player. Two of the owner's hand-built workbook tasks (height-field puddles and weather over time) come first,
+and these notes give no solution to them.
+
+\section{The frame budget}
+
+\subsection{What is known}
+
+Press summaries of Digital Foundry's review of \emph{GTA VI} report a 30 frames per second target on every
+console with no 60 mode, an internal resolution near $1440$p, ray-traced global illumination and reflections,
+level-of-detail transitions that are ``virtually imperceptible'', and the judgement that the world is tuned to
+fill the CPU and GPU at 30 \cite{dfgta6} (\reported; the review itself was not opened for these notes). For
+\emph{GTA V}, Courr\`eges' frame study documents a deferred renderer, an environment cube map re-rendered every
+frame from low-detail scenery at about 30 draw calls per face, four shadow cascades, and a dither pattern to
+fade between detail levels \cite{courreges} (\fact).
+
+\begin{layman}
+A frame is a suitcase with a fixed size. At 30 frames per second it holds 33 milliseconds of work. You do not
+get a bigger suitcase by packing faster; you choose what goes in.
+\end{layman}
+
+\subsection{Time}
+
+The frame time at $F$ frames per second is $t = 1000/F$ ms: $33.3$, $25.0$ and $16.7$ ms at $30$, $40$ and
+$60$. Raising $30$ to $40$ removes a quarter of the time. Work that happens once per frame regardless of
+resolution (moving cars and people, animation, deciding what is visible) must fit in what remains, which is
+the reported reason no $60$ mode exists.
+
+\subsection{Pixels}
+
+\begin{definition}[Pixel rate]
+The pixel rate of a renderer is the number of pixels shaded per frame times the frames per second.
+\end{definition}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[xbar,width=0.82\textwidth,height=5.6cm,xlabel={million pixels shaded per second},
+  symbolic y coords={Swish native,Swish 1.5,Swish 2.0,GTA VI PS5},ytick=data,xmin=0,xmax=1700,
+  nodes near coords,nodes near coords align={horizontal},bar width=11pt,grid=major]
+\addplot[fill=blue!45] coordinates {(360,Swish native) (810,Swish 1.5) (1440,Swish 2.0) (111,GTA VI PS5)};
+\end{axis}
+\end{tikzpicture}
+\caption{Pixel rates. \emph{GTA VI}: $3.69$ M pixels at 30. Swish: about $24$ M pixels at its default $2.0$
+supersampling on a maximised Retina window, capped at 60. Swish figures are arithmetic from settings; Swish
+has not been profiled.}
+\end{figure}
+
+Swish's default asks for $1440/111 \approx 13$ times the pixel rate of \emph{GTA VI} on a PlayStation 5, and
+$3.3$ times at native resolution. This compares pixel counts only: \emph{GTA VI} does far more work per pixel.
+It does identify the first dial. A $1440$p image is $44\%$ of a $4$K one, so rendering low and reconstructing
+roughly halves the pixel work.
+
+\subsection{Detail}
+
+\begin{theorem}[Swap distance]\label{thm:lod}
+Let a simplified model differ from the full one by at most $e$ metres. Viewed from distance $d$ by a camera of
+focal length $f$ pixels, the difference projects to at most $e f/d$ pixels. The simplified model is therefore
+indistinguishable to within one pixel when $d \ge e f$.
+\end{theorem}
+\begin{proof}
+By the pinhole model a displacement $e$ perpendicular to the view direction at depth $d$ projects to
+$f e/d$ pixels, and any other displacement of length $e$ projects to no more. Require $f e/d \le 1$.
+\end{proof}
+
+For a $2560$-wide image and a $70^\circ$ lens $f = 1{,}828$, so errors of $1$, $5$ and $25$\,cm may be
+introduced beyond $18$, $91$ and $457$\,m. ``Imperceptible transitions'' is this inequality satisfied at every
+swap, with a dithered fade to hide the instant. Nanite \cite{nanite} applies the same error bound to clusters
+of triangles on the GPU; that implementation is unavailable on Swish's platform, but the bound is not.
+
+\begin{lstlisting}[caption={Choosing a detail level by \cref{thm:lod}. Illustrative, not compiled.}]
+int pick_lod(const Mesh& m, float distance, float focal_px) {
+    for (int lod = m.lod_count - 1; lod > 0; --lod)             // coarsest first
+        if (m.error_m[lod] * focal_px / distance < 1.0f) return lod;
+    return 0;                                                    // full detail
+}
+\end{lstlisting}
+
+\subsection{Loading and thinking}
+
+A player who sees $R$ metres and moves at $v$ uncovers ground at $2Rv$ square metres per second: $60{,}000$ at
+$R = 500$\,m and $v = 60$ m/s. At one megabyte per $100$\,m square that is $6$ MB/s, far below what a console
+drive reads, so the constraint is unpacking and a head start: a piece that takes $2$\,s to prepare must be
+requested $160$\,m early at $80$ m/s. The 4A Engine talk \cite{fourA} describes budgeting such resources
+explicitly.
+
+\begin{proposition}[Time-slicing]
+If $N_{\mathrm{near}}$ agents are updated every frame and $N_{\mathrm{far}}$ agents once every $k$ frames in
+rotation, the cost per frame is $N_{\mathrm{near}} + N_{\mathrm{far}}/k$ updates, and each far agent sees a
+time step of $k\,\Delta t$.
+\end{proposition}
+\begin{proof}
+A rotation of period $k$ visits a fraction $1/k$ of the far agents each frame.
+\end{proof}
+
+With $150$ cars, $30$ near and $120$ far at $k = 8$, the cost is $45$ updates per frame instead of $150$. The
+kinematic tier of \cref{sec:tiers} tolerates the longer step because \eqref{eq:idm} is smooth; the physical
+tier would not. Schneider's clouds \cite{schneider} apply the same idea across pixels to fit a $2$\,ms budget.
+
+\subsection{Pacing}
+
+On a $60$\,Hz display, 30 frames per second is correct when each frame is shown for two refreshes. Frames
+shown for one refresh and then three average the same rate and judder ($16.7$\,ms, then $50$\,ms). Swish had
+this fault from a sleep-based limiter on top of vertical sync and fixed it; any future 30 frames per second
+cinema mode must hold each frame for a whole number of refreshes.
+
+\subsection{What Swish builds}
+
+First, a measurement: milliseconds per pass, which is the owner's first workbook task and is not solved here.
+Then the render scale chosen by eye, the already-planned removal of work nobody sees, and a written budget
+table with a target per system before traffic is added.
+
+\section{What the reviews say, and synthesis}
+
+\subsection{Three receptions}
+
+\emph{GTA VI} holds $99$ on Metacritic \cite{variety}, and round-ups of its reviews repeat a short list of
+complaints: the 30 frames per second cap most of all, a slow opening, missions that feel ``on rails'', and
+fiddly controls (\reported). \emph{Hot Pursuit} scored $86$ to $89$, praised for ``pure over-the-top driving
+entertainment'' and faulted by one reviewer for lacking ``a reason to explore the open world'' \cite{wikihp}
+(\fact, as recorded there). \emph{Project CARS 2} scored $82$ to $84$, called ``about as good as real racing
+gets'' and marked down for bugs and ``a moment of AI madness''; its sequel removed tyre wear, fuel and pit
+stops, scored about $70$ and sold $86\%$ less at launch \cite{wikipc} (\fact, as recorded there).
+
+\subsection{Lessons}
+
+\begin{center}
+\begin{tabular}{@{}p{0.34\textwidth}p{0.58\textwidth}@{}}
+\toprule
+Lesson & What Swish does \\
+\midrule
+A steady frame rate is reviewed & 60 by default; 30 with a film shutter only for cinema and photo modes \\
+One strong feeling beats breadth & the rainy night drive and the chase come first \\
+A world needs a reason to be driven & traffic to thread, a pursuit to escape, weather that passes \\
+Simulate what the player can feel & one water depth for picture, grip and spray \\
+Do not remove depth & drama as an option on top of honest physics \\
+Misbehaving AI spoils the rest & safe lane changes and a stuck-car watchdog in the first slice \\
+Visible catch-up is hated & pace far units only (\cref{thm:intercept} makes speed unnecessary) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{The pieces together}
+
+\begin{center}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Topic & Core result & First slice & Needs \\
+\midrule
+Traffic & \cref{thm:eq}: 33 cars fill a bubble & 20 cars, two radii, overlay & nothing \\
+Police & \cref{thm:intercept}: the capture cone & one cruiser from ahead & traffic \\
+Chases & \cref{thm:flow}: low and wide & camera and blur toggle & nothing \\
+Rain & \cref{thm:film}: depth from shape & one-lane water strip & workbook task 14 \\
+Budget & \cref{thm:lod}: swap under a pixel & measured budget table & workbook task 01 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{remark}
+The introduction promised a trick and a bridge. Every chapter had both. The trick was always a way of not
+doing work: cars that exist only near the player, police who know only what was reported, a camera angle
+instead of geometry, puddles from the shape the road already has, detail removed where it is under a pixel.
+The bridge was always a small piece of mathematics that keeps the trick honest. That is the shape of the work
+ahead for Swish: few systems, each with one result it can be tested against.
+\end{remark}
+
+\begin{thebibliography}{99}
+\bibitem{treiber2000} M. Treiber, A. Hennecke and D. Helbing, ``Congested traffic states in empirical observations and microscopic simulations,'' \emph{Physical Review E} 62, 1805--1824, 2000. arXiv:cond-mat/0002177.
+\bibitem{kesting2007} A. Kesting, M. Treiber and D. Helbing, ``General lane-changing model MOBIL for car-following models,'' \emph{Transportation Research Record} 1999, 86--94, 2007.
+\bibitem{coulter} R. C. Coulter, ``Implementation of the pure pursuit path tracking algorithm,'' Carnegie Mellon University Robotics Institute, CMU-RI-TR-92-01, 1992.
+\bibitem{patent} D. Hynd and S. Parr (assignee Take-Two Interactive Software), ``System and method for virtual navigation in a gaming environment,'' US Patent 11,071,916 B2, 2021.
+\bibitem{driversf} C. Jenner and S. Ocio Barriales, ``Fast cars, big city: the AI of \emph{Driver San Francisco},'' in \emph{Game AI Pro 3}, ch. 17, CRC Press, 2017.
+\bibitem{reynolds} C. W. Reynolds, ``Steering behaviors for autonomous characters,'' Game Developers Conference, 1999.
+\bibitem{racingarch} S. Tomlinson and N. Melder, ``An architecture overview for AI in racing games,'' in \emph{Game AI Pro}, ch. 38, CRC Press, 2013.
+\bibitem{heatvision} N. Melder, ``The heat vision system for racing AI,'' in \emph{Game AI Pro}, ch. 41, CRC Press, 2013.
+\bibitem{rubberband} N. Melder, ``A rubber-banding system for gameplay and race management,'' in \emph{Game AI Pro}, ch. 42, CRC Press, 2013.
+\bibitem{utility} D. Graham, ``An introduction to utility theory,'' in \emph{Game AI Pro}, ch. 9, CRC Press, 2013.
+\bibitem{christie} M. Christie and P. Olivier, ``Camera control in computer graphics: models, techniques and applications,'' SIGGRAPH Asia course notes, 2009.
+\bibitem{martelcam} E. Martel, ``Tips and tricks for a robust third-person camera system,'' in \emph{Game AI Pro}, ch. 47, CRC Press, 2013.
+\bibitem{mcguire} M. McGuire, P. Hennessy, M. Bukowski and B. Osman, ``A reconstruction filter for plausible motion blur,'' ACM SIGGRAPH Symposium on Interactive 3D Graphics and Games, 2012.
+\bibitem{tatarchuk} N. Tatarchuk, ``Artist-directable real-time rain rendering in city environments,'' in \emph{Advanced Real-Time Rendering in 3D Graphics and Games}, SIGGRAPH course, ch. 3, 2006.
+\bibitem{garg2006} K. Garg and S. K. Nayar, ``Photorealistic rendering of rain streaks,'' \emph{ACM Transactions on Graphics} 25(3), 2006.
+\bibitem{garg2007} K. Garg and S. K. Nayar, ``Vision and rain,'' \emph{International Journal of Computer Vision} 75(1), 2007.
+\bibitem{rousseau} P. Rousseau, V. Jolivet and D. Ghazanfarpour, ``Realistic real-time rain rendering,'' Laboratoire MSI, Universit\'e de Limoges, 2006.
+\bibitem{tariq} S. Tariq, ``Rain,'' NVIDIA white paper, 2007.
+\bibitem{chow} V. T. Chow, \emph{Open-Channel Hydraulics}, McGraw-Hill, 1959.
+\bibitem{horne} W. B. Horne and R. C. Dreher, ``Phenomena of pneumatic tire hydroplaning,'' NASA Technical Note D-2056, 1963.
+\bibitem{nanite} B. Karis, R. Stubbe and G. Wihlidal, ``Nanite: a deep dive,'' in \emph{Advances in Real-Time Rendering in Games}, SIGGRAPH course, 2021.
+\bibitem{schneider} A. Schneider and N. Vos, ``The real-time volumetric cloudscapes of \emph{Horizon Zero Dawn},'' in \emph{Advances in Real-Time Rendering in Games}, SIGGRAPH course, 2015.
+\bibitem{fourA} O. Drazhevskyi, ``Resources management architecture in 4A Engine,'' Rendering Engine Architecture Conference, 2024.
+\bibitem{courreges} A. Courr\`eges, ``GTA V -- graphics study,'' 2015. \url{https://www.adriancourreges.com/blog/2015/11/02/gta-v-graphics-study/}
+\bibitem{iqm} ``Tech analysis: Need for Speed: Hot Pursuit,'' Image Quality Matters, 24 November 2010. \url{https://imagequalitymatters.blogspot.com/2010/11/tech-analysis-need-for-speed-hot.html}
+\bibitem{vermeij} C. Holmeier, reporting O. Vermeij, ``There are so many cars in GTA that Rockstar needs a trick to manage the traffic,'' MeinMMO, 28 October 2024.
+\bibitem{malcolm} J. Sanmart\'in, reporting the channel Obvious Malcolm+, ``Los coches de GTA V no chocan contigo a prop\'osito,'' Vida Extra, 20 October 2026.
+\bibitem{dfgta6} Press summaries of Digital Foundry's technical review of \emph{Grand Theft Auto VI}, 18 November 2026: Pure Xbox, VGTimes, Techtroduce, Sixth Star.
+\bibitem{gtapolice} Reviews and guides on the \emph{GTA VI} wanted system, November 2026: Newsweek, Impulse Gamer, games.gg, as collected in Swish's community research notes.
+\bibitem{gtaicons} ``GTA 6 icons explained'' and ``GTA 6 wanted level and heat guide,'' GTABase, 2026.
+\bibitem{psblog} ``Need for Speed: Hot Pursuit: social modes and EA answers your questions,'' PlayStation Blog, 29 September 2010.
+\bibitem{kotakuhp} ``Need for Speed Hot Pursuit eyes-on impressions,'' Kotaku, 2010.
+\bibitem{tudor} ``Project CARS 2 interview with Andy Tudor: LiveTrack 3.0,'' GamingBolt, 2017.
+\bibitem{xboxwire} ``Creating living tracks in Project CARS 2,'' Xbox Wire, 22 September 2017.
+\bibitem{iracing} ``iRacing development update: February 2024,'' iRacing.com, 2024.
+\bibitem{variety} ``\emph{GTA 6} reviews: highest-rated video game on Metacritic,'' Variety, November 2026.
+\bibitem{wikihp} ``Need for Speed: Hot Pursuit (2010 video game),'' Wikipedia, reception section, read 27 November 2026.
+\bibitem{wikipc} ``Project CARS 2'' and ``Project CARS 3,'' Wikipedia, reception sections, read 27 November 2026.
+\end{thebibliography}
+
+\end{document}

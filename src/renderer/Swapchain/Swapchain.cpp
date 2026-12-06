@@ -12,7 +12,13 @@
 
 namespace swish {
 
-void Swapchain::init(Device& device, VkSurfaceKHR surface, uint32_t width, uint32_t height) {
+void Swapchain::init(Device& device, VkSurfaceKHR surface, uint32_t width, uint32_t height) { // a pool of images the renders the scene
+    /**
+     * @brief 
+     * @def Pool : A pool is a collection of images that are used to render the scene.
+     * @def Image : An image is a 2D array of pixels.
+     * @def VMA : vk mem allocator, manages memory for the images.
+     */
     auto swapChainSupport = device.querySwapChainSupport(device.getPhysicalDevice(), surface);
     auto surfaceFormat    = chooseSwapSurfaceFormat(swapChainSupport.formats);
     auto presentMode      = chooseSwapPresentMode(swapChainSupport.presentModes);

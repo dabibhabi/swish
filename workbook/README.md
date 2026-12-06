@@ -8,6 +8,10 @@ This is a to-do list for one person working by hand. There are 29 tasks on one n
 because the project is called Swish for a reason. A renderer fix appears only just before the rain step that
 needs it.
 
+> [!important] Start with [00 Prereq](00-prereq/README.md)
+> Eight prerequisite pages (P1-P8) that walk the existing renderer before you change it: big picture, Vulkan objects,
+> the frame loop, the pass list, the G-buffer, lighting, memory, and a Renderer modularity review. Do them before task 01. Nothing below is urgent.
+
 > [!todo] Your first session (45 minutes, tick as you go)
 > - [ ] Read "Try it without AI first" below (2 minutes)
 > - [ ] Skim [INTERVIEWS.md](INTERVIEWS.md): what this work is for (5 minutes)
@@ -27,6 +31,7 @@ needs it.
 
 Click a box when that task's done-check passes. The table under "The path" has the details.
 
+- [ ] 00 [Prereq: understand the renderer first](00-prereq/README.md) (P1-P8)
 - [ ] 01 [GPU baseline](01-gpu-baseline/README.md)
   - [ ] 01a [Colored logs (abstract factory + log manager)](01a-patterns-colored-logs/README.md)
 - [ ] 02 [Validation build with sync checks](02-validation-build/README.md)
@@ -159,6 +164,38 @@ Legend: 🌧 rain · 🔧 tools · 🧱 frame correctness · 🔌 plumbing · �
 | 29 | [Traffic coupling](29-rain-traffic-coupling/README.md) | 🌧 RN12 | a plume behind every car | 3-5 |
 
 Tasks 28 and 29 wait for things outside this workbook: an audio library, and NPC traffic.
+
+### Planned: 30-46 (added 2026-11-28, pages not written yet)
+
+Owner hand-work found in the 2026-11-28 triage of `tasks/todo.md`. Until a page exists, the spec is the linked
+source. Claude writes a full page from [TEMPLATE.md](TEMPLATE.md) when asked; Claude builds only the plumbing
+around these (listed in [tasks/claude-todo.md](../tasks/claude-todo.md)).
+
+Legend adds: 🚗 vehicle dynamics · 🚦 AI math · ⚡ performance
+
+| # | Task | Kind | Spec today |
+|---|---|---|---|
+| 30 | Rigid-body chassis fixes: slope normal force, double roll, grades and banking, zero mass, handoff spike, aligning-torque sign | 🚗 | audit VP-04, 05, 18, 21, 22, 24 ([vehicle-physics README](../docs/audit/vehicle-physics-and-assets/README.md)) |
+| 31 | A real slip ratio per wheel (drives smoke and skid marks) | 🚗 | todo L30, L457; `SlipVisuals.h` is a stated proxy |
+| 32 | Road bumps into the suspension | 🚗 | todo B5b |
+| 33 | Per-wheel slip angle, load sensitivity, hydroplaning per side | 🚗 | todo "Open items by area" |
+| 34 | Kinematic to 6-DOF hand-off state matching; car-vs-barrier and car-vs-car impulses | 🚗 | todo T3, `docs/nice-to-have/README.md` |
+| 35 | IDM car-following for NPCs, with tests | 🚦 | todo T1, `docs/research/traffic-ai/` |
+| 36 | MOBIL lane change and its safety check | 🚦 | todo T1-T2 |
+| 37 | Police pursuit steering and intercept prediction; roadblock placement rule | 🚦 | todo P1-P3, concepts 08, 09, 11 |
+| 38 | NPC data layout: per-lane sorted arrays, neighbour lookup cost | ⚡ | todo A0 |
+| 39 | Replay pose ring buffer: memory layout and interpolation | ⚡ | todo RP2, concept 10 |
+| 40 | GPU work cuts: shadows off with the sun, per-cascade cull, sky-view LUT, half-res SSR, god-rays gate, separable AO blur, drop the SSR/god-rays HDR round trip | ⚡ | todo P4-P9, typed C++ B4 |
+| 41 | CPU frame cost: skip redundant descriptor binds, skip ImGui, a real instanced draw path | ⚡ | todo P10, FV-24 |
+| 42 | Spot-light shadow atlas, clustered light culling | ⚡ | todo L7.1, C6 (extends 06) |
+| 43 | Promote the SSR "replace" to release, with an intended golden update | 🔌 | `shaders/ssr.frag:142`, FV-34 |
+| 44 | Temporal upsampling (pairs with the SSAA vs TAA choice) | ⚡ | todo G3, P1 |
+| 45 | Frame pacing: fence vs acquire latency (a stage of 08) | 🧱 | todo E2 |
+| 46 | Typed renderer: `PushBlock<T, Stages>`, TAA history FSM, IBL `SkySource` | 🧩 | typed C++ Ch19, Ch22 |
+
+Budget extensions of task 01 (not separate tasks): a per-effect GPU budget, per-shadow cost, old vs new bloom,
+splash GPU time. Typed C++ M3 chapters map onto existing tasks: Ch16/Ch24 = 25, Ch17 = 11, Ch18 = 12 + 20,
+Ch20 = 08, Ch21 = 26, Ch23 = 20.
 
 ```mermaid
 graph LR

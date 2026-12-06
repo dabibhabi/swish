@@ -1,0 +1,614 @@
+<title>Project Ambition</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Overpass:wght@600;800&family=Public+Sans:wght@400;600&display=swap');
+:root{
+  --bg:#d9dde0;--panel:#e8ebed;--ink:#12181e;--ink-2:#404c57;--rule:#a7b0b8;
+  --sign:#0b6e4f;--sign-hi:#085238;--sign-ink:#ffffff;--sign-edge:#ffffff;
+  --ui:#0b6e4f;--link:#0a5a8a;--focus:#0057b8;--streak:rgba(40,60,80,.05);
+  --amber:#7a4600;--sodium:#b34700;--lane-w:#f6f8f9;--lane-y:#c99700;
+  --lcd-bg:#10161c;--lcd-ink:#ffb000;--lcd-dim:#a9b7c4;--lcd-line:#2b3845;
+  --warn-bg:#ffd23f;--warn-ink:#1a1400;--plate-bg:#ffffff;--plate-ink:#111111;
+  --cv-bg:#c9d0d5;--cv-verge:#b4bdc3;--cv-road:#8d979f;--cv-mark:#f6f8f9;--cv-ink:#12181e;--cv-dim:#44515c;
+  --cv-car:#36505f;--cv-hot:#b34700;--cv-amber:#7a4600;--cv-green:#0b6e4f;--cv-water:#17679f;
+  --cv-cone:rgba(11,110,79,.16);--cv-rule:rgba(18,24,30,.18);
+  --ease-out:cubic-bezier(.2,.8,.2,1);--t:200ms;
+  --font-h:Overpass,"Barlow Condensed","Arial Narrow",Arial,sans-serif;
+  --font-b:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-m:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0a0f15;--panel:#111a23;--ink:#e8eef3;--ink-2:#a3b2c0;--rule:#2a3846;
+  --ui:#3ccf98;--link:#6fc3ff;--focus:#7fd0ff;--streak:rgba(140,180,220,.045);
+  --amber:#ffb627;--sodium:#ff8c32;--lane-w:#e9eef2;--lane-y:#ffd23f;
+  --cv-bg:#0d141c;--cv-verge:#0a1016;--cv-road:#1b2530;--cv-mark:#e9eef2;--cv-ink:#e8eef3;--cv-dim:#8d9db0;
+  --cv-car:#7fa6bf;--cv-hot:#ff8c32;--cv-amber:#ffb627;--cv-green:#2fbf8a;--cv-water:#4aa8e8;
+  --cv-cone:rgba(255,182,39,.13);--cv-rule:rgba(160,190,220,.16);
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0a0f15;--panel:#111a23;--ink:#e8eef3;--ink-2:#a3b2c0;--rule:#2a3846;
+  --ui:#3ccf98;--link:#6fc3ff;--focus:#7fd0ff;--streak:rgba(140,180,220,.045);
+  --amber:#ffb627;--sodium:#ff8c32;--lane-w:#e9eef2;--lane-y:#ffd23f;
+  --cv-bg:#0d141c;--cv-verge:#0a1016;--cv-road:#1b2530;--cv-mark:#e9eef2;--cv-ink:#e8eef3;--cv-dim:#8d9db0;
+  --cv-car:#7fa6bf;--cv-hot:#ff8c32;--cv-amber:#ffb627;--cv-green:#2fbf8a;--cv-water:#4aa8e8;
+  --cv-cone:rgba(255,182,39,.13);--cv-rule:rgba(160,190,220,.16);
+  color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+body{margin:0;background-color:var(--bg);color:var(--ink);font:400 16px/1.6 var(--font-b);overflow-x:hidden;
+  background-image:repeating-linear-gradient(104deg,var(--streak) 0 1px,transparent 1px 9px)}
+.page{max-width:940px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 56px}
+a{color:var(--link)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.skip{position:absolute;left:-999px;top:8px;background:var(--sign);color:var(--sign-ink);padding:8px 12px;z-index:20}
+.skip:focus{left:16px}
+.kicker{font:600 .8rem var(--font-m);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);margin:0}
+h1{font:800 clamp(2.2rem,8vw,3.6rem)/1 var(--font-h);text-transform:uppercase;letter-spacing:.01em;margin:.25em 0 .2em}
+.lane{height:6px;margin:0 0 18px;background:repeating-linear-gradient(90deg,var(--lane-y) 0 28px,transparent 28px 48px);max-width:360px}
+.lede{max-width:62ch;margin:0 0 14px}
+.legend{list-style:none;margin:14px 0;padding:0;display:grid;gap:8px;max-width:70ch}
+.legend li{display:flex;gap:10px;align-items:baseline}
+.legend .tag{flex:none;min-width:5.6em;text-align:center}
+.themebox{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--ink-2);margin-top:6px}
+select,input[type=range]{font:inherit}
+select{background:var(--panel);color:var(--ink);border:2px solid var(--ink-2);border-radius:3px;padding:4px 8px}
+.nav{position:sticky;top:0;z-index:10;display:flex;gap:2px;overflow-x:auto;white-space:nowrap;background:var(--bg);border-block:2px solid var(--ink-2);margin:22px 0 8px;scrollbar-width:thin}
+.nav a{flex:none;padding:10px 14px;color:var(--ink);text-decoration:none;font:600 .9rem var(--font-h);letter-spacing:.06em;text-transform:uppercase;border-bottom:4px solid transparent;transition:border-color var(--t) var(--ease-out)}
+.nav a:hover{border-bottom-color:var(--lane-y)}
+section{padding-block:34px 6px;scroll-margin-top:54px}
+.sign{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 14px;padding:12px 18px;background:var(--sign);color:var(--sign-ink);border-radius:9px;
+  box-shadow:inset 0 0 0 2px var(--sign),inset 0 0 0 4px var(--sign-edge);font:800 1.55rem/1.1 var(--font-h);text-transform:uppercase;letter-spacing:.03em}
+.sign small{font:400 .95rem var(--font-b);text-transform:none;letter-spacing:0}
+.exit{background:var(--sign-ink);color:var(--sign);padding:2px 8px;border-radius:3px;font:800 .8rem/1.3 var(--font-h);letter-spacing:.08em}
+.tag{display:inline-block;font:800 .68rem/1 var(--font-h);letter-spacing:.09em;padding:4px 8px 3px;vertical-align:.1em;margin-right:.4em;text-transform:uppercase;white-space:nowrap}
+.t-fact{background:var(--sign);color:var(--sign-ink);border-radius:2px;box-shadow:inset 0 0 0 1px var(--sign-edge)}
+.t-rep{background:var(--warn-bg);color:var(--warn-ink);padding-inline:13px;clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 50%,calc(100% - 9px) 100%,9px 100%,0 50%)}
+.t-guess{border:2px dashed var(--ink);color:var(--ink);border-radius:999px}
+p{max-width:68ch;margin:0 0 12px}
+.demo{margin:18px 0;border:1px solid var(--rule);background:var(--panel)}
+.ctl{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:flex-end;padding:12px 14px;border-bottom:1px solid var(--rule)}
+.f{display:flex;flex-direction:column;gap:4px;min-width:160px;flex:1 1 160px;max-width:280px}
+.f label,.f legend,.ctl>label,.chk{font-size:.85rem;color:var(--ink-2)}
+.f label b,.f legend b{font:600 .85rem var(--font-m);color:var(--ink)}
+fieldset.f{border:0;padding:0;margin:0}
+.chk{display:flex;gap:7px;align-items:center;color:var(--ink);min-height:32px}
+input[type=range]{width:100%;accent-color:var(--ui);height:28px}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:var(--ui)}
+.btn{font:600 .85rem var(--font-b);background:var(--sign);color:var(--sign-ink);border:2px solid var(--sign-edge);border-radius:4px;padding:6px 14px;min-height:36px;cursor:pointer;transition:background var(--t) var(--ease-out)}
+.btn:hover{background:var(--sign-hi)}
+canvas{display:block;width:100%;height:auto;background:var(--cv-bg)}
+#tr-cv{aspect-ratio:2/1}#po-cv{aspect-ratio:2/1;touch-action:pan-y;cursor:grab}#ch-cv{aspect-ratio:16/9}#ra-cv{aspect-ratio:2.1/1}#bd-cv{aspect-ratio:2.8/1;min-height:290px}
+.lcd{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));background:var(--lcd-bg);border-top:1px solid var(--rule)}
+.lcd>div{padding:8px 12px;border-right:1px solid var(--lcd-line);border-bottom:1px solid var(--lcd-line)}
+.lcd .k{display:block;font:600 .66rem var(--font-h);letter-spacing:.1em;text-transform:uppercase;color:var(--lcd-dim)}
+.lcd .v{font:600 1.2rem var(--font-m);color:var(--lcd-ink)}
+.maths,.slice{max-width:none}
+.maths{font:400 .82rem/1.65 var(--font-m);overflow-x:auto;white-space:pre;border-block:1px solid var(--rule);padding:8px 2px;margin:0 0 12px}
+.lab{font:800 .72rem var(--font-h);letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+.slice b{font:800 .72rem var(--font-h);letter-spacing:.1em;text-transform:uppercase;color:var(--amber)}
+.plates{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0 0 12px}
+.plates li{border:2px solid var(--ink);padding:3px 12px;font:600 .85rem var(--font-h);letter-spacing:.06em;text-transform:uppercase}
+.note{font-size:.85rem;color:var(--ink-2)}
+.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px 32px;margin:16px 0}
+.games article{border-top:4px double var(--ink-2);padding-top:10px}
+.games h3{font:800 1.2rem var(--font-h);text-transform:uppercase;margin:0 0 6px;letter-spacing:.03em}
+.score{display:inline-block;background:var(--plate-bg);color:var(--plate-ink);border:3px solid var(--plate-ink);padding:0 10px;font:800 1.9rem/1.2 var(--font-h);margin:2px 0 8px}
+.games ul{margin:0 0 10px;padding-left:1.1em}.games li{margin-bottom:5px}
+.lessons{max-width:72ch;padding-left:1.4em}.lessons li{margin-bottom:8px}
+footer{margin-top:40px;padding-top:14px;border-top:2px solid var(--ink-2);font-size:.9rem}
+footer ul{padding-left:1.1em}
+</style>
+<a class="skip" href="#main">Skip to content</a>
+<div class="page">
+<div class="hd">
+  <p class="kicker">Swish &middot; research hub</p>
+  <h1>Project Ambition</h1>
+  <div class="lane" aria-hidden="true"></div>
+  <p class="lede">What the best driving and open-world games do, how it probably works, and the smallest first step for Swish, a Vulkan/MoltenVK Porsche on a procedural Long Island Expressway. Six ideas. Each has one demo you can drag, so you can watch the model move.</p>
+  <p class="lede">Every claim wears a plate:</p>
+  <ul class="legend">
+    <li><span class="tag t-fact">Fact</span><span>A primary or checked source says it.</span></li>
+    <li><span class="tag t-rep">Reported</span><span>Press or a guide repeating someone else.</span></li>
+    <li><span class="tag t-guess">Guess</span><span>My reasoning. No studio has published this code.</span></li>
+  </ul>
+  <p class="lede">The game internals in the demos are reconstructions, not the real code. <strong>Nothing here is built in Swish yet.</strong> The live plan is <code>tasks/todo.md</code> in the repo.</p>
+  <div class="themebox"><label for="theme-sel">Theme</label>
+    <select id="theme-sel"><option value="auto">Match system</option><option value="light">Day (overcast)</option><option value="dark">Night (rain)</option></select></div>
+</div>
+<nav class="nav" aria-label="Sections">
+  <a href="#traffic">1 Traffic</a><a href="#police">2 Police</a><a href="#chases">3 Chases</a><a href="#rain">4 Rain</a><a href="#budget">5 Frame budget</a><a href="#players">6 Players say</a>
+</nav>
+<main id="main">
+
+<section id="traffic" aria-labelledby="h-tr">
+  <h2 class="sign" id="h-tr"><span class="exit">Exit 1</span>Traffic <small>GTA-style</small></h2>
+  <p><span class="tag t-fact">Fact</span>GTA 3, Vice City and San Andreas created cars 70 m ahead where you look and 15 m away where you do not. They removed them at 90 m in view and 25 m out of view. Cars exist only near you, so the road always looks full. <span class="tag t-guess">Guess</span>Each car then follows the one in front with one smooth rule, the Intelligent Driver Model (IDM). A modern game scales the radii with speed.</p>
+  <figure class="demo" style="margin-inline:0">
+    <div class="ctl">
+      <div class="f"><label for="tr-spd">Player speed <b id="tr-spd-v">60 mph</b></label><input id="tr-spd" type="range" min="10" max="90" step="1" value="60"></div>
+      <label class="chk" for="tr-trick"><input id="tr-trick" type="checkbox" checked> Show the trick (rings and view cone)</label>
+      <button class="btn" id="tr-play" type="button">Pause</button>
+    </div>
+    <canvas id="tr-cv" role="img" aria-label="Top-down road with six lanes. The player car sits at a fixed spot while cars appear in rings ahead and vanish behind."></canvas>
+    <div class="lcd" aria-live="polite">
+      <div><span class="k">Cars alive</span><span class="v" id="tr-alive">0</span></div>
+      <div><span class="k">In view cone</span><span class="v" id="tr-view">0</span></div>
+      <div><span class="k">Settled gap</span><span class="v" id="tr-gap">-</span></div>
+      <div><span class="k">Density</span><span class="v" id="tr-den">-</span></div>
+      <div><span class="k">Flow</span><span class="v" id="tr-flow">-</span></div>
+    </div>
+  </figure>
+  <p class="note">Amber arcs are the in-view radii (70 m create, 90 m remove) and only count inside the cone. White arcs are the hidden radii (15 m, 25 m). Solid arcs create, dashed arcs remove. Settled gaps at 30, 60 and 65 mph are 22.5, 62.2 and 89.9 m. A modern 550 m bubble on 6 lanes holds about 33 cars in free flow (10 cars per km per lane).</p>
+  <div class="maths" tabindex="0" role="region" aria-label="The maths, traffic">dv/dt = a [ 1 - (v/v0)^4 - (s*/s)^2 ]      s* = s0 + vT + v dv / (2 sqrt(a b))
+a = 1.4   b = 2.0   T = 1.5 s   s0 = 2 m   v0 = 31.3 m/s
+settled gap = (s0 + vT) / sqrt(1 - (v/v0)^4)      density = 1000 / (gap + 4.5 m)</div>
+  <p class="slice"><b>First slice for Swish</b> 20 cars on the LIE mainline with IDM only (no lane changes), the two spawn radii, and a debug overlay that draws the rings and colours each car by tier. Success: drive at 100 mph for two minutes and never see a car appear or vanish.</p>
+</section>
+
+<section id="police" aria-labelledby="h-po">
+  <h2 class="sign" id="h-po"><span class="exit">Exit 2</span>Police <small>GTA VI-style</small></h2>
+  <p><span class="tag t-rep">Reported</span>GTA VI police do not know where you are. They know what was reported: your appearance, outfit, vehicle, weapon, partner, or a CCTV recording. Change one thing and that lead dies. <span class="tag t-guess">Guess</span>For the driving, a cop that aims where you will be needs less speed than one that aims where you are. Drag the pursuer below.</p>
+  <ul class="plates" aria-label="The six leads">
+    <li>Appearance</li><li>Outfit</li><li>Vehicle</li><li>Weapon</li><li>Partner</li><li>CCTV</li>
+  </ul>
+  <figure class="demo" style="margin-inline:0">
+    <div class="ctl">
+      <div class="f"><label for="po-w">Pursuer speed <b id="po-w-v">40 m/s</b></label><input id="po-w" type="range" min="20" max="60" step="1" value="40"></div>
+      <div class="f"><label for="po-x">Pursuer x, ahead of player <b id="po-x-v">600 m</b></label><input id="po-x" type="range" min="-200" max="1200" step="10" value="600"></div>
+      <div class="f"><label for="po-y">Pursuer y, sideways <b id="po-y-v">-300 m</b></label><input id="po-y" type="range" min="-350" max="350" step="10" value="-300"></div>
+      <button class="btn" id="po-play" type="button">Pause</button>
+    </div>
+    <canvas id="po-cv" tabindex="0" role="img" aria-label="Plan view. The player drives right at 45 metres per second. Drag the pursuer dot, or focus here and use the arrow keys. Shift makes bigger steps."></canvas>
+    <div class="lcd" aria-live="polite">
+      <div><span class="k">Meeting time</span><span class="v" id="po-t">-</span></div>
+      <div><span class="k">Meeting point</span><span class="v" id="po-m">-</span></div>
+      <div><span class="k">Pursuer drives</span><span class="v" id="po-d">-</span></div>
+      <div><span class="k">Aim at player</span><span class="v" id="po-pp">-</span></div>
+    </div>
+  </figure>
+  <p class="note">Player u = 45 m/s (100 mph) heading right. Green dashed line: aim at the meeting point. Orange curve: aim at where the player is now (pure pursuit). The shaded cone appears only when the pursuer is slower than the player; inside it, a meeting exists. Drag with a pointer, or click the picture and use the arrow keys (Shift for bigger steps). With the pursuer at (600, -300) m: 9.0 s at 40 m/s, 7.8 s at 50, 10.7 s at 30, and pure pursuit never arrives at 40.</p>
+  <div class="maths" tabindex="0" role="region" aria-label="The maths, police">(u^2 - w^2) t^2 + 2 (r . v) t + |r|^2 = 0      r = p - c    earliest t > 0
+w = u: linear, t = -|r|^2 / (2 r.v) if r.v < 0      no real root: cannot intercept
+capture cone half-angle = asin(w/u), only when w < u</div>
+  <p class="slice"><b>First slice for Swish</b> One cruiser that spawns 600 m ahead on the LIE when a debug key is pressed, solves the intercept, and drives to the meeting point. Draw the predicted meeting point and the cruiser's path. Pass test: a 40 m/s cruiser reaches a 45 m/s player. Needs traffic slice 1.</p>
+</section>
+
+<section id="chases" aria-labelledby="h-ch">
+  <h2 class="sign" id="h-ch"><span class="exit">Exit 3</span>Chases <small>Hot Pursuit look</small></h2>
+  <p><span class="tag t-fact">Fact</span>Need for Speed: Hot Pursuit (2010) ran at 720p, locked at 30 fps, with motion blur that made it feel smoother. Its cars were lit by the world around them. <span class="tag t-guess">Guess</span>The rush comes from how fast things slide across the screen. A lower camera and a wider lens make that faster, and costs nothing to render. 30 fps with a half-open shutter smears the roadside and leaves the car sharp.</p>
+  <figure class="demo" style="margin-inline:0">
+    <div class="ctl">
+      <div class="f"><label for="ch-h">Camera height <b id="ch-h-v">0.6 m</b></label><input id="ch-h" type="range" min="0.4" max="2" step="0.1" value="0.6"></div>
+      <div class="f"><label for="ch-fov">Lens (FOV) <b id="ch-fov-v">85&deg;</b></label><input id="ch-fov" type="range" min="50" max="100" step="1" value="85"></div>
+      <fieldset class="f"><legend>Frame rate</legend>
+        <label class="chk" for="ch-f30"><input id="ch-f30" name="ch-fps" type="radio" value="30" checked> 30 fps</label>
+        <label class="chk" for="ch-f60"><input id="ch-f60" name="ch-fps" type="radio" value="60"> 60 fps</label></fieldset>
+      <label class="chk" for="ch-streak"><input id="ch-streak" type="checkbox" checked> Motion streaks (shutter 0.5)</label>
+      <button class="btn" id="ch-play" type="button">Pause</button>
+    </div>
+    <canvas id="ch-cv" role="img" aria-label="Perspective view down a road at night at 80 metres per second. Roadside posts rush past, with streaks when motion blur is on. A car ahead stays sharp."></canvas>
+    <div class="lcd" aria-live="polite">
+      <div><span class="k">Focal length</span><span class="v" id="ch-f">-</span></div>
+      <div><span class="k">Edge speed, x = 4 m</span><span class="v" id="ch-e">-</span></div>
+      <div><span class="k">Road at bottom</span><span class="v" id="ch-b">-</span></div>
+      <div><span class="k">vs 1.6 m camera</span><span class="v" id="ch-r">-</span></div>
+      <div><span class="k">Blur, post 10 m</span><span class="v" id="ch-bl">-</span></div>
+      <div><span class="k">Blur, post 20 m</span><span class="v" id="ch-bl2">-</span></div>
+    </div>
+  </figure>
+  <p class="note">Numbers use a 1280 x 720 frame, a car at 80 m/s (179 mph) and posts 4 m to the side. The picture runs at that real speed, with posts every 20 m so nothing flickers. Check: f = 914 px at 70&deg; and 698 at 85&deg;; lowering the camera from 1.6 m to 0.6 m makes the road at the bottom move 2.67 times faster; a post 10 m ahead blurs 48.7 px at 30 fps and 24.4 at 60.</p>
+  <div class="maths" tabindex="0" role="region" aria-label="The maths, chases">f = (W/2) / tan(FOV/2)           post speed = f x v / z^2
+edge speed = (W/2)^2 v / (f x)    bottom speed = (H/2)^2 v / (f h)
+blur = 0.5 * screen speed / fps</div>
+  <p class="slice"><b>First slice for Swish</b> A debug toggle for the pursuit look: camera at 0.6 m and 85&deg;, motion blur on at shutter 0.5, letterbox bars. Take the same screenshot off and on at midnight in the rain. Pass test: the "on" frame shows streaked road edges and a sharp car; with the toggle off, rain 0 and the release output are unchanged.</p>
+</section>
+
+<section id="rain" aria-labelledby="h-ra">
+  <h2 class="sign" id="h-ra"><span class="exit">Exit 4</span>Rain <small>Project Cars-style</small></h2>
+  <p><span class="tag t-rep">Reported</span>Project Cars 2 treats water as stuff on the track. Rain adds it, the surface soaks some up, the rest runs downhill into the low spots, and cars wipe a dry line. <span class="tag t-fact">Fact</span>iRacing says the same line is slipperier in the wet, because traffic polishes the asphalt. Both are true at different moments. <span class="tag t-guess">Guess</span>One depth number per 5 m of road can drive both the puddle you see and the grip you feel.</p>
+  <figure class="demo" style="margin-inline:0">
+    <div class="ctl">
+      <div class="f"><label for="ra-rate">Rain rate <b id="ra-rate-v">25 mm/h</b></label><input id="ra-rate" type="range" min="0" max="50" step="1" value="25"></div>
+      <label class="chk" for="ra-block"><input id="ra-block" type="checkbox" checked> Gutter blocked at the dip</label>
+      <label class="chk" for="ra-cars"><input id="ra-cars" type="checkbox"> Cars drying the line</label>
+      <button class="btn" id="ra-play" type="button">Pause</button>
+      <button class="btn" id="ra-reset" type="button">Dry the road</button>
+    </div>
+    <canvas id="ra-cv" role="img" aria-label="Side view of a 600 metre road that falls 1 percent into a dip and rises again, with water depth bars for each 5 metre cell on a log scale."></canvas>
+    <div class="lcd" aria-live="polite">
+      <div><span class="k">Sim clock (60x)</span><span class="v" id="ra-clk">-</span></div>
+      <div><span class="k">Film, open road</span><span class="v" id="ra-open">-</span></div>
+      <div><span class="k">Depth in dip</span><span class="v" id="ra-dip">-</span></div>
+      <div><span class="k">Grip mu, road</span><span class="v" id="ra-mu1">-</span></div>
+      <div><span class="k">Grip mu, dip</span><span class="v" id="ra-mu2">-</span></div>
+    </div>
+  </figure>
+  <p class="note">The demo runs 60 times faster than real time (one 0.5 s model step is 1/120 s on screen). It starts at the end of the 10-minute run at 25 mm/h: 0.41 mm on the drained road and about 20.6 mm in the blocked dip. The road is 120 cells of 5 m; the lowest cell is the middle one, and the gutter is blocked for 5 cells (25 m) around it. Bar heights use a log scale. "Cars drying" is a demo assumption: every cell gets one tyre pass every 20 s and loses 10 percent per pass (the 10 percent is a guess).</p>
+  <div class="maths" tabindex="0" role="region" aria-label="The maths, rain">per step dt = 0.5 s:  h += R dt            (R in mm/s)
+sheet(h,S) = (h*1e-3)^(2/3) sqrt(S) / 0.013
+cross drain:  h -= h min(1, sheet(h, 0.02) dt / 3.6)       (skipped in the 5 blocked cells)
+downhill:     h -= h min(1, sheet(h, drop/5) dt / 5)  when drop > 0, moved to the lower cell
+grip:         mu = 0.60 + 0.45 exp(-h / 0.3)</div>
+  <p class="slice"><b>First slice for Swish</b> A one-lane water strip on the LIE that fills from rain, drains off the side by the cross-slope, and runs downhill along the road using road height. Draw it as a debug overlay coloured by depth. Pass test: in steady rain the deepest water sits at the lowest point of a known dip (the Greenpoint Avenue cut), and a flat stretch settles at a fraction of a millimetre. Do workbook task 14 first.</p>
+</section>
+
+<section id="budget" aria-labelledby="h-bd">
+  <h2 class="sign" id="h-bd"><span class="exit">Exit 5</span>Frame budget <small>30 fps</small></h2>
+  <p><span class="tag t-rep">Reported</span>All GTA VI consoles target 30 fps and render about 1440p internally, then scale up. At 30 fps the whole game gets 33.3 ms per frame. <span class="tag t-guess">Guess</span>Detail you cannot see is not drawn: swap to a simpler model once its error is under one pixel. <strong>Swish has not been profiled.</strong> Every Swish number below is arithmetic from settings, not a measurement.</p>
+  <figure class="demo" style="margin-inline:0">
+    <div class="ctl">
+      <div class="f"><label for="bd-fps">Frame rate for the frame bar</label>
+        <select id="bd-fps"><option value="30" selected>30 fps</option><option value="40">40 fps</option><option value="60">60 fps</option></select></div>
+      <div class="f"><label for="bd-scale">Swish render scale</label>
+        <select id="bd-scale"><option value="1">1.0 (native)</option><option value="1.5">1.5</option><option value="2" selected>2.0 (today)</option></select></div>
+      <div class="f"><label for="bd-lod">Simplification error <b id="bd-lod-v">5 cm</b></label><input id="bd-lod" type="range" min="0.5" max="30" step="0.5" value="5"></div>
+    </div>
+    <canvas id="bd-cv" role="img" aria-label="Three panels: a frame-time bar, pixel rates for GTA VI and Swish, and a level-of-detail swap distance axis."></canvas>
+    <div class="lcd" aria-live="polite">
+      <div><span class="k">Frame time</span><span class="v" id="bd-ms">-</span></div>
+      <div><span class="k">Swish pixels / frame</span><span class="v" id="bd-px">-</span></div>
+      <div><span class="k">Swish, 60 fps cap</span><span class="v" id="bd-sw">-</span></div>
+      <div><span class="k">GTA VI PS5</span><span class="v" id="bd-gta">-</span></div>
+      <div><span class="k">Swish vs GTA VI</span><span class="v" id="bd-x">-</span></div>
+      <div><span class="k">Swish at chosen fps</span><span class="v" id="bd-sw2">-</span></div>
+      <div><span class="k">LOD swap beyond</span><span class="v" id="bd-d">-</span></div>
+    </div>
+  </figure>
+  <p class="note">Swish's pixel rate follows the 60 fps cap in the perf plan, not the fps control, so the 13.0x and 3.3x figures stay fixed to 60. The fps control only changes the frame bar and the "Swish at chosen fps" cell. The frame bar splits a 60 fps frame by the README's placeholder targets (shadows and G-buffer 3.0, lighting and sky 3.0, reflections and AO 2.5, rain 2.5, post 2.0, traffic CPU 1.0, headroom 2.7 ms). Those are placeholders, not measurements. The GTA VI side is second-hand.</p>
+  <div class="maths" tabindex="0" role="region" aria-label="The maths, frame budget">frame time = 1000 / fps ms           30 -> 33.3   40 -> 25.0   60 -> 16.7
+pixel rate = pixels x fps:   GTA VI 3.69 M x 30 = 111 M/s     Swish 6 M x scale^2 x 60
+scale 2.0: 24 M px -> 1,440 M/s = 13.0x      scale 1.0: 360 M/s = 3.3x
+swap distance d = e * f,  f = 1828 px (2560 wide, 70 deg):   1 cm -> 18 m   5 cm -> 91 m   25 cm -> 457 m</div>
+  <p class="slice"><b>First slice for Swish</b> Fill the budget table from the profiler at 2.0, 1.5 and 1.0 supersampling, at rain 0 and rain 1, and pick the default. Pass test: one table in the changelog and a default chosen with a reason. Do workbook task 01 first.</p>
+</section>
+
+<section id="players" aria-labelledby="h-pl">
+  <h2 class="sign" id="h-pl"><span class="exit">Exit 6</span>What players say</h2>
+  <p>Three games, three lessons. People forgive a small game that does one feeling very well, and they notice when the systems under the picture are not real. Scores are from Wikipedia and named outlets; the GTA VI complaints come from round-up sites, not the original reviews.</p>
+  <div class="games">
+    <article>
+      <h3>GTA VI (2026)</h3>
+      <div class="score" aria-label="Metacritic 99">99</div>
+      <p><span class="tag t-fact">Fact</span>Metacritic, tying the highest ever. User score is much lower and disputed.</p>
+      <ul>
+        <li><span class="tag t-rep">Reported</span>The 30 fps cap is the most repeated complaint.</li>
+        <li>A slow opening and a back half that loses momentum.</li>
+        <li>Missions still scripted: "a bit on rails" (Game Informer, 10/10).</li>
+        <li>Fiddly combat, stiff motorbikes, no mission replay.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Hot Pursuit (2010)</h3>
+      <div class="score" aria-label="Metacritic 86 to 89">86-89</div>
+      <p><span class="tag t-fact">Fact</span>89 on PS3, 88 on Xbox 360, 86 on PC. Praised for "pure over-the-top driving entertainment" (IGN).</p>
+      <ul>
+        <li>One common complaint: "a reason to explore the open world" was missing (VideoGamer).</li>
+        <li>The feeling of the chase carried it, with almost no story.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Project Cars 2 and 3</h3>
+      <div class="score" aria-label="Metacritic 82 to 84">82-84</div>
+      <p><span class="tag t-fact">Fact</span>Project Cars 2 scored 82 to 84. Project Cars 3 dropped tyre wear, fuel and pit stops, scored 69 to 70, and sold 86 percent less at launch.</p>
+      <ul>
+        <li>GameSpot on PC2: "a bug or moment of AI madness will disrupt the whole thing".</li>
+      </ul>
+    </article>
+  </div>
+  <div class="maths" tabindex="0" role="region" aria-label="The numbers, players">GTA VI 99    Hot Pursuit 86-89    Project Cars 2: 82-84    Project Cars 3: 69-70, launch sales -86% vs PC2</div>
+  <p class="slice"><b>First slice for Swish</b> The three things people remember, in the order Swish could show them: (1) the look of a chase at night in the rain, the pursuit camera and blur toggle, about 1 day; (2) traffic that never pops in and never jams, the first traffic slice; (3) water where the road dips, with grip that follows it.</p>
+  <h3 class="lab">Lessons for Swish <span class="tag t-guess">Guess</span></h3>
+  <ol class="lessons">
+    <li><strong>A steady frame rate is reviewed.</strong> Keep 60 fps as the default. Use 30 fps with blur only as a cinema or photo mode.</li>
+    <li><strong>One strong feeling beats a big list.</strong> Swish is a rainy night drive. Do rain, light and the chase before breadth.</li>
+    <li><strong>A world needs a reason to be driven.</strong> Traffic to thread, a pursuit to escape, weather that passes.</li>
+    <li><strong>Simulate what the player can feel.</strong> Grip and picture read the same water.</li>
+    <li><strong>Do not remove depth players came for.</strong> Add arcade drama as options on top of honest physics.</li>
+    <li><strong>Misbehaving AI spoils everything else.</strong> A stuck-car watchdog and safe lane changes belong in the first traffic slice.</li>
+    <li><strong>Players hate visible catch-up.</strong> Pace far units only; never change grip or power near the player.</li>
+    <li><strong>Scripted moments get noticed.</strong> Prefer systems that make moments, like traffic waves.</li>
+    <li><strong>Small rough edges cost stars.</strong> Keep the tests green before adding breadth.</li>
+  </ol>
+</section>
+</main>
+<footer>
+  <ul>
+    <li><a href="https://claude.ai/artifact/WcWxoWMYBU3WcESJLV9NUW" target="_blank" rel="noopener">Traffic Brain (earlier Swish artifact)</a></li>
+    <li><a href="https://claude.ai/artifact/D4rBLmmjaSbjbQVrknWVEE" target="_blank" rel="noopener">Traffic showcase (earlier Swish artifact)</a></li>
+  </ul>
+  <p>Largely AI-generated (Claude), 2026-11-27. Game internals are reconstructions.</p>
+</footer>
+</div>
+<script>
+'use strict';
+/* ===== pure models (no DOM) ===== */
+const IDM={a:1.4,b:2.0,T:1.5,s0:2,v0:31.3},CAR_L=4.5,MPH=0.44704;
+const idm=(v,s,dv,v0=IDM.v0)=>{const ss=IDM.s0+Math.max(0,v*IDM.T+v*dv/(2*Math.sqrt(IDM.a*IDM.b)));return IDM.a*(1-(v/v0)**4-(ss/s)**2)};
+const eqGap=v=>v>=IDM.v0?Infinity:(IDM.s0+v*IDM.T)/Math.sqrt(1-(v/IDM.v0)**4);
+const density=v=>1000/(eqGap(v)+CAR_L),flowPerH=v=>density(v)*v*3.6;
+const bubbleCars=(rho=10,len=550,lanes=6)=>rho*len/1000*lanes;
+// earliest positive root of (u^2-w^2)t^2 + 2(r.v)t + |r|^2 = 0, r = p - c
+function intercept(r,v,w){
+  const a=v.x*v.x+v.y*v.y-w*w,b=2*(r.x*v.x+r.y*v.y),k=r.x*r.x+r.y*r.y;
+  if(Math.abs(a)<1e-9)return b<0?-k/b:null;
+  const d=b*b-4*a*k;if(d<0)return null;
+  const q=Math.sqrt(d),ts=[(-b-q)/(2*a),(-b+q)/(2*a)].filter(t=>t>0);
+  return ts.length?Math.min(...ts):null}
+// pursuer always aims at the player's current position; player at (u t, 0)
+function purePursuit(c,w,u=45,dt=.05,tmax=40){
+  const path=[{x:c.x,y:c.y}];let x=c.x,y=c.y,t=0;
+  while(t<tmax){const dx=u*t-x,dy=-y,d=Math.hypot(dx,dy);if(d<2)return{path,arrive:t};
+    x+=dx/d*w*dt;y+=dy/d*w*dt;t+=dt;path.push({x,y})}
+  return{path,arrive:null}}
+const focal=(W,fov)=>(W/2)/Math.tan(fov*Math.PI/360);
+const edgeSpeed=(W,f,v,x)=>(W/2)**2*v/(f*x),bottomSpeed=(H,f,v,h)=>(H/2)**2*v/(f*h);
+const postSpeed=(f,x,v,z)=>f*x*v/z**2,blur=(spd,fps,s=.5)=>s*spd/fps;
+const sheet=(h,S)=>Math.pow(h*1e-3,2/3)*Math.sqrt(S)/0.013;
+const RN=120,RDIP=60,RZ=Array.from({length:RN},(_,i)=>.05*Math.abs(i-RDIP)); // 5 m cells, 1% fall then rise
+const isBlk=(i,on)=>on&&Math.abs(i-RDIP)<=2; // 5 cells = 25 m
+function rainStep(h,mmh,blocked,dt=.5,pass=1){
+  const R=mmh/3600;
+  for(let i=1;i<RN-1;i++){
+    h[i]+=R*dt;
+    if(!isBlk(i,blocked))h[i]-=h[i]*Math.min(1,sheet(h[i],.02)*dt/3.6);
+    const lo=RZ[i+1]<RZ[i-1]?i+1:i-1,drop=(RZ[i]+h[i]*1e-3)-(RZ[lo]+h[lo]*1e-3);
+    if(drop>0){const m=h[i]*Math.min(1,sheet(h[i],drop/5)*dt/5);h[i]-=m;h[lo]+=m}}
+  if(pass<1)for(let i=0;i<RN;i++)h[i]*=pass}
+function rainRun(mmh,min,blocked){const h=new Float64Array(RN);for(let s=0;s<min*120;s++)rainStep(h,mmh,blocked);return h}
+const grip=h=>.60+.45*Math.exp(-h/.3);
+const GTA_RATE=3.69*30,swishRate=(sc,fps=60)=>6*sc*sc*fps; // M pixels per second
+const lodSwap=(ecm,f=1828)=>ecm*f/100; // metres
+
+/* ===== page code ===== */
+function boot(){
+const $=s=>document.getElementById(s),RM=matchMedia('(prefers-reduced-motion: reduce)').matches,DPR=Math.min(devicePixelRatio||1,2);
+const MONO='"JetBrains Mono",ui-monospace,Menlo,monospace',HEAD='Overpass,Arial,sans-serif';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const COL={},NAMES=['bg','verge','road','mark','ink','dim','car','hot','amber','green','water','cone','rule'],demos=[];
+function readColors(){const s=getComputedStyle(document.documentElement);NAMES.forEach(n=>COL[n]=s.getPropertyValue('--cv-'+n).trim())}
+const themeChanged=()=>{readColors();demos.forEach(d=>d.redraw())};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeChanged);
+new MutationObserver(themeChanged).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+$('theme-sel').onchange=e=>{const v=e.target.value,r=document.documentElement;v==='auto'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',v)};
+readColors();
+
+// readouts: written at most 4 times a second so screen readers are not flooded
+const pend={};const put=(id,t)=>{pend[id]=t};
+const flush=()=>{for(const id in pend){const e=$(id);if(e&&e.textContent!==pend[id])e.textContent=pend[id]}};
+setInterval(flush,250);
+
+// ONE helper for every canvas: DPR, resize, theme colours, offscreen/hidden pause, Play button
+function demo(id,o){
+  const cv=$(id),g=cv.getContext('2d'),btn=o.btn&&$(o.btn);let w=0,h=0,run=!!o.step&&!RM,vis=true,raf=0,last=0;
+  const draw=()=>{if(!w)return;g.setTransform(DPR,0,0,DPR,0,0);g.fillStyle=COL.bg;g.fillRect(0,0,w,h);o.draw(g,w,h)};
+  const loop=t=>{o.step(clamp((t-last)/1000,0,.1));last=t;draw();raf=requestAnimationFrame(loop)};
+  const sync=()=>{const on=run&&vis&&!document.hidden;
+    if(on&&!raf){last=performance.now();raf=requestAnimationFrame(loop)}else if(!on&&raf){cancelAnimationFrame(raf);raf=0}};
+  const fit=()=>{w=cv.clientWidth;h=cv.clientHeight;cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);draw()};
+  new ResizeObserver(fit).observe(cv);
+  new IntersectionObserver(e=>{vis=e[e.length-1].isIntersecting;sync()}).observe(cv);
+  document.addEventListener('visibilitychange',sync);
+  if(btn){const lab=()=>{btn.textContent=run?'Pause':'Play';btn.setAttribute('aria-pressed',String(run))};
+    btn.onclick=()=>{run=!run;lab();sync()};lab()}
+  fit();const d={redraw:draw,isRun:()=>run};demos.push(d);sync();return d}
+const T=(g,s,x,y,c,fs,al='left')=>{g.fillStyle=c;g.font=`600 ${fs}px ${MONO}`;g.textAlign=al;g.fillText(s,x,y)};
+const fsOf=w=>Math.max(10,Math.min(13,w/58));
+const bind=(id,fn)=>{$(id).addEventListener('input',e=>fn(e.target));fn($(id))};
+
+/* ---- 1 traffic ---- */
+const CONE=35*Math.PI/180,PL=4,laneY=k=>(k-2.5)*3.6,laneDir=k=>k<3?-1:1,dyOf=k=>laneY(k)-laneY(PL);
+const seen=(dx,dy)=>dx>0&&Math.abs(Math.atan2(dy,dx))<CONE; // inside the view cone
+const tr={px:0,v:60*MPH,cars:[],show:true,acc:0};
+function trTry(x,k,force){ // place a car if the radii rules and the lane gap allow it
+  const dx=x-tr.px,dy=dyOf(k),sv=seen(dx,dy),d=Math.hypot(dx,dy);
+  if(d>(sv?90:25)-3||(!force&&d<(sv?70:15)))return;
+  if(tr.cars.some(c=>c.lane===k&&Math.abs(c.x-x)<25)||(k===PL&&Math.abs(dx)<25))return;
+  const v0=IDM.v0*(.8+.2*Math.random());tr.cars.push({x,lane:k,v:v0*.9,v0,a:0})}
+function trStep(dt){
+  tr.px+=tr.v*dt;
+  for(let k=0;k<6;k++){const d=laneDir(k),L=tr.cars.filter(c=>c.lane===k);
+    for(const c of L){let s=1e9,lv=0;
+      for(const o of L){const gp=(o.x-c.x)*d;if(gp>0&&gp-CAR_L<s){s=gp-CAR_L;lv=o.v}}
+      if(k===PL){const gp=tr.px-c.x;if(gp>0&&gp-CAR_L<s){s=gp-CAR_L;lv=tr.v}} // player is a leader too
+      c.a=idm(c.v,Math.max(s,.1),c.v-lv,c.v0)}}
+  for(const c of tr.cars){c.v=Math.max(0,c.v+c.a*dt);c.x+=laneDir(c.lane)*c.v*dt}
+  tr.cars=tr.cars.filter(c=>{const dx=c.x-tr.px,dy=dyOf(c.lane);return Math.hypot(dx,dy)<(seen(dx,dy)?90:25)});
+  for(let k=0;k<6;k++){if(Math.random()<.8*dt)trTry(tr.px+70+Math.random()*17,k);if(Math.random()<.4*dt)trTry(tr.px-16-Math.random()*5,k)}}
+for(let k=0;k<6;k++)for(let i=0;i<4;i++)trTry(tr.px+15+Math.random()*70,k,true);
+const trDemo=demo('tr-cv',{btn:'tr-play',
+  step(dt){tr.acc+=dt;while(tr.acc>.05){trStep(.05);tr.acc-=.05}},
+  draw(g,w,h){
+    const S=w/160,X0=w*.33,Y0=h/2,rw=3.6*S,sx=x=>X0+(x-tr.px)*S,sy=k=>Y0+laneY(k)*S,py=sy(PL),fs=fsOf(w);
+    g.fillStyle=COL.verge;g.fillRect(0,0,w,h);g.fillStyle=COL.road;g.fillRect(0,Y0-3*rw,w,6*rw);
+    g.lineWidth=Math.max(1,.2*S);g.strokeStyle=COL.mark;
+    for(const e of[-3,3]){g.beginPath();g.moveTo(0,Y0+e*rw);g.lineTo(w,Y0+e*rw);g.stroke()}
+    g.setLineDash([3*S,9*S]);g.lineDashOffset=tr.px*S;
+    for(const k of[-2,-1,1,2]){g.beginPath();g.moveTo(0,Y0+k*rw);g.lineTo(w,Y0+k*rw);g.stroke()}
+    g.setLineDash([]);g.strokeStyle=COL.amber;for(const e of[-.18,.18]){g.beginPath();g.moveTo(0,Y0+e*S);g.lineTo(w,Y0+e*S);g.stroke()}
+    if(tr.show){
+      g.fillStyle=COL.cone;g.beginPath();g.moveTo(X0,py);g.arc(X0,py,90*S,-CONE,CONE);g.closePath();g.fill();
+      g.lineWidth=2;
+      const ring=(r,a0,a1,c,dash)=>{g.strokeStyle=c;g.setLineDash(dash?[6,5]:[]);g.beginPath();g.arc(X0,py,r*S,a0,a1);g.stroke()};
+      ring(70,-CONE,CONE,COL.amber);ring(90,-CONE,CONE,COL.amber,1);
+      ring(15,CONE,2*Math.PI-CONE,COL.mark);ring(25,CONE,2*Math.PI-CONE,COL.mark,1);g.setLineDash([]);
+      T(g,'create 70 m / remove 90 m: in view',8,fs+4,COL.amber,fs);T(g,'create 15 m / remove 25 m: hidden',8,2*fs+8,COL.ink,fs)}
+    let nv=0;
+    for(const c of tr.cars){const dx=c.x-tr.px,sv=seen(dx,dyOf(c.lane));if(sv)nv++;
+      const cx=sx(c.x),cy=sy(c.lane),d=laneDir(c.lane);
+      g.fillStyle=COL.car;g.fillRect(cx-CAR_L/2*S,cy-.9*S,CAR_L*S,1.8*S);
+      g.fillStyle=COL.mark;g.fillRect(cx+d*CAR_L/2*S-(d>0?1.1*S:0),cy-.7*S,1.1*S,1.4*S);
+      if(tr.show&&sv){g.strokeStyle=COL.amber;g.lineWidth=2;g.strokeRect(cx-CAR_L/2*S-1,cy-.9*S-1,CAR_L*S+2,1.8*S+2)}}
+    g.fillStyle=COL.hot;g.fillRect(X0-CAR_L/2*S,py-.9*S,CAR_L*S,1.8*S);g.fillStyle=COL.mark;g.fillRect(X0+CAR_L/2*S-1.1*S,py-.7*S,1.1*S,1.4*S);
+    T(g,'you',X0,py-1.3*S-3,COL.ink,fs,'center');
+    const mph=tr.v/MPH,gap=eqGap(tr.v);
+    put('tr-alive',String(tr.cars.length));put('tr-view',String(nv));
+    put('tr-gap',isFinite(gap)?gap.toFixed(1)+' m':'none');
+    put('tr-den',isFinite(gap)?density(tr.v).toFixed(1)+'/km':'-');put('tr-flow',isFinite(gap)?Math.round(flowPerH(tr.v))+'/h':'-')}});
+bind('tr-spd',e=>{tr.v=e.value*MPH;$('tr-spd-v').textContent=e.value+' mph'+(e.value>70?' (above v0)':'');trDemo&&trDemo.redraw()});
+$('tr-trick').onchange=e=>{tr.show=e.target.checked;trDemo.redraw()};
+
+/* ---- 2 police ---- */
+const U=45,po={w:40,c:{x:600,y:-300},t:0,drag:false};
+const pol=document.getElementById('po-cv');
+function poCalc(){po.pp=purePursuit(po.c,po.w,U);po.tm=intercept({x:-po.c.x,y:-po.c.y},{x:U,y:0},po.w);
+  if(po.d)po.t=po.d.isRun()?0:(po.tm||10)} // paused: show the meeting moment
+poCalc();po.t=po.tm||10;
+const poDemo=demo('po-cv',{btn:'po-play',
+  step(dt){po.t+=dt;if(po.t>Math.min(20,(po.tm||12)+3))po.t=0},
+  draw(g,w,h){
+    const S=w/1400,X0=w*200/1400,Y0=h/2,X=x=>X0+x*S,Y=y=>Y0-y*S,fs=fsOf(w),c=po.c,tm=po.tm;
+    g.lineWidth=1;g.strokeStyle=COL.rule;g.beginPath();
+    for(let x=-200;x<=1200;x+=100){g.moveTo(X(x),0);g.lineTo(X(x),h)}for(let y=-300;y<=300;y+=100){g.moveTo(0,Y(y));g.lineTo(w,Y(y))}g.stroke();
+    for(const x of[0,500,1000])T(g,x+' m',X(x)+3,h-5,COL.dim,fs);
+    if(po.w<U){const a=Math.asin(po.w/U),L=1600;g.fillStyle=COL.cone;g.beginPath();g.moveTo(X(0),Y(0));
+      g.lineTo(X(L*Math.cos(a)),Y(L*Math.sin(a)));g.lineTo(X(L*Math.cos(a)),Y(-L*Math.sin(a)));g.closePath();g.fill();
+      T(g,'capture cone +/-'+(a*180/Math.PI).toFixed(1)+'\u00b0',X(40),Y(0)-fs*2.4,COL.amber,fs)}
+    else T(g,'faster than the player: always reachable',8,fs+4,COL.amber,fs);
+    g.lineWidth=2;g.strokeStyle=COL.hot;g.beginPath();po.pp.path.forEach((p,i)=>i?g.lineTo(X(p.x),Y(p.y)):g.moveTo(X(p.x),Y(p.y)));g.stroke();
+    let M=null;
+    if(tm!=null){M={x:U*tm,y:0};g.strokeStyle=COL.mark;g.beginPath();g.moveTo(X(0),Y(0));g.lineTo(X(M.x),Y(0));g.stroke();
+      g.strokeStyle=COL.green;g.setLineDash([7,5]);g.beginPath();g.moveTo(X(c.x),Y(c.y));g.lineTo(X(M.x),Y(0));g.stroke();g.setLineDash([]);
+      g.lineWidth=3;g.strokeStyle=COL.ink;g.beginPath();g.moveTo(X(M.x)-7,Y(0)-7);g.lineTo(X(M.x)+7,Y(0)+7);g.moveTo(X(M.x)+7,Y(0)-7);g.lineTo(X(M.x)-7,Y(0)+7);g.stroke();
+      T(g,'meet '+tm.toFixed(1)+' s',X(M.x),Y(0)-14,COL.ink,fs,'center')}
+    const dot=(x,y,r,col)=>{g.fillStyle=col;g.beginPath();g.arc(X(x),Y(y),r,0,7);g.fill()};
+    dot(U*po.t,0,6,COL.mark);
+    if(M)dot(c.x+(M.x-c.x)*Math.min(1,po.t/tm),c.y*(1-Math.min(1,po.t/tm)),5,COL.green);
+    const pp=po.pp.path[Math.min(po.pp.path.length-1,Math.floor(po.t/.05))];dot(pp.x,pp.y,5,COL.hot);
+    g.fillStyle=COL.mark;g.beginPath();g.moveTo(X(0)+11,Y(0));g.lineTo(X(0)-7,Y(0)-7);g.lineTo(X(0)-7,Y(0)+7);g.closePath();g.fill();
+    T(g,'player 45 m/s',X(0),Y(0)+22,COL.ink,fs,'center');
+    g.fillStyle=COL.bg;g.strokeStyle=COL.hot;g.lineWidth=3;g.beginPath();g.arc(X(c.x),Y(c.y),10,0,7);g.fill();g.stroke();
+    T(g,'pursuer: drag me',X(c.x),Y(c.y)+(c.y<-250?-16:26),COL.ink,fs,'center');
+    put('po-t',tm!=null?tm.toFixed(1)+' s':'cannot intercept');
+    put('po-m',M?'('+Math.round(M.x)+', 0) m':'-');put('po-d',tm!=null?Math.round(po.w*tm)+' m':'-');
+    put('po-pp',po.pp.arrive!=null?po.pp.arrive.toFixed(1)+' s':'never (40 s run)')}});
+po.d=poDemo;
+function poSet(x,y){po.c={x:clamp(Math.round(x/10)*10,-200,1200),y:clamp(Math.round(y/10)*10,-350,350)};
+  $('po-x').value=po.c.x;$('po-y').value=po.c.y;$('po-x-v').textContent=po.c.x+' m';$('po-y-v').textContent=po.c.y+' m';poCalc();poDemo.redraw()}
+bind('po-w',e=>{po.w=+e.value;$('po-w-v').textContent=e.value+' m/s';poCalc();poDemo&&poDemo.redraw()});
+bind('po-x',e=>poSet(+e.value,po.c.y));bind('po-y',e=>poSet(po.c.x,+e.value));
+const poPt=e=>{const r=pol.getBoundingClientRect(),S=r.width/1400;return{x:(e.clientX-r.left)/S-200,y:-(e.clientY-r.top-r.height/2)/S}};
+pol.onpointerdown=e=>{po.drag=true;pol.setPointerCapture(e.pointerId);const p=poPt(e);poSet(p.x,p.y)};
+pol.onpointermove=e=>{if(po.drag){const p=poPt(e);poSet(p.x,p.y)}};
+pol.onpointerup=pol.onpointercancel=()=>{po.drag=false};
+pol.onkeydown=e=>{const s=e.shiftKey?50:10,m={ArrowLeft:[-s,0],ArrowRight:[s,0],ArrowUp:[0,s],ArrowDown:[0,-s]}[e.key];
+  if(m){e.preventDefault();poSet(po.c.x+m[0],po.c.y+m[1])}};
+
+/* ---- 3 chases ---- */
+const ch={t:0,fps:30,streak:true,h:.6,fov:85},CV=80;
+const chDemo=demo('ch-cv',{btn:'ch-play',step(dt){ch.t+=dt},
+  draw(g,w){
+    const s=w/1280,W=1280,H=720,f=focal(W,ch.fov),hc=ch.h,fps=ch.fps,dist=Math.floor(ch.t*fps)/fps*CV; // frame-quantised travel
+    g.save();g.scale(s,s);
+    g.fillStyle=COL.verge;g.fillRect(0,360,W,360);
+    const P=(x,z)=>[640+f*x/z,360+f*hc/z],zn=f*hc/360,poly=(pts,c)=>{g.fillStyle=c;g.beginPath();pts.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.fill()};
+    poly([P(-3.4,zn),P(-3.4,400),P(3.4,400),P(3.4,zn)],COL.road);
+    for(const x of[-3.4,3.4])poly([P(x-.1,zn),P(x-.1,400),P(x+.1,400),P(x+.1,zn)],COL.mark);
+    const k0=dist%40;
+    for(const dx of[-1.7,0,1.7])for(let k=0;k<12;k++){const za=Math.max(5,k*40-k0),zb=k*40-k0+12;if(zb<=5.1)continue;
+      const cl=dx?COL.mark:COL.amber,hw=.06;
+      if(ch.streak){const bl=Math.min(300,blur(f*hc*CV/(zb*zb),fps));g.globalAlpha=.5;poly([P(dx-hw,zb),P(dx+hw,zb),[640+f*(dx+hw)/zb,360+f*hc/zb-bl],[640+f*(dx-hw)/zb,360+f*hc/zb-bl]],cl);g.globalAlpha=1}
+      poly([P(dx-hw,za),P(dx+hw,za),P(dx+hw,zb),P(dx-hw,zb)],cl)}
+    const p0=dist%20;for(let k=23;k>=0;k--){const z=k*20+10-p0;if(z<6)continue; // posts every 20 m
+      for(const x of[-4,4]){const u=640+f*x/z,yb=360+f*hc/z,yt=360+f*(hc-1.2)/z,pw=Math.max(2,f*.16/z);
+        if(ch.streak){const bl=Math.min(400,blur(postSpeed(f,4,CV,z),fps)),sg=x>0?-1:1,n=8;g.fillStyle=COL.amber;
+          for(let i=0;i<n;i++){g.globalAlpha=.55*(1-i/n);g.fillRect(u+sg*bl*i/n-pw/2+(sg>0?0:-bl/n),yt,bl/n+pw,yb-yt)}g.globalAlpha=1}
+        g.fillStyle=COL.amber;g.fillRect(u-pw/2,yt,pw,yb-yt)}}
+    {const z=8,yb=360+f*hc/z,cw=f*1.9/z,chh=f*1.25/z,u=640; // chased car stays sharp: it moves with the camera
+      g.fillStyle=COL.car;g.fillRect(u-cw/2,yb-chh,cw,chh);g.fillStyle=COL.hot;g.fillRect(u-cw/2+cw*.06,yb-chh*.7,cw*.2,chh*.14);g.fillRect(u+cw/2-cw*.26,yb-chh*.7,cw*.2,chh*.14)}
+    g.restore();
+    T(g,ch.fov+'\u00b0  '+hc.toFixed(1)+' m  '+fps+' fps'+(ch.streak?'  shutter 0.5':'  no blur'),8,fsOf(w)+4,COL.ink,fsOf(w));
+    const eb=edgeSpeed(W,f,CV,4),bs=bottomSpeed(H,f,CV,hc);
+    put('ch-f',Math.round(f)+' px');put('ch-e',Math.round(eb)+' px/s');put('ch-b',Math.round(bs)+' px/s');put('ch-r',(1.6/hc).toFixed(2)+'x');
+    put('ch-bl',blur(postSpeed(f,4,CV,10),fps).toFixed(1)+' px');put('ch-bl2',blur(postSpeed(f,4,CV,20),fps).toFixed(1)+' px')}});
+bind('ch-h',e=>{ch.h=+e.value;$('ch-h-v').textContent=(+e.value).toFixed(1)+' m';chDemo&&chDemo.redraw()});
+bind('ch-fov',e=>{ch.fov=+e.value;$('ch-fov-v').textContent=e.value+'\u00b0';chDemo&&chDemo.redraw()});
+for(const id of['ch-f30','ch-f60'])$(id).onchange=e=>{ch.fps=+e.target.value;chDemo.redraw()};
+$('ch-streak').onchange=e=>{ch.streak=e.target.checked;chDemo.redraw()};
+
+/* ---- 4 rain ---- */
+const rn={h:rainRun(25,10,true),t:600,acc:0,mmh:25,blk:true,cars:false};
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+const rnDemo=demo('ra-cv',{btn:'ra-play',
+  step(dt){rn.acc+=dt*60;const pass=rn.cars?Math.pow(.9,.5/20):1;while(rn.acc>=.5){rainStep(rn.h,rn.mmh,rn.blk,.5,pass);rn.acc-=.5;rn.t+=.5}},
+  draw(g,w,h){
+    const fs=fsOf(w),m=12,x0=m,dx=(w-2*m-48)/RN,pt=h*.3,base=h-22,top=h*.42,bar=v=>Math.log10(1+v/.1)/Math.log10(301);
+    T(g,'road height (exaggerated): falls 1% into a dip, then rises',m,fs+3,COL.dim,fs);
+    g.strokeStyle=COL.ink;g.lineWidth=2;g.beginPath();
+    for(let i=0;i<RN;i++){const x=x0+(i+.5)*dx,y=pt-(RZ[i]/3)*(pt-fs*3);i?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+    if(rn.blk){g.fillStyle=COL.hot;g.fillRect(x0+(RDIP-2)*dx,pt+3,5*dx,5);T(g,'gutter blocked, 25 m',x0+RDIP*dx+2.5*dx+4,pt+9,COL.hot,fs)}
+    g.lineWidth=1;g.strokeStyle=COL.rule;
+    for(const v of[.1,1,10,30]){const y=base-bar(v)*(base-top);g.beginPath();g.moveTo(x0,y);g.lineTo(w-m-46,y);g.stroke()}
+    for(let i=1;i<RN-1;i++){g.fillStyle=COL.water;const bh=bar(rn.h[i])*(base-top);g.fillRect(x0+i*dx,base-bh,Math.max(1,dx-1),bh)}
+    for(const v of[.1,1,10,30])T(g,v+' mm',w-m-2,base-bar(v)*(base-top)-3,COL.ink,fs,'right');
+    const d=rn.h[RDIP];T(g,d.toFixed(1)+' mm',x0+RDIP*dx,base-bar(d)*(base-top)-5,COL.ink,fs,'center');
+    for(const [i,l] of[[0,'0 m'],[60,'300 m'],[120,'600 m']])T(g,l,x0+i*dx,h-6,COL.dim,fs,i?(i<120?'center':'right'):'left');
+    T(g,'water depth per 5 m cell (log scale)',m,top-6,COL.dim,fs);
+    const o=rn.h[20];
+    put('ra-clk',mmss(rn.t));put('ra-open',o.toFixed(2)+' mm');put('ra-dip',d.toFixed(1)+' mm');put('ra-mu1',grip(o).toFixed(2));put('ra-mu2',grip(d).toFixed(2))}});
+bind('ra-rate',e=>{rn.mmh=+e.value;$('ra-rate-v').textContent=e.value+' mm/h'});
+$('ra-block').onchange=e=>{rn.blk=e.target.checked;rnDemo.redraw()};
+$('ra-cars').onchange=e=>{rn.cars=e.target.checked};
+$('ra-reset').onclick=()=>{rn.h.fill(0);rn.t=0;rnDemo.redraw()};
+
+/* ---- 5 frame budget ---- */
+const bd={fps:30,sc:2,e:5},PLACE=[3,3,2.5,2.5,2,1,2.7]; // README placeholder targets for a 60 fps frame (ms)
+const bdDemo=demo('bd-cv',{draw(g,w,h){
+  const fs=fsOf(w),m=14,x0=m,x1=w-m,ms=1000/bd.fps,pxms=(x1-x0)/33.34,palette=[COL.green,COL.water,COL.amber,COL.hot,COL.car,COL.dim,COL.mark];
+  T(g,'FRAME TIME '+ms.toFixed(1)+' ms  (axis 0 to 33.3 ms)',m,fs+4,COL.ink,fs);
+  const by=fs+14,bh=34;let c=0;
+  PLACE.forEach((p,i)=>{const a=Math.min(c,ms),b=Math.min(c+p,ms);if(b>a){g.fillStyle=palette[i];g.fillRect(x0+a*pxms,by,(b-a)*pxms,bh);
+    if((b-a)*pxms>32)T(g,p.toFixed(1),x0+(a+b)/2*pxms,by+bh/2+4,i===6?COL.ink:COL.bg,fs,'center')}c+=p});
+  if(c<ms){g.strokeStyle=COL.dim;g.lineWidth=1;g.setLineDash([4,4]);g.strokeRect(x0+c*pxms,by+.5,(ms-c)*pxms,bh);g.setLineDash([]);
+    if((ms-c)*pxms>60)T(g,'spare '+(ms-c).toFixed(1),x0+(c+ms)/2*pxms,by+bh/2+4,COL.dim,fs,'center')}
+  g.strokeStyle=COL.ink;g.lineWidth=2;g.strokeRect(x0,by,ms*pxms,bh);
+  for(const t of[0,16.7,33.3]){g.fillStyle=COL.dim;g.fillRect(x0+t*pxms-.5,by+bh,1,5);T(g,t+' ms',x0+t*pxms,by+bh+fs+6,COL.dim,fs,t?(t>30?'right':'center'):'left')}
+  // pixel rates
+  const py=by+bh+fs+26,sw=swishRate(bd.sc),sw2=swishRate(bd.sc,bd.fps),mx=1500,bw=v=>v/mx*(x1-x0-4);
+  T(g,'PIXELS SHADED PER SECOND (million)',m,py+fs,COL.ink,fs);
+  const row=(y,l,v,c,ghost)=>{const bw_=Math.max(2,bw(v));g.fillStyle=c;g.globalAlpha=ghost?.35:1;g.fillRect(x0,y,bw_,18);g.globalAlpha=1;
+    g.font='600 '+fs+'px '+MONO;const tw=g.measureText(l).width;
+    if(x0+bw_+tw+12<x1)T(g,l,x0+bw_+6,y+13,COL.ink,fs);else T(g,l,x0+bw_-6,y+13,ghost?COL.ink:COL.bg,fs,'right')};
+  row(py+fs+8,'GTA VI '+Math.round(GTA_RATE),GTA_RATE,COL.car);
+  row(py+fs+32,'Swish 60 fps '+Math.round(sw)+' ('+(sw/GTA_RATE).toFixed(1)+'x)',sw,COL.hot);
+  row(py+fs+56,'Swish '+bd.fps+' fps '+Math.round(sw2),sw2,COL.hot,true);
+  // LOD axis
+  const ly=py+fs+104,d=lodSwap(bd.e),dd=Math.min(500,d),lx=v=>x0+v/500*(x1-x0);
+  T(g,'LOD SWAP DISTANCE (0 to 500 m)',m,ly,COL.ink,fs);
+  const ay=ly+fs+24;g.strokeStyle=COL.dim;g.lineWidth=2;g.beginPath();g.moveTo(x0,ay);g.lineTo(x1,ay);g.stroke();
+  for(let v=0;v<=500;v+=100){g.fillStyle=COL.dim;g.fillRect(lx(v)-.5,ay,1,6);T(g,v+'',lx(v),ay+fs+8,COL.dim,fs,v?(v>=500?'right':'center'):'left')}
+  for(const [e,l] of[[1,'1 cm'],[5,'5 cm'],[25,'25 cm']]){const x=lx(lodSwap(e));g.fillStyle=COL.mark;g.fillRect(x-1,ay-7,2,7);T(g,l,x,ay-11,COL.dim,fs,'center')}
+  g.fillStyle=COL.hot;g.beginPath();g.moveTo(lx(dd),ay+1);g.lineTo(lx(dd)-7,ay+14);g.lineTo(lx(dd)+7,ay+14);g.closePath();g.fill();
+  put('bd-ms',ms.toFixed(1)+' ms');put('bd-px',(6*bd.sc*bd.sc).toFixed(1)+' M');put('bd-sw',Math.round(sw).toLocaleString('en-US')+' M/s');
+  put('bd-gta',Math.round(GTA_RATE)+' M/s');put('bd-x',(sw/GTA_RATE).toFixed(1)+'x');put('bd-sw2',Math.round(sw2).toLocaleString('en-US')+' M/s');
+  put('bd-d',Math.round(d)+' m')}});
+$('bd-fps').onchange=e=>{bd.fps=+e.target.value;bdDemo.redraw()};
+$('bd-scale').onchange=e=>{bd.sc=+e.target.value;bdDemo.redraw()};
+bind('bd-lod',e=>{bd.e=+e.value;$('bd-lod-v').textContent=e.value+' cm';bdDemo&&bdDemo.redraw()});
+
+poDemo.redraw();trDemo.redraw();chDemo.redraw();rnDemo.redraw();bdDemo.redraw();flush();
+}
+
+/* ===== self-test: the check numbers from the README models ===== */
+function selfTest(){
+  const bad=[],eq=(n,a,b,tol=0)=>{const ok=a===b||(typeof a==='number'&&typeof b==='number'&&Math.abs(a-b)<=tol);if(!ok)bad.push(n+': got '+a+' want '+b);console.assert(ok,n,a,b)};
+  const V={x:45,y:0},R={x:-600,y:300};
+  [[40,9.0],[50,7.8],[30,10.7]].forEach(([w,t])=>eq('intercept w='+w,+intercept(R,V,w).toFixed(1),t));
+  eq('intercept w=u linear',+intercept({x:-100,y:0},V,45).toFixed(2),1.11);
+  eq('intercept none (pursuer behind, slower)',intercept({x:600,y:0},V,30),null);
+  eq('pure pursuit w=40 never',purePursuit({x:600,y:-300},40).arrive,null);
+  eq('pure pursuit w=50 arrives (README 13.3 s; capture radius unstated)',purePursuit({x:600,y:-300},50).arrive,13.5,.6);
+  eq('f70',Math.round(focal(1280,70)),914);eq('f85',Math.round(focal(1280,85)),698);
+  eq('lower camera',+(bottomSpeed(720,focal(1280,70),80,.6)/bottomSpeed(720,focal(1280,70),80,1.6)).toFixed(2),2.67);
+  const f=focal(1280,70);eq('blur30',+blur(postSpeed(f,4,80,10),30).toFixed(1),48.7);eq('blur60',+blur(postSpeed(f,4,80,10),60).toFixed(1),24.4);
+  [[30,22.5,37.0,1788],[60,62.2,15.0,1447],[65,89.9,10.6,1108]].forEach(([mph,g,d,q])=>{const v=mph*MPH;
+    eq('gap'+mph,+eqGap(v).toFixed(1),g);eq('density'+mph,+density(v).toFixed(1),d);eq('flow'+mph,Math.round(flowPerH(v)),q)});
+  eq('bubble',Math.round(bubbleCars()),33);
+  const h=rainRun(25,10,true);eq('film',+h[20].toFixed(2),.41);eq('dip',+h[RDIP].toFixed(1),20.6);
+  eq('x13',+(swishRate(2)/GTA_RATE).toFixed(1),13.0);eq('x3.3',+(swishRate(1)/GTA_RATE).toFixed(1),3.3);
+  [[1,18],[5,91],[25,457]].forEach(([e,d])=>eq('lod'+e,Math.round(lodSwap(e)),d));
+  console[bad.length?'error':'info'](bad.length?'self-test FAILED':'self-test ok',bad);return bad}
+if(typeof document!=='undefined')boot();
+selfTest();
+</script>

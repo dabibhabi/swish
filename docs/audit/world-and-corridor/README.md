@@ -4,10 +4,10 @@ against: 94b9a8b
 topic: World, LIE Corridor, Queens Network & Binary Assets
 tags: [audit, world-and-corridor]
 cssclasses: [audit]
-findings: 26
+findings: 27
 fixed: 0
 partly: 0
-open: 26
+open: 27
 ---
 
 # Audit: World, LIE Corridor, Queens Network & Binary Assets
@@ -16,7 +16,7 @@ open: 26
 **[← Master audit index](../README.md)** · Prev: [vehicle-physics-and-assets](../vehicle-physics-and-assets/README.md) · Next: [debug-ui-and-tests](../debug-ui-and-tests/README.md)
 
 > [!abstract] At a glance
-> **26 findings** · ✅ 0 fixed · 🟡 0 partly · ⚪ 26 open · ↪ 0 promoted · ↩ 0 withdrawn
+> **27 findings** · ✅ 0 fixed · 🟡 0 partly · ⚪ 27 open · ↪ 0 promoted · ↩ 0 withdrawn
 
 > [!note]- Contents (click to expand)
 > - [[#Findings Overview (`WC-01`–`WC-26`)|Findings Overview (`WC-01`–`WC-26`)]]
@@ -49,6 +49,7 @@ open: 26
 >   - [[#13. Extract shared `tools/_corridor_io.py` (`~190` lines duplicated) and delete C1 `Plain` demo-ramp code (`~65` lines)|WC-13]] Extract shared `tools/_corridor_io.py` (`~190` lines duplicated) and…
 >   - [[#14. Split `CorridorNetwork.cpp` (`1,125` lines) and `CorridorBridges.cpp` (`915` lines) below the 800-line ceiling|WC-14]] Split `CorridorNetwork.cpp` (`1,125` lines) and…
 >   - [[#25. Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched `LightingLab` quads, and `lab_probe()` ignoring area lights|WC-25]] Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched…
+>   - [[#27. `SWISH_SPAWN` is parsed in release with no finite or range check|WC-27]] `SWISH_SPAWN` is parsed in release with no finite or range check
 > - [[#Interview nuggets|Interview nuggets]]
 
 ## Dashboard
@@ -81,6 +82,7 @@ open: 26
 | [[#13. Extract shared `tools/_corridor_io.py` (`~190` lines duplicated) and delete C1 `Plain` demo-ramp code (`~65` lines)\|WC-13]] | Nice | Extract shared `tools/_corridor_io.py` (`~190` lines duplicated) and delete C1 `Plain` demo-ramp code (`~65` lines) | ⚪ Open |
 | [[#14. Split `CorridorNetwork.cpp` (`1,125` lines) and `CorridorBridges.cpp` (`915` lines) below the 800-line ceiling\|WC-14]] | Nice | Split `CorridorNetwork.cpp` (`1,125` lines) and `CorridorBridges.cpp` (`915` lines) below the 800-line ceiling | ⚪ Open |
 | [[#25. Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched `LightingLab` quads, and `lab_probe()` ignoring area lights\|WC-25]] | Nice | Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched `LightingLab` quads, and `lab_probe()` ignoring area lights | ⚪ Open |
+| [[#27. `SWISH_SPAWN` is parsed in release with no finite or range check\|WC-27]] | Nice | `SWISH_SPAWN` is parsed in release with no finite or range check | ⚪ Open |
 
 <!-- audit-nav:end -->
 
@@ -120,6 +122,7 @@ open: 26
 | `WC-13` | Nice to Have | Lean | Deduplicate `tools/_corridor_io.py` (`~190` lines) and delete C1 `Plain` demo-ramp code (`~65` lines) |
 | `WC-14` | Nice to Have | Maintainability | Split `CorridorNetwork.cpp` (`1,125` L) and `CorridorBridges.cpp` (`915` L) below 800-line ceiling |
 | `WC-25` | Nice to Have | Polish / Lab | `emit_sweep_dashes` normalizes `out.right` (buries dashes $1.1\,\text{mm}$); `LightingLab` emits ~1,900 unbatched quads and `lab_probe` ignores 29 `RectLightDesc`s |
+| `WC-27` | Nice to Have | Spawn hook | `SWISH_SPAWN` is parsed in release with no finite or range check: NaN, a negative distance or an empty ramp list reach undefined behaviour *(Round 5)* |
 
 ---
 
@@ -1254,7 +1257,7 @@ const float plane = al.surface_y(s, inner) + (high - al.surface_y(s, inner)) * e
 - **Smallest fix:** Split `CorridorNetwork.cpp` into solver (`CorridorNetworkSolver.cpp`), runtime handoff (`CorridorNetworkDrive.cpp`), and signs (`CorridorNetworkSigns.cpp`); split `CorridorBridges.cpp` into layout/merge rules vs `CorridorBridgesMesh.cpp`; move corridor-only constants from `RoadScene/RoadParams.h` into `Corridor/CorridorParams.h`.
 
 ### 25. Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched `LightingLab` quads, and `lab_probe()` ignoring area lights
-<sup>[[#Dashboard|↑ dashboard]] · [[#14. Split `CorridorNetwork.cpp` (`1,125` lines) and `CorridorBridges.cpp` (`915` lines) below the 800-line ceiling|← WC-14]]</sup> <!-- audit-nav-line -->
+<sup>[[#Dashboard|↑ dashboard]] · [[#14. Split `CorridorNetwork.cpp` (`1,125` lines) and `CorridorBridges.cpp` (`915` lines) below the 800-line ceiling|← WC-14]] · [[#27. `SWISH_SPAWN` is parsed in release with no finite or range check|WC-27 →]]</sup> <!-- audit-nav-line -->
 - **ID:** `WC-25`
 - **Where:** [`src/scene/RoadScene/MeshBuilder.cpp:210-214, 334`](../../../src/scene/RoadScene/MeshBuilder.cpp), [`src/scene/RoadScene/MeshShapes.h:34-40`](../../../src/scene/RoadScene/MeshShapes.h), [`src/scene/LightingLab/LightingLab.cpp:87-263, 310-328`](../../../src/scene/LightingLab/LightingLab.cpp)
 - **What this is:** Banked curve lane-dash interpolation and the Lighting Lab scene/telemetry probe.
@@ -1289,6 +1292,36 @@ out.right       = h > 1e-6f ? Vec3(r.x / h, r.y, r.z / h) : r;
 
 - **Smallest fix:** Normalize only the horizontal $(x, z)$ components of `out.right` in [`MeshBuilder.cpp:334`](../../../src/scene/RoadScene/MeshBuilder.cpp); batch `LightingLab` shapes per material/emissive group with `push_quad()`/`close_batch()`; pass `w.rects` into `lab_probe()` to include area-light lux.
 - **If we skip it:** Outer-lane dashes Z-fight/sink slightly on banked curves, `LightingLab` burns ~1,900 draw calls on simple boxes, and lab lux telemetry reads zero under all 29 area-light panels.
+
+### 27. `SWISH_SPAWN` is parsed in release with no finite or range check
+<sup>[[#Dashboard|↑ dashboard]] · [[#25. Banked dash burial (`emit_sweep_dashes`), ~1,900 unbatched `LightingLab` quads, and `lab_probe()` ignoring area lights|← WC-25]]</sup> <!-- audit-nav-line -->
+- **ID:** `WC-27` *(Round 5)*
+- **Severity:** Nice to Have.
+- **Where:** [`src/scene/Corridor/CorridorDriver.cpp:70-92`](../../../src/scene/Corridor/CorridorDriver.cpp)
+- **What this is:** The spawn hook for screenshots (`SWISH_SPAWN="road,metres,dir,lane"` or `"ramp<k>,u"`). Batch 4B promoted it from the debug build to both builds. `SWISH_HELI` got an `isfinite` guard in the same change; this did not.
+- **Problem:** Three inputs reach undefined behaviour or a bad read:
+  1. `SWISH_SPAWN=lie,nan` passes `sscanf`. `place()` clamps NaN (the result is NaN), the station lookup casts NaN to `size_t`, and the car is placed at a NaN position.
+  2. `SWISH_SPAWN=ramp0,-5` casts a negative `double` to `size_t` (`sm / kStep`).
+  3. With no ramps loaded, `R.size() - 1` wraps to the largest `size_t`, `std::min` keeps the parsed index, and `R[k]` reads out of bounds.
+
+```cpp
+// Problem: src/scene/Corridor/CorridorDriver.cpp:74-78
+if (std::sscanf(e, "%15[^,],%lf,%d,%lf", key, &sm, &d, &lo) < 2) return;
+if (std::strncmp(key, "ramp", 4) == 0) {
+    const auto&  R = m_net.ramps();
+    const size_t k = std::min<size_t>(std::strtoul(key + 4, nullptr, 10), R.size() - 1);
+```
+
+```cpp
+// Fix: reject bad numbers once, and an empty ramp list
+if (!std::isfinite(sm) || !std::isfinite(lo) || sm < 0.0) return;
+if (std::strncmp(key, "ramp", 4) == 0) {
+    const auto& R = m_net.ramps();
+    if (R.empty()) return;
+```
+
+- **Smallest fix:** The two guards above.
+- **If we skip it:** A typo in a screenshot script gives a black frame or a crash in the shipped binary. Normal play never sets the variable.
 
 ## Interview nuggets
 

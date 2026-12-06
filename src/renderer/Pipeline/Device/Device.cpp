@@ -16,10 +16,10 @@
 
 namespace swish {
 
-// config/pipeline_cache.bin: per-user cache dir, never inside an app bundle (see utils/io/AppPaths.h).
+
 static std::string pipeline_cache_path() { return util::paths::user_cache_dir() + "pipeline_cache.bin"; }
 
-void Device::init(VkInstance instance, VkSurfaceKHR surface) {
+void Device::init(VkInstance instance, VkSurfaceKHR surface) { // initilizes the device (device is interface btwn vk api and phys device)
     uint32_t deviceCount = 0;
     vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
     std::vector<VkPhysicalDevice> devices(deviceCount);

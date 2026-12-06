@@ -1,0 +1,429 @@
+{
+ "remove": [
+  "PoliceLED_"
+ ],
+ "colours": {
+  "Blue": [
+   0.03,
+   0.07,
+   0.5
+  ],
+  "Red": [
+   0.55,
+   0.03,
+   0.03
+  ]
+ },
+ "modules": [
+  {
+   "name": "Visor_1",
+   "colour": "Blue",
+   "at": [
+    -0.438,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_2",
+   "colour": "Blue",
+   "at": [
+    -0.312,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_3",
+   "colour": "Blue",
+   "at": [
+    -0.188,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_4",
+   "colour": "Blue",
+   "at": [
+    -0.062,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_5",
+   "colour": "Red",
+   "at": [
+    0.062,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_6",
+   "colour": "Red",
+   "at": [
+    0.188,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_7",
+   "colour": "Red",
+   "at": [
+    0.312,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Visor_8",
+   "colour": "Red",
+   "at": [
+    0.438,
+    -0.3,
+    1.672
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.105,
+    0.022
+   ]
+  },
+  {
+   "name": "Grille_L1",
+   "colour": "Red",
+   "at": [
+    0.155,
+    -3.2,
+    0.95
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.095,
+    0.022
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Grille_R1",
+   "colour": "Blue",
+   "at": [
+    -0.155,
+    -3.2,
+    0.95
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.095,
+    0.022
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Grille_L2",
+   "colour": "Red",
+   "at": [
+    0.265,
+    -3.2,
+    0.95
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.095,
+    0.022
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Grille_R2",
+   "colour": "Blue",
+   "at": [
+    -0.265,
+    -3.2,
+    0.95
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.095,
+    0.022
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "PushBar_L",
+   "colour": "Red",
+   "at": [
+    0.27,
+    -3.2,
+    1.065
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.028
+   ],
+   "seat_on": "PushBar"
+  },
+  {
+   "name": "PushBar_R",
+   "colour": "Blue",
+   "at": [
+    -0.27,
+    -3.2,
+    1.065
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.028
+   ],
+   "seat_on": "PushBar"
+  },
+  {
+   "name": "Mirror_L",
+   "colour": "Red",
+   "at": [
+    0.94,
+    -3.2,
+    1.27
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.07,
+    0.02
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Mirror_R",
+   "colour": "Blue",
+   "at": [
+    -0.94,
+    -3.2,
+    1.27
+   ],
+   "facing": [
+    0,
+    -1,
+    0
+   ],
+   "size": [
+    0.07,
+    0.02
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Rear_L1",
+   "colour": "Red",
+   "at": [
+    0.12,
+    3.5,
+    1.6
+   ],
+   "facing": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.026
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Rear_R1",
+   "colour": "Blue",
+   "at": [
+    -0.12,
+    3.5,
+    1.6
+   ],
+   "facing": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.026
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Rear_L2",
+   "colour": "Red",
+   "at": [
+    0.25,
+    3.5,
+    1.6
+   ],
+   "facing": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.026
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Rear_R2",
+   "colour": "Blue",
+   "at": [
+    -0.25,
+    3.5,
+    1.6
+   ],
+   "facing": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.026
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Rear_L3",
+   "colour": "Red",
+   "at": [
+    0.38,
+    3.5,
+    1.6
+   ],
+   "facing": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.026
+   ],
+   "seat_on": "Body"
+  },
+  {
+   "name": "Rear_R3",
+   "colour": "Blue",
+   "at": [
+    -0.38,
+    3.5,
+    1.6
+   ],
+   "facing": [
+    0,
+    1,
+    0
+   ],
+   "size": [
+    0.11,
+    0.026
+   ],
+   "seat_on": "Body"
+  }
+ ]
+}

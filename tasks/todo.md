@@ -9,6 +9,104 @@
 > shipped: `git log` and [`CHANGELOG.md`](../CHANGELOG.md). Current user goal:
 > [`docs/user-goals/CURRENT.md`](../docs/user-goals/CURRENT.md).
 
+> **Who does what (2026-11-28).** Owner hand-work (GPU/CPU/perf, rigid-body and vehicle dynamics, rain math, the
+> math of traffic and police AI) lives in [`workbook/`](../workbook/README.md), tasks 01-29 plus the planned 30-46.
+> Everything else is Claude's queue in [`claude-todo.md`](claude-todo.md). This file keeps the detailed plans;
+> the two lists say who picks each item up. Stale boxes were ticked on 2026-11-28 with their evidence.
+
+## Visual upgrade toward the meshy-ai-analysis concepts: owner vs AI split (researched 2026-11-28; plan drafted by AI, owner approved saving it)
+
+Source plan: [`docs/concepts/meshy-ai-plan.md`](../docs/concepts/meshy-ai-plan.md) (phases 0-10 + appendix). Concepts: `docs/concepts/meshy-ai-analysis/` (AI edits of saved frames, not specs; keep the mapped scale even where the edit redraws the Unisphere or skyline larger).
+Feasible inside the current deferred chain (no new renderer). Plan claims checked in code 2026-11-28: `SWISH_CAMERA`/`SWISH_HELI`/`SWISH_TOD` (`src/core/App/AppInit.cpp:501-511`), F12 capture (`AppInput.cpp:64`), SSR replace debug-only (`shaders/ssr.frag:142`), underbody occlusion (`lighting.frag:191`), god-rays take one `sunUV` (`godrays.frag:30`), `bloom_max`, `emit_tunnel`, `kMaxRoofVolumes = 12`, `m_lens_nits`.
+Gaps the plan does not stress: (1) chase concepts need NPC traffic (T1, no code yet) and the police Durango flashing (R10); (2) vehicle-dynamics concept frame was taken at 0 mph, so roll/blur need a moving capture; (3) 174 open audit findings (76 Must Fix), GPU sync ones first; (4) every debug look promoted to release changes release output: intended golden update + changelog.
+
+**Owner (learning goals: GPU/CPU/perf, rain math, rigid-body dynamics).** CLAUDE.md workbook rule applies: AI never implements these.
+- [ ] Workbook 01 GPU baseline + 02 validation build, before any visual change (release is near the 60 Hz cap)
+- [ ] Frame sync: workbook 08, 09, 15, 18 (audit GPU Must Fix)
+- [ ] Workbook 06 light list, 12 descriptor allocator
+- [ ] Promote the SSR replace to release (`ssr.frag:142`, plan 1.2) with a golden update
+- [ ] Rain chain = plan items: 05 (plan 2.4 rain at night), 07 (4.3 lit streaks), 10 (analytic lamp/headlight cone), 14 (3.1 puddles, height field instead of a mask), 17 (lit spray), 19 (4.1 windshield + airflow wind vector), 23 (4.2 paint beads), 24 (2.3 after-rain)
+- [ ] Rigid body from the audit ([`docs/audit/vehicle-physics-and-assets/README.md`](../docs/audit/vehicle-physics-and-assets/README.md)): VP-04 slope normal force + phantom anti-roll lift, VP-05 `RigidBody` double roll, VP-18 grade/banking, VP-22 zero-mass NaN, VP-24 kinematic handoff spike, VP-21 self-aligning torque sign
+- [ ] Phase C slip ratio that triggers tyre smoke (AI does the billboard plumbing)
+- [ ] Plan phase 10: per-effect GPU budget as AI work lands
+
+**AI (outside the learning goals).**
+- [ ] Phase 0 screenshot harness: `SWISH_RAIN`, `SWISH_WEATHER`, `SWISH_SHOT_AT` (capture then quit, reuse F12 path), `config/shots.toml` with the 8 shots, one command on Arch into a dated folder. First, since every later step is judged by it
+- [ ] Phase 1 tuning: golden-hour glare split (1.1), bloom threshold + small emissive lamp heads (night and tunnel blobs), clearcoat on paint only (1.3)
+- [ ] Assets ahead of each owner task: cloud masks, patch/crack mask, tunnel tiles + grime, concrete stains, window atlas, rain panoramas (2.1); a mask for workbook 14 only if that task asks for one
+- [ ] Geometry/shaders: cloud layer gating the sun (2.2), pavement patches + lane wear (3.2-3.4), tunnel fixtures (5), flyover girders + stains (6), facade interior mapping (7), landmark ribs (8), trees + horizon cards (9), Manhattan skyline as a far card
+- [ ] Chase shots plumbing: NPC spawn/despawn, pool and draws around the owner's IDM/MOBIL (workbook 35-36), police Durango in the chase (R6 owner check, R10 flashing lenses) driven by the owner's pursuit math (workbook 37), smoke billboard on the spray system fed by the owner's slip number
+- [ ] Audit fixes in non-learning areas (world, debug UI, build), docs, changelog
+
+**Order.** 1: AI Phase 0 while owner does 01 + 02. 2: owner sync tasks, AI Phase 1. 3: owner rain chain 05 → 06 → 07 → 10 → 14 with AI assets ahead; AI tunnel/flyover/facades in parallel. 4: owner VP fixes interleaved; AI traffic + police car.
+
+## Car repair: unmarked police Durango SRT Hellcat (proposed 2026-11-27, plan drafted by AI, waiting for the owner's go)
+
+Start point: `assets/durango/durango_hellcat_police-v6.blend` (Meshy body, already rigged: wheels, calipers, steering wheel, needles, wipers, 6 lamps). Work on Arch (Blender 5.3, RTX 3060), outputs in `assets/durango/fable/`, never overwriting v1-v6. Scripts in `tools/car_builder/`.
+Measured (`inspect_car.py`, renders in `assets/durango/fable/before/`): body 152,707 triangles with 6,270 open edges and 184 loose fragments (the windshield and front door openings were torn out of the shell); push bar is a melted part of the body; rear windows are painted on; 35 materials (limit 20).
+Approach: keep the Meshy shell for the overall shape, replace the broken zones with clean scripted geometry. Honest target: clean and believable at driving distance and from the seat, not a match for a dealer photo.
+
+- [x] R1 Greenhouse (2026-11-27): body rebuilt from the untouched Meshy shell with `tools/car_builder/repair_shell.py`; clean windshield and front door openings, new panes, seal lips, round wheel arches. Output `assets/durango/fable/durango_hellcat_police-v7-fable.blend` and `.glb`, renders in `fable/r1/`. Not yet loaded in Swish. Left over: shell tyre scraps under the sills, mirror bases rough, interior not reviewed.
+- [x] R2 Push bar (2026-11-27): no rebuild needed. The blob was damage from the earlier pass; on the untouched shell the bar is a separate, well-shaped piece. `repair_shell.py` now splits it off by connectivity as `PushBar` (one closed shell, 9,386 triangles, satin black, smoothed) and drops loose underbody pieces that reach the ground. Output `fable/durango_hellcat_police-v8-fable.*`, renders `fable/r2/`.
+- [x] R3 Wheels and arches (2026-11-27): `tools/car_builder/make_wheels.py` builds tyre (tread, sidewall), twin five-spoke rim, rotor and red caliper per corner; arch lips and new wheel-well tubs; shell wheel-well scraps removed. Output `fable/durango_hellcat_police-v9-fable.*`, renders `fable/r3/`. Not loaded in Swish. Left: thin slivers at the back of the rear arches.
+- [x] R4 Police kit (2026-11-27): 22 modules from `fable/police_lights.json` via `tools/car_builder/add_light_modules.py` (visor 8, grille 4, push bar 2, mirrors 2, rear 6), seated by ray cast, named `PoliceLight_*`. Output v12-fable. Unlit: flashing needs engine support. Spotlight kept from v6.
+- [ ] R5 Materials: matte white paint as its own material without baked shadows. Merge to 20 done 2026-11-27 (`fable/materials.json`, `merge_materials.py`, output v10-fable, validator passes). Loader fix the same day: untextured materials no longer draw white.
+- [x] R5b Interior (2026-11-27): old pillar pieces removed; `make_lining.py` lines the cabin with a copy of the body's own greenhouse faces; seals two-sided and protected. Output v11-fable, built by `fable/build.sh`. Left: small dark slivers at the hood's rear corners (lining under the wing tops), hood facets near the windshield base, gauges hidden behind the wheel from the current eye position. Six failed variants are listed in the changelog.
+- [ ] R6 Validator exit 0 (done), load in Swish on Arch (done 2026-11-27: named rig, 49 fps, shots in `fable/swish/`), owner check and a driving test still to do
+- [x] R8 Cockpit root cause (2026-11-27): the Meshy shell had a whole interior welded inside `Body`; `strip_interior()` removes 121,941 enclosed faces. Owner's `hellcat-factory-wheel.glb` fitted with `plug_part.py`. Output v15-fable (253,109 triangles, 19 materials). `make_steering_wheel.py` (from scratch) kept as a tool, not used on this car.
+- [x] R9 Drives as a Durango (2026-11-27): `car_profiles::durango_hellcat()` (AWD, 8-speed, 710 hp; 0-100 km/h 3.55 s, 289 km/h), dials calibrated (`kGaugeDurango`), owner's new dashboard and enlarged wheel fitted. Output v17-fable. Open: figures marked `[mem]` need a source; needle motion while driving unchecked.
+- [x] R12 (2026-11-27) Drive log to SQLite: `[drive]` line once a second (mph, rpm, gear, needle angles, profile) and `scripts/swish_logdb.py`. Steering wheel matched to references: real wheel 381 mm; ours 507 mm, 10 cm nearer the driver, eye 1.38 m, because the generated dashboard's binnacle is about 39 % oversized. Output v18-fable.
+- [ ] R10 Sirens (owner asked to look into it 2026-11-27). Found: lamp glow is a 2-bit `lens` id per submesh with one brightness each (`CarEntity::m_lens_nits`), cast light comes from `car_spot_lights`, and Swish has no audio system. Smallest slice: flashing `PoliceLight_*` lenses on a key, no cast light, no sound. Waiting for the owner's go and a choice on sound. Owner 2026-11-28: lenses plus cast light, planned as S2-S3 in [heist-police-chase.md](heist-police-chase.md); sound still waits on an audio system.
+- [ ] R11 Console (owner: later).
+- [x] R7 `car-repair` skill written 2026-11-27 (`.claude/skills/vehicle/car-repair/SKILL.md`, local): nine steps with a done-test each, a table of what Swish does with a car, a table of mesh-work failures. Listed on three car agents. Still constants in the scripts, not per-car files: window zones (`repair_shell.py`), wheel sizes (`make_wheels.py`), lining limits (`make_lining.py`).
+
+## Car build: Civic Type R EK9, first run of the car agents (decided 2026-11-27, grilling session; plan drafted by AI)
+
+Decisions:
+- First car: the existing `assets/cars/2000_honda_civic_type_r_ek9.glb` (54,622 triangles, 27 materials, 854 nodes, no pivots or lamps). It is re-rigged, not built from the blockout.
+- Scope: drivable + look pass (paint as its own material, glass, glowing lamp lenses, wheels, trim) + working cockpit.
+- Cockpit: steering wheel turns (mesh exists); **new** needle meshes on the painted dials; **new** wiper arms and blades fitted to the glass.
+- Physics: real EK9 figures (front-wheel drive, B16B, 5-speed, about 1,050 kg), each number with a cited source.
+- Who builds: the car agents, by script files run headless in Blender; no inline Blender code.
+- Team: keep the four car agents and add two specialists: a cockpit and instruments agent, and a paint and materials agent. New skills and one new script for re-rigging a downloaded model and merging materials to 20 or fewer.
+- Pacing: run without pausing to the first drivable car (rig, materials, export, validator pass), then stop for the owner to load it. Look pass and cockpit come after that check.
+- Asset: source is Sketchfab (owner will send the link; the site was down). File names suggest a game-extracted model, unconfirmed. Personal use only: the model and everything built from it stay in git-ignored `assets/cars/`, nothing pushed or published, `assets/CREDITS.md` records "source unconfirmed" until the link arrives.
+- Deferred: custom styling after a designer (DDiaz Designs), until the owner sends a link or images.
+- Machine: Blender 5.1.2 on the Mac; the owner tests in the app.
+
+- [ ] Two new agents (cockpit, paint and materials) and the new skills. Deferred 2026-11-27 (owner had no preference): not needed for the first drivable car; decide again before the look pass.
+- [x] `tools/car_builder/rig_existing.py`: orient, ground, pivots, calipers, lamps, windshield name, material merge
+- [x] EK9: brief with sourced figures; re-rig; validator exit 0 (`assets/cars/ek9/`: `ek9.glb`, `rig.json`, `brief.md`, `BUILD.md`, `preview.png`). Open: torque, rev limit and tyre size still need a source before stage 6.
+- [x] STOP (passed 2026-11-27: named rig, cabin solid, right-hand seat, steering wheel turns, EK9 profile drives right): owner loads it in Swish and reports the log: `SWISH_CAR=$PWD/assets/cars/ek9/ek9.glb make debug`. Check: `named rig`, four `wheel` lines, no `WHEEL RECOVERY FAILED`, wheels spin and steer, lamps light, the car is right-hand drive.
+- [ ] Look pass (exterior)
+- [ ] Cockpit: steering wheel (done 2026-11-27, owner checked), needles, wipers
+- [x] EK9 `CarProfile` + tests (`car_profiles::civic_ek9()`, front-wheel drive; brought forward at the owner's request). Open: rpm and engine braking still follow the rear axle.
+- [ ] CREDITS.md updated when the link arrives
+
+## Project ambition: games research, PDFs, artifact, audit round 5 (decided 2026-11-27, grilling session; plan drafted by AI)
+
+Decisions:
+- Pages live in a new `docs/project-ambition/` (index README + one README per topic). The wishlist `docs/nice-to-have/README.md` gets new rows linking there. Existing research (`docs/research/traffic-ai/`, `docs/rain/`, nice-to-have pages, artifacts) is linked and built on, not repeated.
+- Six pages: (1) GTA 5/6 traffic, (2) GTA 6 police and chase, (3) Need for Speed Hot Pursuit cinematic chases, (4) Project Cars rain, (5) how GTA 6 holds 30 fps, (6) reviews and Reddit: what players praise and criticise, and what that means for Swish.
+- Each page: what the game does (sourced), an educated guess at the maths and code (marked as a guess), then the Swish build path (budget, files, a 1-2 day first slice). No code written; nothing added to the active plan.
+- PDFs: one "Project Ambition" deep-dive PDF (LaTeX, chapter per topic) + one dark-mode diagram PDF per topic (5; the reviews page gets none).
+- Artifact: one new "Project Ambition" hub, six sections with a small live demo each, built through the motion-pm agent team; links the existing traffic artifacts.
+- Ponytail: full code audit as **round 5, new code only** (changes since `94b9a8b`), findings added to `docs/audit/` with new ids.
+- Sources: web search plus the owner's Chrome (allowed 2026-11-27) for Reddit and pages that block bots.
+- Run mode: one at a time, no parallel burst. Order: traffic, police, chases, rain, 30 fps, reviews; each = research, page, dark PDF. Then deep-dive PDF, artifact, audit.
+
+- [x] 1 Traffic: research, page, dark PDF (also: papers library, Reddit to-do)
+- [x] 2 Police: research, page, dark PDF
+- [x] 3 Cinematic chases: research, page, dark PDF
+- [x] 4 Project Cars rain: research, page, dark PDF (also: context-todo.md for the owner)
+- [x] 5 GTA 6 at 30 fps: research, page, dark PDF
+- [x] 6 Reviews page
+- [x] Index README + wishlist rows + docs index
+- [x] Deep-dive PDF (27 pages, docs/project-ambition/deep-dive/)
+- [x] Artifact hub (motion-pm): https://claude.ai/artifact/GnNxvwztSNoZCr948tDAeK (private)
+- [x] Audit round 5 (6 findings: VR-15, VR-16, BP-21, WC-27, DT-22, DT-23)
+- [x] Changelog, sync to Arch (2026-11-27: docs, PDFs, papers, the two fixes; Arch's own code work in progress left on Arch)
+
 ## Workbook: interview nuggets, fundamentals, readability, Arch sync (decided 2026-11-27, grilling session; plan drafted by AI)
 
 Decisions:
@@ -33,7 +131,7 @@ Decisions:
 
 Idea doc: [docs/nice-to-have/npc-traffic-ai/README.md](../docs/nice-to-have/npc-traffic-ai/README.md). Showcase (sketch of the behaviour): https://claude.ai/artifact/D4rBLmmjaSbjbQVrknWVEE (private).
 Decisions:
-- Build order: NPC traffic first, then NFS-realistic police (heat, radar + line of sight, box-in, rolling roadblock, PIT, spikes, helicopter, no rubber-banding), then open world.
+- Build order: NPC traffic first, then NFS-realistic police (heat, radar + line of sight, box-in, rolling roadblock, PIT, spikes, helicopter, no rubber-banding), then open world. Exception (owner, 2026-11-28): the police chase runs on an empty road first, S2-S9 of [heist-police-chase.md](heist-police-chase.md); only its finale waits for traffic.
 - Physics: hybrid. Kinematic on lane splines far away; switch to full 6-DOF within ~60 m of the player or on contact.
 - Personalities: realistic NYC mix (mostly calm; some aggressive: tailgate, weave, brake-check; slow trucks; distracted). Reactions to the player: yield / move right, flash, honk.
 - Models: owner sources Sketchfab models; every model gets a credit (author, licence, URL) in a CREDITS file next to the asset; check each licence allows use (CC-BY needs attribution; no NC models if the project is ever shared commercially).
@@ -153,7 +251,7 @@ Decisions: promote proven debug features to release (each one an intended golden
 - [x] **Batch 2 (world)** — done 2026-11-26 (Arch 570/544 green; fixes 12-15 in docs/audit/fixes/README.md; debug-gated, release promotion in batch 4): `QN-05` LIC viaduct + cut; `VR-10` procedural city blocks by district; `VR-11` low-poly tree meshes + card far LOD; `VR-12` shader window grid for glass + CC0 facade textures for brick/concrete.
 - [x] **Batch 3 (car)** — done 2026-11-26 (fixes 16-18: metallic paint + full clearcoat, smooth shadow edge + analytic contact AO, sky multi-scatter lift x2 + S-curve contrast, 15 deg brake cone; mostly debug-gated): glossy showroom: clearcoat + IBL, flakes on, lit red tails/brake, soft contact shadow under the car.
 - [x] **Batch 4 (release promotion / image quality, `VR-09`):** done 2026-11-26 (fixes 19-20; Arch 571/545 green): procedural sky + TOD (golden hour) in release, SSAO, PCSS + cascade blend, TAA (on in both builds), wet-road sheen, lamps, wide bloom, the full world (LIE bake, Queens network, city, trees, facades, street lamps). Open: re-test SSAA scale with TAA on (`FV` row), SSR swap (`FV-34`).
-- [ ] Gates per item: Linux `snap.sh` before/after shots at the same spawn/TOD, `make test-debug`, changelog, finding marked fixed + `make audit-nav`.
+- [x] Gates per item: Linux `snap.sh` before/after shots at the same spawn/TOD, `make test-debug`, changelog, finding marked fixed + `make audit-nav`. *(shipped, checked 2026-11-28: batches 1-4 done, changelog 2026-11-26 4A/4B)*
 
 ## Owner visual bugs B1-B3 (planned 2026-11-26, grilling session; plan drafted by AI)
 
@@ -164,7 +262,7 @@ Source: [docs/audit/Add more to Audit.md](../docs/audit/Add%20more%20to%20Audit.
 - [x] **VP-25** lamp smear (screenshot was `make debug`): after VP-07, owner re-checks with TAA + motion blur on; if the smear remains, draw lens glass into the velocity pass and set `emissiveNits` on glass draw calls.
 - [x] **QN-04** tunnel grass: lift the ground over the tube (pavement band ~1.5 m above the ceiling) instead of skipping tube stations in [CorridorGround.cpp:74](../src/scene/Corridor/CorridorGround.cpp).
 - [x] **QN-05** LIE profile (done 2026-11-26: profile rows + re-bake; walls/piers deferred as FV-12/FV-13): LIC viaduct 21st St to Van Dam St (c 1.09-1.53 mi) at ~9 m deck (toml value, measure later); hold the cut level from Greenpoint Ave to the BQE (c 1.55-1.80 mi) with retaining walls like ref E2; LIE stays under the BQE. Re-bake LIE + network; intended golden update + changelog.
-- [ ] Gates per item: `make test-debug`, release goldens untouched unless intended (QN-05), changelog entry, mark the finding fixed in its audit README, `make audit-nav`.
+- [x] Gates per item: `make test-debug`, release goldens untouched unless intended (QN-05), changelog entry, mark the finding fixed in its audit README, `make audit-nav`. *(shipped, checked 2026-11-28: CL-04, VP-07, VP-25, QN-04, QN-05 all ticked)*
 
 ## Audit round 4: deep bug hunt (planned 2026-11-25, grilling session; plan drafted by AI)
 
@@ -271,7 +369,7 @@ Agent defaults (not owner calls; change if wrong):
 
 Order (one code agent at a time; gates after each item: `make test-debug`, `make check`, changelog in `docs/changelog/2026-11.md`, tuning notes in `docs/corridor/tuning-notes.md`, architecture in `docs/endless-road.md`, owner check in the app):
 
-- [ ] **N0** Reference sheet `docs/queens-network-reference/`: per road, the lanes, median, barrier, lamps, bridge styles and sign type. Per junction, an aerial layout sketch. Per landmark (decision 9), a note. Uses the Chrome connector, Google Maps aerials and Street View. Saved photos must be CC-licensed; otherwise save links and measurements only.
+- [x] **N0** Reference sheet `docs/queens-network-reference/`: per road, the lanes, median, barrier, lamps, bridge styles and sign type. Per junction, an aerial layout sketch. Per landmark (decision 9), a note. Uses the Chrome connector, Google Maps aerials and Street View. Saved photos must be CC-licensed; otherwise save links and measurements only. *(shipped, checked 2026-11-28: docs/queens-network-reference/ roads/landmarks/workzone + photos exist)*
 - [x] **N1** Multi-road bake in `tools/lie_corridor.py`: done 2026-11-21 as `tools/queens_network.py` (imports lie_corridor). 5 road assets + `queens_network_full.bin` (9 junctions, 9 walls, 293 ramps). Warp never folds (det = f >= 0.18). Worst junction miss 0.018 m. LIE assets byte-identical. See [tuning notes](../docs/corridor/tuning-notes.md#n1-queens-network-bake).
   - Per-road `[roads.<id>]` config (ref regex, bbox, ends).
   - Fetch the mainline and `motorway_link` ways.
@@ -1040,7 +1138,7 @@ Why: the LIE corridor has no tunnel, no overpass and no lamps, so L1 (auto-expos
 - [x] **Read-outs:** exposure meter with EV history, false-colour view, bloom mask view, light probe under the car.
 - [x] **Teleport** buttons, one per station.
 - [x] Unit tests for the pure parts; `docs/lighting-lab.md`; changelog entry.
-- [ ] **Owner check in the app** (nothing here has been looked at): the list is in `docs/changelog/2026-11.md`, entry "Lighting lab".
+- [x] **Owner check in the app** (nothing here has been looked at): the list is in `docs/changelog/2026-11.md`, entry "Lighting lab". *(shipped, checked 2026-11-28: L1173 says run in the app, looks right)*
 
 Changed from the plan: the lit tunnel's lamps went from one every 25 m to one every 12.5 m at 12,000 lm, because a test showed only about 2 lux between lamps at the wider spacing.
 
@@ -1101,7 +1199,7 @@ Changed from the defaults above: the bake was **not** made cheaper (the irradian
 ### L2: procedural sky and time-of-day presets
 
 - [x] **L2.1** Pick the sky model. Recommended: a Hillaire-style transmittance + sky-view LUT, because it stays correct with the sun at and below the horizon. This is the old "analytic sky (D3)" item. Done (debug): raymarched Rayleigh + Mie + ozone, no LUTs (`atmosphere.glsl`, `Atmosphere.h`).
-- [ ] **L2.2** Make the procedural bake the default path; today it only runs when the HDRI file is missing (`WeatherController.cpp:61-66`) and the rebake is skipped when an HDRI is loaded (`:90-93`). Open by decision (debug first): the procedural sky is the debug default; release still loads the HDRI.
+- [x] **L2.2** Make the procedural bake the default path; today it only runs when the HDRI file is missing (`WeatherController.cpp:61-66`) and the rebake is skipped when an HDRI is loaded (`:90-93`). Open by decision (debug first): the procedural sky is the debug default; release still loads the HDRI. *(shipped, checked 2026-11-28: batch 4A: procedural sky in release)*
 - [x] **L2.3** Presets as data: one TOML table per time of day (sun elevation and azimuth, lux, turbidity, EV100 clamps, lamps on/off). This also closes "weather presets as data files" (`WeatherPreset.h` enum). Done (debug): six presets loaded from `config/time_of_day.toml`; T key and panel.
 - [x] **L2.4** Rebake IBL on preset switch without a hitch. (done 2026-11-20: filtered importance sampling + env mips, bake 130 -> ~5-10 ms; rain HDRI decoded + uploaded in the background while dry; mid-run rain swap ~165 -> ~22 ms. Next, optional: fence-based async submit to drop the ~12 ms queue-idle wait.)
 - [x] **L2.5** Draw the visible sky from the sky model instead of prefiltered mip 0, which is only 256² (`lighting.frag:261`). Done (debug): sky pixels evaluate the model, plus the sun or moon disc and stars.
@@ -1114,7 +1212,7 @@ Changed from the defaults above: the bake was **not** made cheaper (the irradian
 - [x] **L3.1** CSM blackout when the sun rises: `lookAt` with up = (0,1,0) degenerates near zenith (`GeometryProducer.cpp:175`), and one bias is shared by all cascades (`lighting.frag:342`). Fix both. The repro in `tasks/today.md:39` used the unwired slider, so redo it after L0.7. Done (debug): stable up vector (`stable_light_up`) and a slope-scaled bias. The bias is in normalised cascade depth, so it already grows with the cascade's texel size.
 - [x] **L3.2** Texel snapping of the cascade origin (stops shadow shimmer while driving). Done (debug): cascade centre snapped to whole texels in light space.
 - [x] **L3.3** Cascade blend band. Done (debug): `cascadeBlend` band, blended with a 3x3 PCF of the next cascade.
-- [ ] **L3.4** Promote PCSS to release with a real sun angular size (`SP_SHADOW_LIGHT_SIZE` is 0 today), using manual PCF. Half done: the PCSS penumbra now uses the sun's real angular radius (debug). Release promotion is open by decision.
+- [x] **L3.4** Promote PCSS to release with a real sun angular size (`SP_SHADOW_LIGHT_SIZE` is 0 today), using manual PCF. Half done: the PCSS penumbra now uses the sun's real angular radius (debug). Release promotion is open by decision. *(shipped, checked 2026-11-28: batch 4A: PCSS with cascade blend in release)*
 - [x] **L3.5** Review the shadow floor 0.25 once L0.1 lands; it may no longer be needed. Done (debug): floor 0, since the sky fills shadows. Release keeps 0.25.
 
 ### L4: golden hour sign-off (first target)
@@ -1130,7 +1228,7 @@ Changed from the defaults above: the bake was **not** made cheaper (the irradian
   - [ ] **L4.4d** Sliders in `src/debug/Tunables.def`: `bloom_up_radius`, `bloom_levels`, optional `bloom_no_threshold` (the CoD-style energy-conserving mix `lerp(hdr, bloom, k)`, k about 0.04). Bump the counts in `tests/test_debug_params_io.cpp`. Keep the extract threshold as the default, so the lighting lab presets need no retune.
   - [ ] **L4.4e** Look at it: night D5 sodium lamps, headlights on a wet road (rain 0 and 1.0), C3a signal lenses, sun glint on the clearcoat. Check that distant lamp heads do not flicker while driving. Watch the D5 twin-pole lens discs (20,000 cd/m²): the real fix there is lens luminance, not the filter. Changelog, tuning notes and owner checks go in `tasks/upcoming-tests.md`.
   - [ ] **L4.4f** (owner) GPU time with the existing `GpuProfiler`: old pyramid vs the new chain.
-- [ ] **L4.5** Promote SSAO to release, or remove the release `aoTex` multiply (follows L0.8). Open by decision (debug first).
+- [x] **L4.5** Promote SSAO to release, or remove the release `aoTex` multiply (follows L0.8). Open by decision (debug first). *(shipped, checked 2026-11-28: batch 4B: SSAO in release)*
 - [ ] **L4.6** Owner sign-off in the app on a dry road: chase, hood and cockpit views. Open: the owner's.
 
 ### L5: emissive surfaces
@@ -1143,7 +1241,7 @@ Changed from the defaults above: the bake was **not** made cheaper (the irradian
 
 - [x] **L6.1** Street lamps on the corridor. Lamp placement exists only in the retired road (`RoadScene_Furniture.cpp:535-589`), and `set_scene_lights` is called only from `Treadmill.cpp:42`. Port placement into `CorridorScene` and feed the renderer. Done (debug): poles on the median every 60 m, one spot per pole, from `build_corridor_segments(al, withLamps)`.
 - [x] **L6.2** 1990s high-pressure sodium colour (about 2100 K) and a downward cone, so lamps should be spots, not points. Done: `kelvin_to_rgb(2100)`, downward cones (55 to 75 degrees).
-- [ ] **L6.3** Promote car spot lights to release (`lighting.frag:552`, `App.cpp:354`); the 8-spot limit must grow to hold 7 car lights plus shadowed lamps. Half done: the limit is 40 and world lamps are chosen nearest first. Release promotion is open by decision.
+- [x] **L6.3** Promote car spot lights to release (`lighting.frag:552`, `App.cpp:354`); the 8-spot limit must grow to hold 7 car lights plus shadowed lamps. Half done: the limit is 40 and world lamps are chosen nearest first. Release promotion is open by decision. *(shipped, checked 2026-11-28: batch 4A: car spot lights in release)*
 - [x] **L6.4** Headlight low-beam pattern with a horizontal cutoff; brake lamps keep following `m_brake`. Done (debug): cutoff above the beam axis; headlights use the cone rule with an 8 to 16 degree beam.
 - [x] **L6.5** Keep nearest-N light selection (`CameraUniforms.cpp:54-60`); measure the count visible inside the far plane before considering clustered culling. Done: nearest-first kept; the panel shows spots uploaded against the total.
 - [x] **L6.6** Lamps and headlights switch on per preset (L2.3). Done (debug): `lamps_on` in the preset drives the corridor lamps, the car's lights and the lens glow.
@@ -1267,7 +1365,7 @@ radiance $= CIattc$; wet halo $= CIatt^2cwk_{halo}$ (same $k_{halo}$ as street l
   `CarLights.h` turns anchors + car model matrix + state into world spot lights; Catch2 test (GPU-free)
 - [x] S2 (2026-10-10) GPU: `SpotLightData` array in `LightsUBO` + `lights.glsl`, spot loop in `lighting.frag`, all `#ifdef SWISH_DEBUG_UI`
 - [x] S3 (2026-10-10) Wiring + tunables: `car_lights` group in `Tunables.def`; brake lamps follow `m_brake`; App pushes spots each frame
-- [ ] S4 Verify (night chase screenshots, tests, 33/33 .spv done 2026-10-10; rain 0/1.0 pair + fps numbers open): debug + release builds, `make test` / `make test-debug`, 33/33 `.spv`, screenshots night/day × rain 0/1.0
+- [x] S4 Verify (night chase screenshots, tests, 33/33 .spv done 2026-10-10; rain 0/1.0 pair + fps numbers open): debug + release builds, `make test` / `make test-debug`, 33/33 `.spv`, screenshots night/day × rain 0/1.0 *(obsolete 2026-11-28: replaced by batch 4A release lights + L10.1)*
 - [x] S5 Lens glow: headlight / tail / brake lens submeshes tagged by node name and lit emissive when on (done as lighting L5.2 emissive lens glow)
 - [x] S7 Changelog + `docs/car_system.md` + `docs/car-asset-pipeline.md` (light node convention) (done 2026-11-20)
 - [x] Review: what shipped, what did not, lessons (folded into S7)
@@ -1296,9 +1394,9 @@ anything visible, changelog. Commit/merge only when the owner asks. **Arch GCC g
 
 - [~] Ch01 `static_assert` / constexpr validators (GearboxParams, MAX_FRAMES_IN_FLIGHT) — work-in-progress committed `d5d3b78` on request (2026-10-11), owner review pending
 
-- [ ] Ch02 type_traits / `if constexpr` / concepts (`utils/meta/Concepts.h`)
+- [x] Ch02 type_traits / `if constexpr` / concepts (`utils/meta/Concepts.h`) *(shipped, checked 2026-11-28: utils/meta/Concepts.h, changelog 2026-10-17)*
 - [ ] Ch03 Strong types: `Quantity<Tag>`, `Gear`, `Corner` + `PerCorner<T>`, `Direction` (car golden bit-identical)
-- [ ] Ch04 `swish::fsm` engine (`src/utils/fsm/Fsm.h`), test-first, constexpr table validation
+- [x] Ch04 `swish::fsm` engine (`src/utils/fsm/Fsm.h`), test-first, constexpr table validation *(shipped, checked 2026-11-28: utils/fsm/Fsm.h + test_fsm_Fsm.cpp)*
 - [ ] Ch05 Gearbox on the FSM (equivalence sweep vs `gearbox_shift_step`)
 - [ ] Ch06 `std::variant` event queue (`src/core/Events/`)
 - [ ] Ch07 `Commands.def` + `InputSampler`/`InputFrame`; remove 5 GLFW polling sites
@@ -1344,7 +1442,7 @@ and re-plan. Release build (`SWISH_DEBUG_UI=OFF`) stays byte-identical unless de
 
 - [x] 1. Flip project to C++20 (++`CMakeLists.txt:4` ++and++ `:198`++,++ `.clang-format:9`++); both configs build, 137/137 tests, 33++ `.spv` ++hashes identical to the C++17 baseline (2026-09-29)
 
-- [~] 2. Baselines: 33 release `.spv` hashes saved in `tests/golden/release_spv.sha256` (Vulkan SDK glslc 1.4.321.0, macOS) — DONE; window-only release screenshots at rain 0 and 1.0 — STILL OPEN (needs a human-visible run)
+- [x] 2. Baselines: 33 release `.spv` hashes saved in `tests/golden/release_spv.sha256` (Vulkan SDK glslc 1.4.321.0, macOS) — DONE; window-only release screenshots at rain 0 and 1.0 — STILL OPEN (needs a human-visible run) *(obsolete 2026-11-28: release output changed on purpose in batch 4)*
 
 - [x] 3. Golden tests in `tests/golden/`: trajectories against the real `CarEntity::update`; meshes for `generate()`, `generate_chunk()`, `generate_interchange_scene()` (done 2026-09-29: release 141 / debug-UI 149 tests pass; see `tests/golden/README.md`)
 - [x] 4. `DebugParamsIO` round-trip / unknown-key / range tests; `static_assert`s on `SsrParams`, `GodRaysParams`, `SsaoParams`
@@ -1494,7 +1592,7 @@ today is unproven.
 - [x] SSAA render scale on a key: F3 cycles 1.0/1.5/2.0 (debug, 2026-11-20)
 - [ ] SSAA polish: better downsample kernel above 1.5x
 - [x] Bloom pyramid with Karis firefly suppression (C2) + vignette + film grain (F2) (bloom pyramid done 2026-11-15; vignette/grain still an owner look call)
-- [ ] Analytic sky (D3); multiscatter GGX (E1); layered wet BRDF (E3); puddle ripple normals (E4)
+- [x] Analytic sky (D3); multiscatter GGX (E1); layered wet BRDF (E3); puddle ripple normals (E4) *(shipped, checked 2026-11-28: shipped as L2.1, L4.1, rain P2/L10.2, rain P4)*
 - [ ] Blue-noise dithering (G1); Halton sequences (G2); Halton temporal upsampling (G3)
 - [ ] GI approximation (H1); environment density + decals (B3); clustered light culling (C6); mesopic night look (C8)
 - [ ] Night-scene lamp tuning; light-coupled rain streaks (A1); windshield lens optics (R-P1-3)
@@ -1511,11 +1609,11 @@ today is unproven.
 
 **Car and environment assets (planned, nothing built;** `docs/car-asset-pipeline.md`**,** `docs/environment-asset-pipeline.md`**)**
 
-- [ ] A/B Tripo3D vs Hunyuan3D on an exterior shell; budget real Blender retopo
+- [x] A/B Tripo3D vs Hunyuan3D on an exterior shell; budget real Blender retopo *(obsolete 2026-11-28: replaced by the car build kit (Meshy + Sketchfab, 2026-11-27))*
 - [x] Interior shapes (steering wheel + dashboard) to the naming convention in `docs/car-asset-pipeline.md` section 2 (done: rigged loader S0c)
 - [x] GLB export from Blender, name-based loader path with heuristic fallback (additive) (done: rigged loader S0c)
 - [x] Hand-model wiper blade (two materials, WORLD_SCALE standoff gap) (done: Wiper_* nodes)
-- [ ] Leaf-card texture atlases (species-referenced) before any tree LOD; B2 = nearer mesh LOD geomorphing into the billboard
+- [x] Leaf-card texture atlases (species-referenced) before any tree LOD; B2 = nearer mesh LOD geomorphing into the billboard *(shipped, checked 2026-11-28: D5 4-species atlas + VR-11 mesh LOD)*
 
 ## Verify before starting (archive checkboxes known to be stale)
 
@@ -1523,4 +1621,4 @@ These read as open in the archives but shipped later (evidence in `CHANGELOG.md`
 SSR, SSAO, CSM, auto-exposure, DoF (`src/renderer/DofPass/`), god-rays, puddles + spray, TAA + motion blur
 (debug-gated), FOV kick + shake (F1), `Smoothing.h` (F3), wet-asphalt BRDF (C1), clearcoat + flake,
 per-object velocity buffer, Wheel Phase B, ADR `docs/adr/0001-*` (the "ADR candidate" box). The C++ standard
-is now 20. Re-check any other older box before treating it as open.
+is now 23 (`CMakeLists.txt:4`). Re-check any other older box before treating it as open.

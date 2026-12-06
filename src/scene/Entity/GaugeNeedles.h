@@ -60,6 +60,19 @@ struct GaugeParams {
 // The C++ fallback when config/car.toml [gauges] is missing; debug/Tunables.def defaults read it too.
 inline constexpr GaugeParams kGaugeDefaults{};
 
+// The police Durango's dials (generated faces, both linear over +-144 deg): speedo 0-200 mph, tach 0-8 x1000.
+// Needles are authored pointing at 0 (-144.6 deg). shortcut: per-car dials live here and are picked by file
+// name in AppInit; move them into a per-car config when a third car needs its own.
+inline constexpr GaugeParams kGaugeDurango{
+    .tachOffsetDeg  = -144.f,
+    .tachDegPerKrpm = 36.f,
+    .tachMinRpm     = 0.f,
+    .tachMaxRpm     = 8000.f,
+    .speedo         = SpeedoLut{{0.f, 321.869f}, {-144.f, 144.f}, 2},  // 200 mph = 321.869 km/h
+    .rpmRestDeg     = -144.6f,
+    .speedRestDeg   = -144.6f,
+};
+
 inline float tach_angle_deg(const GaugeParams& p, float rpm) {
     const float r = std::clamp(rpm, p.tachMinRpm, p.tachMaxRpm);
     return p.tachOffsetDeg + p.tachDegPerKrpm * (r / 1000.f);

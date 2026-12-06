@@ -110,7 +110,7 @@ TEST_CASE("the shipped release chain is warning-free; a reorder is caught", "[re
         nd("Glass", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}),
         nd("WindshieldRain", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}),
         nd("Taa", {Img::Hdr, Img::HdrDepth, Img::Velocity}, {Img::Hdr}),
-        nd("HdrFinalize", {Img::Hdr}, {}),
+        nd("HdrFinalize", {Img::Hdr}, {Img::Hdr, Img::Lum}),
         nd("BloomExtract", {Img::Hdr}, {Img::BloomExtract}),
         nd("BloomBlurH", {Img::BloomExtract}, {Img::BloomBlurH}),
         nd("BloomBlurV", {Img::BloomBlurH}, {Img::BloomBlurV}),
@@ -132,11 +132,9 @@ TEST_CASE("the shipped release chain is warning-free; a reorder is caught", "[re
     REQUIRE(std::size(kRelease) == chain.size());
     for (std::size_t i = 0; i < chain.size(); ++i) CHECK(chain[i].name == kRelease[i]);
 
-    // Debug list (PASS_DEBUG entries included): DoF after god-rays and the luminance pyramid in HdrFinalize. Controls
-    // render on their own swapchain.
+    // Debug list (PASS_DEBUG entries included): DoF after god-rays. Controls render on their own swapchain.
     std::vector<NamedDeclaration> debugChain = chain;
     debugChain.insert(debugChain.begin() + 7, nd("Dof", {Img::Hdr, Img::HdrDepth}, {Img::Hdr}));
-    debugChain[14] = nd("HdrFinalize", {Img::Hdr}, {Img::Lum});
     CHECK(validate_pass_declarations(debugChain).empty());
     // Taa before the velocity pass would sample a never-written velocity image.
     auto badRelease = chain;

@@ -1,0 +1,17 @@
+{
+ "nonmetal": {},
+ "merge": {
+  "Interior_SoftBlack": "Interior_Plastic",
+  "Interior_VentBlack": "Interior_Plastic",
+  "Interior_CageBlack": "Interior_Plastic",
+  "Interior_Leather": "Interior_Plastic",
+  "Wiper_Black": "Interior_Plastic",
+  "Spotlight_Housing": "Interior_Plastic",
+  "Trim_GlossBlack": "Trim_SatinBlack",
+  "WheelWell_Liner": "Tyre_Rubber",
+  "Interior_PianoBlack": "Rim_GlossBlack",
+  "Interior_KnobChrome": "Rotor_Steel",
+  "Spotlight_Lens": "Rotor_Steel",
+  "Interior_SeatFabric": "Interior_Headliner"
+ }
+}

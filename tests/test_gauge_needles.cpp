@@ -156,3 +156,14 @@ TEST_CASE("gauges: config/car.toml [gauges] equals the C++ defaults; the reader 
     CHECK(CarConfig::parse("not = [valid").gauges.tachOffsetDeg == d.tachOffsetDeg);
     CHECK(CarConfig::load("/nonexistent/car.toml").gauges.sweepDurationS == d.sweepDurationS);
 }
+
+TEST_CASE("gauges: the Durango's linear dials read mph and rpm", "[gauges]") {
+    const GaugeParams p = kGaugeDurango;
+    CHECK(tach_angle_deg(p, 0.f) == Approx(-144.f));
+    CHECK(tach_angle_deg(p, 4000.f) == Approx(0.f));      // 4 is at twelve o'clock
+    CHECK(tach_angle_deg(p, 9000.f) == Approx(144.f));    // clamps at the 8
+    CHECK(speedo_angle_deg(p.speedo, 0.f) == Approx(-144.f));
+    CHECK(speedo_angle_deg(p.speedo, 160.934f) == Approx(0.f).margin(0.01));  // 100 mph at twelve o'clock
+    CHECK(speedo_angle_deg(p.speedo, 96.56f) == Approx(-57.6f).margin(0.05)); // 60 mph
+    CHECK(speedo_angle_deg(p.speedo, 400.f) == Approx(144.f));
+}
