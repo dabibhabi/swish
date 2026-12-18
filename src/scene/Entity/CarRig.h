@@ -147,14 +147,14 @@ inline Mat4 rig_part_sweep(const Mat4& pivot_frame, RigPart p, float angle) {
 // is rebuilt orthonormal from the pivot's local X (the axle) so a mirrored or scaled
 // pivot still yields a proper rotation: col0 = axle, col1 = up orthogonalized against
 // it, col2 = col0 x col1. Same checks as the heuristic path: hub inside the named
-// corner's box, axle within ~26 deg of the car's lateral (Z) axis, radius 0.25..0.45 m,
+// corner's box, axle within ~26 deg of the car's lateral (Z) axis, radius 0.25..0.48 m,
 // and at least one spinning piece (the rig threshold, not the Porsche's 50).
 inline std::optional<WheelFrame> car_rig_wheel_frame(const Mat4& pivot, int corner, int spinning_pieces,
                                                      float ground_y) {
     const Vec3 t(pivot[3]);
     const int  box_corner = (t.z > 0.f ? 0 : 2) + (t.x > 0.f ? 0 : 1);
     if (spinning_pieces < 1 || box_corner != corner || std::abs(t.x) < 0.4f || std::abs(t.x) > 1.2f ||
-        std::abs(t.z) < 0.8f || std::abs(t.z) > 1.8f || t.y < 0.2f || t.y > 0.6f)
+        std::abs(t.z) < 0.8f || std::abs(t.z) > 1.9f || t.y < 0.2f || t.y > 0.6f)
         return std::nullopt;
 
     const Vec3 axle = glm::normalize(Vec3(pivot[0]));
@@ -170,7 +170,7 @@ inline std::optional<WheelFrame> car_rig_wheel_frame(const Mat4& pivot, int corn
     wf.radius    = wf.frame[3].y;  // grounded hub height = rolling radius (m)
     const Vec3 a = Vec3(wf.frame[0]);
     wf.spin_sign = a.z > 0.f ? -1.f : 1.f;
-    if (std::abs(a.z) < 0.9f || wf.radius < 0.25f || wf.radius > 0.45f) return std::nullopt;
+    if (std::abs(a.z) < 0.9f || wf.radius < 0.25f || wf.radius > 0.48f) return std::nullopt;
     return wf;
 }
 

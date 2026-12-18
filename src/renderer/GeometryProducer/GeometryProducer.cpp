@@ -4,6 +4,7 @@
 #include "renderer/CameraUniforms/CameraUniforms.h"
 #include "renderer/MaterialDescriptors/MaterialDescriptors.h"
 #include "renderer/PostProcessManager/PostProcessManager.h"
+#include "renderer/Passes/Exposure.h"
 #include "renderer/Renderer/RendererServices.h"
 #include "scene/Camera/Camera.h"
 #include "utils/geometry/Frustum.h"
@@ -257,7 +258,8 @@ void GeometryProducer::record_gbuffer(const FrameCtx& c) {
                        staticEmissive, c.state.preExposure);
     });
     m_dynamic.record_draws(cmd, m_scenePipeline, materials, overrides, cull, Vec3(0.0f), sp, paint, flakeScale,
-                           flakeJitter, c.state.preExposure);
+                           flakeJitter, c.state.preExposure, c.state.preExposure,
+                           1.0f / std::max(frame_exposure(c), 1.0e-3f));
 #ifdef SWISH_DEBUG_UI
     m_lastMainCull = stats;
 #endif

@@ -433,12 +433,24 @@ void App::load_car() {
     if (const char* override_path = std::getenv("SWISH_CAR"); override_path && *override_path)
         car_path = override_path[0] == '/' ? override_path : util::paths::asset_dir() + override_path;
     auto car_entity = m_modelManager->load_car(car_path);
+    if (const char* lights = std::getenv("SWISH_POLICE_LIGHTS"))
+        m_police_lights = std::string_view(lights) == "1";
+    if (const char* pillar = std::getenv("SWISH_POLICE_RIGHT_STROBE"))
+        m_right_pillar_strobe = std::string_view(pillar) == "1";
 
     // The Durango's dash and cowl are above the 993 eye line. Keep the default for other assets.
     const std::string car_stem = std::filesystem::path(car_path).stem().string();
     const bool durango = car_stem == "durango_hellcat_police" || car_stem.starts_with("durango_hellcat_police-v");
+    const bool chevy   = car_stem == "ncpd-chevy-z71-2267-swish" || car_stem.starts_with("ncpd-chevy-z71-2267-swish-v");
+    const bool suburban = car_stem == "chevrolet-suburban-z71-swish" ||
+                          car_stem.starts_with("chevrolet-suburban-z71-swish-v");
+    if (suburban) m_camera_ctl.set_cockpit_view(Vec3(0.07f, 1.71f, -0.48f), -4.0f);
     // 1.38 m: from there the dials show through the upper half of the wheel, as in photos of the real cabin.
     if (durango) m_camera_ctl.set_cockpit_view(Vec3(0.04f, 1.38f, -0.40f), -3.0f);
+    // The Nassau Charger needs more eye height over its high cowl. Keep the seat's fore/aft,
+    // lateral alignment and pitch so only the eye height changes across Charger revisions.
+    if (car_stem == "ncpd-charger-hp" || car_stem.starts_with("ncpd-charger-hp-v"))
+        m_camera_ctl.set_cockpit_view(Vec3(-0.32f, 1.14f, -0.34f), 0.0f);
     // shortcut: eye per file name; move it into the car profile when the EK9 gets one. Right-hand drive: +Z.
     if (car_stem == "ek9") m_camera_ctl.set_cockpit_view(Vec3(-0.15f, 1.12f, 0.33f), 0.0f);
 
@@ -447,6 +459,8 @@ void App::load_car() {
     if (const auto& rig = car_entity->get_rig_geometry(); rig && rig->named_rig)
         car_entity->apply_profile(car_stem == "ek9" ? car_profiles::civic_ek9(&*rig)
                                   : durango         ? car_profiles::durango_hellcat(&*rig)
+                                  : chevy           ? car_profiles::nassau_chevy(&*rig)
+                                  : suburban        ? car_profiles::suburban_z71(&*rig)
                                                     : car_profiles::rs_993(&*rig));
 
     // Car visual config (config/car.toml): the release values; debug seeds its sliders from them.

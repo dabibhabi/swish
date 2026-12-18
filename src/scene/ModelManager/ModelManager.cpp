@@ -544,6 +544,9 @@ std::unique_ptr<CarEntity> ModelManager::load_car(const std::string& path) {
                 sm.lens = node.name.rfind("Headlight", 0) == 0    ? 1
                           : node.name.rfind("BrakeLight", 0) == 0 ? 3
                                                                   : 2;  // TailLight_*, RearLightBar_*
+            if (node.name == "PoliceRed_Emitter") sm.lens = 4;
+            if (node.name == "PoliceBlue_Emitter") sm.lens = 5;
+            if (node.name == "PoliceRightPillar_Emitter") sm.lens = 6;
             // VR-01: glowing lamp parts (emitters, red tail/brake lenses) go to the G-buffer, which carries emissive;
             // only the clear headlight lens stays glass over its lit emitter.
             if (sm.lens != 0 && !(sm.lens == 1 && node.name.find("_Lens") != std::string::npos)) sm.is_glass = false;
@@ -632,6 +635,10 @@ std::unique_ptr<CarEntity> ModelManager::load_car(const std::string& path) {
                 sm.material = MAT_DEFAULT;
                 sm.color    = Vec4(1.f, 1.f, 1.f, 1.f);
             }
+
+            // Charger-specific smoked housings: the glass pass uses a flat tint, not the glTF albedo map.
+            if (node.name.starts_with("ChargerRearLampCover_")) sm.color = Vec4(0.055f, 0.006f, 0.008f, 0.10f);
+            if (node.name.starts_with("ChargerWindow_")) sm.color = Vec4(0.055f, 0.064f, 0.075f, 0.15f);
 
             if (isGlass && !sm.is_glass) {  // a lamp moved to the G-buffer draws solid
                 sm.color.a = 1.0f;

@@ -25,7 +25,22 @@
 
 namespace swish {
 
-enum class CarLightKind : uint8_t { Headlight, TailLight, BrakeLight };
+enum class CarLightKind : uint8_t { Headlight, TailLight, BrakeLight, PoliceRed, PoliceBlue, LicensePlate, PoliceRightPillar };
+
+struct PoliceFlash { bool red = false; bool blue = false; bool right = false; };
+
+// Alternating double pulses. Both banks go dark between pulses.
+inline PoliceFlash police_flash(bool enabled, double seconds) {
+    if (!enabled || !std::isfinite(seconds) || seconds < 0.0) return {};
+    const double phase = std::fmod(seconds, 1.0);
+    const double bank_time = phase < 0.5 ? phase : phase - 0.5;
+    const bool pulse = bank_time < 0.11 || (bank_time >= 0.19 && bank_time < 0.30);
+    return {pulse && phase < 0.5, pulse && phase >= 0.5};
+}
+
+inline Vec3 police_light_color(bool red) {
+    return red ? Vec3(1.0f, 0.025f, 0.015f) : Vec3(0.025f, 0.16f, 1.0f);
+}
 
 // One lamp in car space (the normalized, grounded mesh space ModelManager emits:
 // metres, nose +X, up +Y). Multiplied by the car's model matrix each frame.
@@ -40,6 +55,7 @@ struct CarLightState {
     bool  headlights_on = false;
     bool  taillight_on       = false;
     float brake      = 0.f;  // [0,1] brake pedal
+    PoliceFlash police{};
     void update_brake(float brake_) { brake = brake_; }
     void update_headlights(bool headlights_on_) { headlights_on = headlights_on_; }
     void update_taillights(bool taillight_on_) { taillight_on = taillight_on_; }
@@ -89,6 +105,12 @@ inline std::optional<CarLightKind> car_light_kind_from_node(std::string_view nam
     if (name == "TailLight_L_Lamp" || name == "TailLight_R_Lamp" || name == "RearLightBar_Lamp")
         return CarLightKind::TailLight;
     if (name == "BrakeLight_L_Lamp" || name == "BrakeLight_R_Lamp") return CarLightKind::BrakeLight;
+    if (name == "PoliceRed_Front_Lamp" || name == "PoliceRed_Rear_Lamp" ||
+        name == "PoliceRed_FrontBumper_Lamp" || name == "PoliceRed_RearBumper_Lamp") return CarLightKind::PoliceRed;
+    if (name == "PoliceBlue_Front_Lamp" || name == "PoliceBlue_Rear_Lamp" ||
+        name == "PoliceBlue_FrontBumper_Lamp" || name == "PoliceBlue_RearBumper_Lamp") return CarLightKind::PoliceBlue;
+    if (name == "LicensePlate_Lamp") return CarLightKind::LicensePlate;
+    if (name == "PoliceRightPillar_Lamp") return CarLightKind::PoliceRightPillar;
     return std::nullopt;
 }
 
@@ -134,6 +156,33 @@ inline std::vector<SpotLightDesc> car_spot_lights(const std::vector<CarLightAnch
                 s.cosInner  = cosDeg(p.tail_outer_deg * 0.5f);
                 s.cosOuter  = cosDeg(p.tail_outer_deg);
                 break;
+            case CarLightKind::LicensePlate:
+                if (!state.taillight_on) continue;
+                s.color = Vec3(1.0f, 0.92f, 0.78f);
+                s.intensity = util::light::cone_candela_from_lumens(6.f, glm::radians(55.f));
+                s.range = util::units::m(1.1f);
+                s.cosInner = cosDeg(30.f);
+                s.cosOuter = cosDeg(55.f);
+                break;
+            case CarLightKind::PoliceRightPillar:
+                if (!state.police.right) continue;
+                s.color = Vec3(0.84f, 0.91f, 1.0f);
+                s.intensity = util::light::cone_candela_from_lumens(130.f, glm::radians(22.f));
+                s.range = util::units::m(24.f);
+                s.cosInner = cosDeg(12.f);
+                s.cosOuter = cosDeg(22.f);
+                break;
+            case CarLightKind::PoliceRed:
+            case CarLightKind::PoliceBlue: {
+                const bool red = a.kind == CarLightKind::PoliceRed;
+                if (!(red ? state.police.red : state.police.blue)) continue;
+                s.color = police_light_color(red);
+                s.intensity = util::light::cone_candela_from_lumens(150.f, glm::radians(45.f));
+                s.range = util::units::m(18.f);
+                s.cosInner = cosDeg(18.f);
+                s.cosOuter = cosDeg(45.f);
+                break;
+            }
         }
         if (s.intensity <= 0.f) continue;
         out.push_back(s);

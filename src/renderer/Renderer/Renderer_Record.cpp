@@ -25,7 +25,7 @@ void Renderer::recordCommandBuffer(uint32_t frameIndex, uint32_t imageIndex) {
                        tune(),
                        m_weather.sun_dir()};
 
-    m_passes.record_all(ctx); // calls all the passes in the registry
+    m_passes.record_all(ctx); //! calls all the passes in the registry
 
 #ifdef SWISH_DEBUG_UI
     // Last frame's cull tallies for the debug readout (GeometryProducer measures them while recording).

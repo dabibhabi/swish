@@ -1,3 +1,143 @@
+## Renderer build from the book (workbook/renderer-build) — 2026-12-13
+
+Decisions (grilled with owner 2026-12-13):
+- Spine book: Vulkan 3D Graphics Rendering Cookbook 2e (Kosarevsky), mapped in a Gemini notebook; the other five PDFs in `Resources/` are side references.
+- Also follow the official Vulkan tutorials and docs (https://vulkan.org/learn#vulkan-tutorials).
+- New track `workbook/renderer-build/`, in the book's chapter order; `workbook/renderer-tour/` stays as a side reference.
+- Two sets of pages:
+  - Read-only set: triangle to lit model (instance, device, swapchain, frame loop, pipeline, buffers, descriptors, depth, lit mesh). Owner reads, does not implement.
+  - Hands-on set: the first three steps in depth (every option, every struct field), then G-buffer, deferred lighting and bloom. Small tasks; full code shown open with line notes; owner retypes it.
+- Code home: `workbook/renderer-build/vk/`, own CMake target reusing `src/utils/vulkan` and `shaders/`; `src/renderer` untouched.
+- Builds on both Mac (MoltenVK) and Arch (NVIDIA). Subpages explain the GPU differences, where NVIDIA does better, and how to tier quality so Mac looks good and Arch looks better.
+- Visuals: Gemini for layman analogy and target-look images only; TikZ/Excalidraw for exact diagrams; motion agents for animated GPU-side pages.
+- Glossary: two levels per term (layman, deep dive), same shape as `tasks/renderer-terms-README.md`.
+- Kanban: one Kanban-plugin board file (plugin not installed yet; reads as tick boxes without it). Board and `Resources/` are gitignored; track pages stay trackable.
+- Gemini upload: spine PDF goes to whichever Google account the Gemini app is signed in to.
+
+- [x] Map the spine book (book-map.md + Gemini notebook)
+- [x] Research briefs: Vulkan tutorial/docs, side books
+- [x] Read-only set pages
+- [x] Hands-on set pages + `vk/` scaffold
+- [x] Mac vs Arch subpages + quality tiers
+- [x] Two-level glossary
+- [x] Diagrams, animated pages, Gemini images
+- [x] Kanban board + .gitignore
+
+**Review (2026-12-13):** R1-R9, B1-B6 (34 tasks, 59 code blocks script-checked verbatim against `vk/`), P1-P3, 212-term glossary, 4 web pages (no console errors, canvas renders), `vk/` rebuilt with 0 warnings and all six programs clean under validation. Glossary links qualified as `[[renderer-build/GLOSSARY#...]]` because `docs/GLOSSARY.md` shares the name. MoltenVK deprecation and the `VK_KHR_portability_subset` removal (1.4.370) checked against the MoltenVK README and the Vulkan-Docs ChangeLog. Not checked: b3-b5 window pictures by eye, live resize, anything on Arch, the Break-it outcomes. Comparison-sampler finding filed as workbook task 47. Sync to Arch now sends `vk/`, `web/`, `img/` (done 2026-12-13). Open, ask owner: target-look Gemini image.
+
+## Tiny steps companions — 2026-12-13
+
+Handoff: [handoff-tiny-steps-2026-12-13.md](handoff-tiny-steps-2026-12-13.md). Writer agent `course-step-writer`; checks `tools/docs/check_blocks.py`, `tools/docs/check_coverage.py`.
+
+Decisions (grilled with owner 2026-12-13):
+- Step size: the S6 pilot is right as is.
+- Voice: warmer and more personal. The professor may say "I" and "we", lightly (about once per task); mostly "you"; no made-up anecdotes. Writers follow the written rule in the handoff, not S6.
+- S6 gets its warmer rewrite later (after S7-S10), not before the writers start.
+- Order: swish-renderer S7-S10, then renderer-build B1-B9, then rain-lab 01-09. Keep going between tracks; no pause.
+- Pipeline: 4 pages in parallel, every gate (writer, specialist + derivation-checker, fixes, verifier, Haiku cold read).
+- Builds for `<!-- out -->` on the Mac (`../swish-guide-solutions` worktree for S pages). Never launch Swish.
+- One dark PDF per track once its companions pass (reuse `workbook/rain-lab/scripts/build_pdf.py`).
+
+- [x] Pilot `swish-renderer/steps/S6-steps.md`, owner approves step size and voice
+- [x] Rewarm S6 pilot in the new voice
+- [x] Dark PDF per track (swish-renderer, renderer-build, rain-lab)
+- [x] swish-renderer S7-S10 companions, specialist-reviewed
+- [x] renderer-build B1-B9 companions, specialist-reviewed
+- [x] rain-lab 01-09 companions, maths re-derived
+- [x] All 23 pass both checkers, changelog, sync to Arch
+
+## Swish renderer track (workbook/swish-renderer) — 2026-12-13
+
+Decisions (grilled with owner 2026-12-13):
+- Own track `workbook/swish-renderer/`, built on renderer-build (shared glossary, web pages); B9 "Next" links it.
+- 10x = look, perf and code, each scored; rank by the weighted total (weights stated on the page).
+- Full code shown, like B1-B9.
+- Codebase exploration: a method page plus live missions in Swish with answers.
+- Agents: a workflow page (which agent for which renderer job, how to brief) plus 2-3 recorded real runs on Swish.
+- Formats: markdown pages, a dark-mode PDF deep dive and an interactive artifact.
+- "Beautiful" is judged against the target image, real LIE/GCP photos and the UE reference look.
+- Scores measured on Mac (M3 Max) and Arch (RTX 3060): look 1-5 side by side, GPU ms from Swish's profiler, code = lines/passes/risk.
+- Solution code on a side branch `swish-guide/solutions`; master and mac_change untouched.
+- Rank about 20 ideas, full code for the top 5. Workbook-covered ideas are solved too; the workbook task links the guide.
+- Build all of it now; doc agents in parallel, code agents one at a time.
+
+- [x] Inventory: existing renderer pages, look gaps, books, pass list, agents
+- [x] S0 README + BOARD, S1 explore method, S2 missions, S3 agents workflow + runs
+- [x] S4 what Swish does now (frame walk), S5 ranked 20 with alternatives
+- [x] Top 5 solutions on swish-guide/solutions, measured Mac + Arch, before/after shots
+- [x] S6-S10 build pages for the top 5
+- [x] PDF deep dive, artifact
+- [x] Checks, links, changelog
+
+## Renderer build: shadows (R10, B7-B9) — 2026-12-13
+
+Decisions (grilled with owner 2026-12-13):
+- Next build topic after B6 is shadows.
+- Three build pages: B7 one directional shadow map + PCF, B8 cascaded shadow maps (atlas, like Swish), B9 PCSS.
+- Full code shown, same as B1-B6.
+- A read page R10 (shadow maps, bias and acne, PCF, cascade split schemes, PCSS) comes before B7.
+- B7 builds manual PCF first, then a `sampler2DShadow` hardware compare, and compares look and cost (feeds workbook task 47).
+- B8 explains Swish's near-cascade shadow bug (raising the sun blacks out the near road) with its cause and the fix in full code.
+- One animated WebGL2 page: light view, depth map, acne vs bias, PCF kernel, cascade splits, PCSS penumbra.
+- Build it now: `vk/` code first and verified on the Mac, then the pages. Arch checks later.
+
+- [x] Diagnose Swish's near-cascade bug (cause + fix) for B8: already fixed. 37d3e79 put the light eye below ground (`center - sunDir`); 8c17065/213e48b flipped it (`GeometryProducer.cpp:179`). B8 tells it as history. Swish has 3 cascades. Confirmed by eye 2026-12-13 on the Mac (debug, GCP, chase camera): at noon (60°) the near road stays lit with clean car, pole and barrier shadows.
+- [x] `vk/` b7_shadow, b8_cascades, b9_pcss (solution + start, task markers), verified on the Mac. Arch (RTX 3060) too: 0 warnings, b1-b9 exit 0 with `--frames 3` (no validation layer installed there), fullscreen shots match the Mac
+- [x] R10 read page (337 lines, 14 glossary terms, linked from README)
+- [x] B7, B8, B9 build pages, verbatim-checked (84 blocks, 0 problems)
+- [x] web/shadows.html, tested
+- [x] Glossary terms, README/BOARD links, changelog
+
+## Renderer guided tour (workbook/renderer-tour) — 2026-12-12
+
+Decisions (grilled with owner 2026-12-12):
+- Home: new side track `workbook/renderer-tour/` (like rain-lab); links into 00-prereq P1-P8, does not repeat them.
+- Goal: trace one frame, debug it, then rewrite small pieces by hand; nothing deleted.
+- Each stop: real code snippets, 2-3 alternative designs with full code + why Swish chose its one, predict, break it, revert, checkpoint.
+- Machine: Mac (MoltenVK); GPU tool = Xcode Metal frame capture.
+- Breaking: mostly shader hot reload + ImGui under `make debug`; few C++ breaks; every break is a one-line edit then revert.
+- Hand-holding: pages carry everything; owner returns to chat at each checkpoint for quiz/review.
+- OOP/ER: ownership map (class + ER diagrams, OOP rules) AND ECS vs OOP stop.
+- Overlap with tasks 08-12, 20-22, 25-27: show full alternative code even if it covers those tasks.
+- Scope: all stops written in full; owner finishes at own pace.
+
+- [x] T0 Tools: make debug on Mac, Xcode frame capture, hot reload, ImGui, GpuProfiler, validation
+- [x] T1 One frame end to end: App loop, drawFrame, PassList.def, present (hand-coded vs ordered list vs render graph)
+- [x] T2 Ownership map: App, Renderer, RendererServices, managers, passes, entities (singletons vs service locator vs DI)
+- [x] T3 Deferred G-buffer + lighting (forward vs forward+ vs deferred)
+- [x] T4 Bloom chain (separable blur vs mip pyramid vs dual Kawase)
+- [x] T5 Barriers and sync
+- [x] T6 Descriptors and memory
+- [x] T7 SSAO / SSR / TAA
+- [x] T8 ECS vs OOP
+- [x] Track README, link from workbook/README.md, verify every snippet/path/line against code, changelog entry
+
+**Review:** All 9 stops written (about 7,200 lines) with diagrams, a C++ lab (39 cases, solution green, 0 warnings) and 4 WebGPU demos (headless Chrome, no errors; private artifact). Snippets script-checked against the code. Break outcomes are predictions; the owner runs them on the Mac.
+
+## Obsidian wishlist deep dives
+
+- [x] Inspect the vault renderers and current code behind the wishlists.
+- [ ] Expand the topic notes with worked examples and implementation experiments.
+- [ ] Render diagrams and equations, check navigation, and record results.
+
+## Driving realism research and implementation plan — 2026-12-06
+
+- [x] Agree on scope, priorities, learning approach and success criteria with the owner.
+- [x] Research rain, wet driving, highway traffic and police pursuit against primary sources and current Swish code.
+- [x] Write phased implementation guidance, math, tests, performance gates and workbook links in the wishlist.
+- [x] Verify source and local links; record review and changelog.
+
+**Review:** Checked local links and reviewed representative primary sources; the plan records current center-sampled physics and shader rut mismatch. No runtime, visual or performance measurements were performed.
+
+## Research wishlist — 2026-12-06
+
+- [x] Review workbook, existing wishlist and project priorities.
+- [x] Research player feedback and primary technical sources for rain, surfaces, traffic and pursuit.
+- [x] Write a scoped wishlist linked to workbook tasks and sources.
+- [x] Verify links and document the result in the changelog.
+
+**Review:** Added a sourced wishlist, linked it to existing workbook work, and checked its local links. No implementation or runtime behavior changed. External sources are research references; Reddit opinions are anecdotal.
+
 # Active plan
 
 > Reorganised 2026-09-29. Finished and shipped sections were moved **verbatim** to
@@ -1622,3 +1762,27 @@ SSR, SSAO, CSM, auto-exposure, DoF (`src/renderer/DofPass/`), god-rays, puddles 
 (debug-gated), FOV kick + shake (F1), `Smoothing.h` (F3), wet-asphalt BRDF (C1), clearcoat + flake,
 per-object velocity buffer, Wheel Phase B, ADR `docs/adr/0001-*` (the "ADR candidate" box). The C++ standard
 is now 23 (`CMakeLists.txt:4`). Re-check any other older box before treating it as open.
+
+## Rain lab: rain as vectors in Blender (grilled 2026-12-12)
+
+Model: DownPour_Solution_Manual.pdf (~/Downloads). Owner reads in Obsidian; also a PDF.
+
+- [x] Location: new track `workbook/rain-lab/`, one file per chapter + index, linked from `workbook/README.md`.
+- [x] Blender: bpy script AND Geometry Nodes (Simulation Zone) side by side in each chapter.
+- [x] Form: tutorial (idea, diagram, Desmos block, exercises); hints + solutions in collapsed Obsidian callouts.
+- [x] First batch: index with all 9 chapter outlines; chapter 1 (a drop is a vector) written in full. Arc: 1 vector, 2 gravity/wind/terminal speed, 3 ground hit, 4 windshield + relative velocity, 5 Poisson spawning, 6 sliding on glass, 7 SPH intro, 8 C++ port, 9 Vulkan compute.
+- [x] Desmos: multi-line blocks pasted at once; 2D calculator first, 3D from the windshield chapter. Each block test-pasted in Chrome.
+- [x] Units/axes: Swish throughout (WU, +X forward, +Y up, +Z right, g = 9810 WU/s^2); Blender scene unit scale 0.001 (1 BU = 1 WU), Y/Z swapped by hand in scripts.
+- [x] Screenshots: run every bpy script / node setup in Blender and every Desmos block in Chrome; save shots to `workbook/rain-lab/img/`.
+- [x] PDF: dark whiteboard style (dark-diagram-pdf), built from the same chapter content.
+- [x] Each chapter ends with an interview nugget (workbook rule).
+
+- [x] Chapter 2 (gravity, drag, terminal speed) written and checked (2026-12-12); PDF now 23 pages.
+- [x] Chapter 3 (hitting the ground) written and checked (2026-12-12); PDF now 31 pages. Owner said keep writing without waiting for review.
+- [x] Chapter 4 (a moving windshield) written and checked (2026-12-12); PDF now 40 pages.
+- [x] Chapter 5 (Poisson rain) written and checked (2026-12-12); PDF now 50 pages. Found: Distribute Points on Faces count is not Poisson (variance 0.5).
+- [x] Chapter 6 (sliding on glass) written and checked (2026-12-12); PDF now 59 pages.
+- [x] Chapter 7 (SPH dam break, 2026-12-12): page, bpy start/solution, GN nearest-neighbour shortcut, Desmos kernels, PDF pages 59-67.
+- [x] Chapter 8 (C++ port, 2026-12-12): page, cpp/ CMake project (start/solution headers, Catch2 5 tests, fixed_step.h, bench), fixture exporter start/solution, GN Import CSV read-back, Desmos float spacing, PDF pages 68-76 (77 pages).
+- [x] Chapter 9 (Vulkan compute, 2026-12-12): page, vk/ raw-Vulkan project (1M drops 0.36 ms on M3 Max, 5 tests), Blender gpu-module compute + GN respawn, Desmos budget, PDF pages 78-86.
+- [ ] Owner review of all chapters (Obsidian + PDF).

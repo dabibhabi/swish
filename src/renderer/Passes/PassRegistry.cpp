@@ -51,7 +51,7 @@ void PassRegistry::record_all(const FrameCtx& ctx) const {
         return;
     }
 #endif
-    for (const Entry& e : m_entries) e.pass->record(ctx); // calls all the passes in the registry
+    for (const Entry& e : m_entries) e.pass->record(ctx); //! <- calls all the passes in the registry (Mostly the cpu passes)
 }
 
 void PassRegistry::cleanup_all(VkDevice device) {

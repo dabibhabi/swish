@@ -6,7 +6,7 @@
 layout(location = 0) out vec2 fragUV;
 
 void main() {
-    // Generate fullscreen triangle from vertex index:
+    // Generate fullscreen triangle from vertex index: <-- triangle 
     //   v0 = (-1, -1), uv = (0, 0)
     //   v1 = ( 3, -1), uv = (2, 0)
     //   v2 = (-1,  3), uv = (0, 2)

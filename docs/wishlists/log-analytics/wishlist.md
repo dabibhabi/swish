@@ -1,5 +1,5 @@
 ---
-status: wishlist (an idea, nothing here is built or scheduled)
+status: wishlist (SQLite run history exists, analytics extensions proposed)
 written: 2026-11-27
 effort: M (1-2 weeks for one person)
 owner: owner
@@ -13,6 +13,23 @@ owner: owner
 Every launch of Swish becomes rows in a small database. You can ask "is this commit slower than the last one?",
 "which channel is getting noisy?" and "what causes the hitch every few hundred metres?", and get a number, not a feeling.
 
+## First experiment using existing runs
+
+Swish already has a Python importer that puts each run in SQLite and exposes speed, RPM and gear through its `drive` view. Start with two runs over the same wet highway segment. Keep the build, car, input and weather fixed. Read the trace to locate an anomaly, then inspect the original log rows around it. [Existing importer](../../../scripts/swish_logdb.py) · [Mac timing experiment](../realistic-driving/performance.md)
+
+```mermaid
+graph TD
+    A[Load a fixed-route log into SQLite] --> B[Check run identity and sample count]
+    B --> C[Compare speed and gear through the same segment]
+    C --> D{Hitch repeats at that position?}
+    D -->|Yes| E[Correlate frame and streaming events by timestamp]
+    D -->|No| F[Repeat run and measure ordinary variation]
+```
+
+1. **Prove ingestion.** Import one saved log and inspect its `drive` rows. Import the unchanged file again. Expect one run because the importer keys it by path and modification time. Copying the file under a different name tests the limit of that assumption. Use an explicit run ID if captures need to move between machines.
+2. **Make a hitch attributable.** Add a monotonic timestamp, frame ID and road position at capture time wherever the necessary join keys are absent. Join a spike to the corresponding frame and pass. Joining rows solely by line number can assign a streaming message to the wrong frame.
+3. **Decide what warrants a dashboard.** Repeat the run, compare one summary per run, and examine a repeatable spike in the cockpit recording. A warning count needs run duration before two captures can be compared. For example, 6 warnings in 3 minutes and 10 in 5 minutes both yield 2 per minute. Make that query reliable before adding a new sink or chart.
+
 ## What it needs
 | Piece | Idea | Builds on |
 |---|---|---|
@@ -21,10 +38,9 @@ Every launch of Swish becomes rows in a small database. You can ask "is this com
 | Statistics | percentiles, bootstrap CI, control charts, FFT of frame time | see the math below |
 | Dashboard | per-run charts, commit comparison, warning heatmap | [`motion.csv`](motion.csv) |
 
-## Pipeline diagram (TikZ, compile with `pdflatex`)
+## A possible structured logging pipeline
 
-```latex
-\documentclass[tikz,border=6pt]{standalone}
+```tikz
 \usetikzlibrary{arrows.meta,positioning}
 \begin{document}
 \begin{tikzpicture}[
@@ -62,7 +78,7 @@ Resample each run's per-run summaries (not raw frames, which are autocorrelated)
 
 $$\Delta^{*}_b = Q^{*}_{B,b}(0.95) - Q^{*}_{A,b}(0.95), \qquad \text{CI}_{95\%} = \bigl[\Delta^{*}_{(0.025B)},\ \Delta^{*}_{(0.975B)}\bigr]$$
 
-If the interval excludes $0$, flag a regression (the `regression_flag` row in the motion table).
+For frame times, flag a slowdown when the entire interval is above $0$ (the `regression_flag` row in the motion table).
 
 **Slow drift in a per-run metric** (EWMA control chart, smoothing $\lambda$):
 
@@ -72,7 +88,7 @@ $$z_t = \lambda x_t + (1-\lambda) z_{t-1}, \qquad \text{alarm if } |z_t - \mu_0|
 
 $$\lambda \mid k \text{ warnings in } T \text{ min} \;\sim\; \text{Gamma}(\alpha + k,\ \beta + T)$$
 
-**Periodic hitches** (for example chunk streaming): the power spectrum of frame time; a peak at frequency $f$ means a hitch every $1/f$ seconds.
+**Periodic hitches** (for example chunk streaming): the power spectrum of frame time; after resampling by elapsed time, a peak at frequency $f$ Hz suggests a period of $1/f$ seconds.
 
 $$P(f) = \Bigl|\sum_{t=0}^{N-1} x_t\, e^{-2\pi i f t / N}\Bigr|^2$$
 
@@ -88,8 +104,8 @@ Keyframes live in [`motion.csv`](motion.csv) so a script (or a designer) can rea
 
 (The table shows 3 of the 9 rows; the CSV is the source of truth.)
 
-## Choices for you
-1. **Smallest first step (1 day):** the JSONL sink and a run id. Nothing else.
+## Optional extensions after the SQLite experiment
+1. **First structured-logging extension:** the JSONL sink and a run id. Nothing else.
 2. **Then (1-2 days):** a 30-line Python script loading one run into DuckDB and three SQL queries you care about.
 3. **Later:** bootstrap CI, EWMA alarm, FFT, and the dashboard.
 

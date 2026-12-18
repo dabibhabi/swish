@@ -6,3 +6,4 @@ Ideas, not commitments. Add one with the `add-wishlist` skill (`.claude/skills/a
 | Wishlist | One line | Effort |
 |---|---|---|
 | [log-analytics](log-analytics/wishlist.md) | ETL + statistics over the new colored logs (run history, regression CI, dashboard) | M |
+| [realistic-driving](realistic-driving/wishlist.md) | Rain, wet materials, driving consequences, traffic and police research | XL |

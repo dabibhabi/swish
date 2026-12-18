@@ -125,3 +125,46 @@ The Durango's steering wheel and dashboard looked like lumps. I fixed the materi
 I put NPC traffic and police AI under Claude because they are not rendering. The owner corrected me: they are mostly math (car-following, lane-change decisions, pursuit steering, intercept prediction), and math is a learning goal.
 
 **Rule for myself:** when splitting work, split by *what kind of thinking* the core needs, not by subsystem. Equations, controllers, solvers and sync go to the owner's workbook; spawn/despawn, assets, props, cameras, UI and docs go to `tasks/claude-todo.md`.
+
+
+## 2026-12-06 — Make grilling choices selectable
+
+The owner reiterated that grilling questions must be selectable and asked one at a time, without copying and pasting. Use the interactive question tool for each decision and avoid substituting a text-only list.
+
+
+## 2026-12-06 — Daylight before night rain
+
+The owner clarified that rainy daylight comes before rainy night, even though both are goals. Do not infer night-first scheduling from an interest in dramatic night rain; establish and verify daylight first.
+
+## 2026-12-06 — Write the research for its reader
+
+When the owner requests an Obsidian deep dive, give each idea a worked example and a build experiment. Use executable TikZJax and Mermaid blocks plus MathJax equations the vault can typeset.
+
+- **Geometry Nodes fields are evaluated where they are used (2026-12-12, Rain lab ch 3).** A field wired into the
+  Simulation Output after Set Position reads the *moved* Position, so a contact test ran one step ahead and froze the
+  drop a frame early. Capture Attribute before Set Position. Test GN sims by stepping every frame in order
+  (`frame_set` 1, 2, 3...), never by jumping, or the zone shows stale cache.
+
+## 2026-12-12 — Blender's Distribute Points on Faces is not a Poisson process
+- **Pattern:** a node that gives "random points at a density" was assumed to give Poisson counts. Measured over 2000 seeds: mean right, variance 0.5 instead of 11 (count only rounds per triangle).
+- **Rule:** before teaching or relying on a random generator's distribution, measure mean *and* variance headless. For Poisson in GN, thin a dense layer with p = λΔt/N.
+
+## 2026-12-12 — GN Random Value after Delete Geometry belongs to a different point
+- **Pattern:** Set Point Radius placed after Delete Geometry read a Random Value field; deletion renumbered points, so radii were shuffled (slides off by 126 mm).
+- **Rule:** use every index-keyed field (Random Value, Index) before any node that removes or reorders elements, or store it as a named attribute first. Test by following a stored ID across frames.
+
+## 2026-12-12 — An exploding simulation: find the structural bug before shrinking the step
+- **Pattern:** the SPH prototype gained energy even in a still pool, and smaller time steps did not help. The cause was viscosity divided by an extra density (1000× too weak), not the step size.
+- **Rule:** if a smaller step does not cure an explosion, stop tuning. Cross-check with an independent implementation (here a numpy O(n²) version) and a still-pool test, then compare term by term.
+
+## A layout benchmark that contradicts the theory: print the addresses first (2026-12-12)
+
+- **What happened:** Rain lab chapter 8's SoA benchmark with six `std::vector`s ran twice as slowly as AoS. `restrict` did not help. I nearly wrote it up as "not pinned down".
+- **Cause:** each 4 MB vector started on a fresh 16 KiB page, the same `0x404000` bytes apart, so all six streams hit the same cache sets. Resizing the vectors does not change that. Offsetting each start by 128 B does: 1.6 ms dropped to 0.34 ms.
+- **Rule:** when a memory-layout result surprises you, print the start addresses and check their differences modulo the page size and the cache-set span before you blame the compiler. Test the fix by moving the start pointers, not by changing the sizes.
+
+## Silent sync validation and passing tests do not prove a barrier is unneeded (2026-12-12)
+
+- **What happened:** for Rain lab chapter 9, I removed the compute→compute barrier between dispatch steps. Sync validation (confirmed enabled) reported nothing and every GPU test still passed on the M3 Max.
+- **Cause:** sync validation does not flag every hazard between dispatches that touch the same buffer, and Apple GPUs run back-to-back dispatches in a way that happens to hide the race. The spec still allows the steps to overlap.
+- **Rule:** keep a barrier wherever the spec requires one, even when no tool shows a failure. Say on the page that "it worked" here is not proof. A real test of a missing barrier needs a GPU or driver that overlaps work.

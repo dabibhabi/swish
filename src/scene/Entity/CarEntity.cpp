@@ -844,7 +844,7 @@ std::vector<DrawCall> CarEntity::get_draw_calls() const {
         // The car is excluded from wet-road effects (lighting.frag wettable mask) unless the exterior is opted in
         // (lighting L10.1); the cabin always stays dry.
         dc.dry          = !(m_exterior_wettable && !s.is_interior);
-        dc.emissiveNits = m_lens_nits[s.lens & 3u];
+        dc.emissiveNits = s.lens < m_lens_nits.size() ? m_lens_nits[s.lens] : 0.f;
         dc.isPaint      = s.is_paint;
         dc.metalness    = s.metalness;  // before the fixes, which override it
         if (m_material_fixes) {
@@ -853,6 +853,14 @@ std::vector<DrawCall> CarEntity::get_draw_calls() const {
         }
         dc.surfaceWet = s.is_interior ? 0.0f : m_surface_wet;
         dc.color      = s.is_interior ? Vec4(s.color.r, s.color.g, s.color.b, 1.0f + washAmount) : s.color;
+        if (s.lens >= 4 && s.lens <= 6) {
+            const bool pillar = s.lens == 6;
+            const bool red = s.lens == 4;
+            const bool lit = pillar ? m_police_flash.right : red ? m_police_flash.red : m_police_flash.blue;
+            const Vec3 color = pillar ? Vec3(0.84f, 0.91f, 1.f) : police_light_color(red);
+            dc.color = Vec4(lit ? color : pillar ? Vec3(0.18f) : Vec3(0.035f), 1.f);
+            dc.emissiveDisplay = lit ? (pillar ? 3.0f : 4.6f) : 0.f;
+        }
 
         if (s.is_steering_wheel) {
             // The wheel spins left-right about local +Z (R). The debug correction C

@@ -77,7 +77,8 @@ public:
     void record_draws(VkCommandBuffer cmd, const ScenePipeline& pipeline, MaterialDescriptors& materials,
                       const MaterialOverride* overrides, const CullParams& cull, Vec3 originOffset = Vec3(0.0f),
                       CullStats* stats = nullptr, const PaintTuning& paint = PaintTuning{}, float flakeScale = 8.0f,
-                      float flakeJitter = 0.35f, float emissiveScale = 0.0f, float selfLitScale = 0.0f) const;
+                      float flakeJitter = 0.35f, float emissiveScale = 0.0f, float selfLitScale = 0.0f,
+                      float displayEmissiveScale = 0.0f) const;
     // `emissiveScale` multiplies each draw's emissiveNits before it is pushed: the frame's pre-exposure, or 0
     // when this geometry's lamps are switched off (lighting L5). Only the debug shaders read the result.
     // `selfLitScale` replaces it for DrawCall::selfLit draws (C4 tunnel luminaires, lit by day too).

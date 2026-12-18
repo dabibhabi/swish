@@ -11,7 +11,7 @@ Dear ImGui live-tuning UI. C++23, CMake. Rules before writing code: [`docs/CODIN
 Status claims in prose go stale. Check the live sources, in this order: (1) [`docs/user-goals/CURRENT.md`](docs/user-goals/CURRENT.md),
 what the user wants now; (2) [`tasks/todo.md`](tasks/todo.md), the active plan (finished work is in `tasks/archive/`);
 (3) `git log --oneline -20` and [`CHANGELOG.md`](CHANGELOG.md), what actually shipped. Verify any "not started / paused /
-disabled" claim against `git log` and the code before acting on it. **Platform reality:** macOS/MoltenVK has no
+disabled" claim against `git log` and the code before acting **on** it. **Platform reality:** macOS/MoltenVK has no
 `VK_KHR_ray_tracing_pipeline` / `VK_KHR_acceleration_structure`: no RT reflections or denoisers; reflections are IBL + SSR only.
 
 ## Owner hand-work: the workbook
@@ -123,8 +123,8 @@ classic (non-dynamic-rendering) path, and keep first-party warnings at 0 (`-DSWI
   unsupported layout pairs.
 - **Descriptor set indices** (`shaders/lighting.frag`):
   `0` = camera UBO (b0) + lights UBO (b1) · `1` = G-buffer (b0 albedo, b1 normal, b2 material, b3 depth,
-  b4 `gbClearcoatFlake`) · `2` = shadow map (CSM atlas) · `3` = IBL (irradiance cube, prefiltered cube,
-  BRDF LUT) · `4` = scene-params / debug live-tunables UBO (`SceneParamsUBO`, 11 vec4 rows).
+  b4 `gbClearcoatFlake`, b5 `gbAo`) · `2` = shadow map (CSM atlas) · `3` = IBL (irradiance cube, prefiltered cube,
+  BRDF LUT) · `4` = scene-params / debug live-tunables UBO (`SceneParamsUBO`, 53 vec4 rows; see its `static_assert`).
 
 ## Docs map
 [`docs/README.md`](docs/README.md) is the full index (architecture, render-pipeline, realism-features, endless-road, debug-ui,

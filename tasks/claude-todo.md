@@ -78,6 +78,23 @@ The current `grokbot-concepts/` set is the target; `old-polished/` is the too-pe
 - [ ] Push and confirm CI green (last 3 runs failed 2026-11-22; BP-20 fix not pushed) when the owner asks;
       owner decides on deleting `claude/thirsty-darwin`
 - [ ] Write full workbook pages (TEMPLATE.md) for planned tasks 30-46 when the owner asks
+- [ ] Renderer-tour findings (2026-12-12, code-read, not run): call `ScopedLabel` (`DebugLabel.h`) per pass so Xcode
+      captures show pass names; hot-reload hooks exist only for Composite; `[drive]`/`[ShaderHotReload]`/validation
+      lines reach the terminal but not `swish.log`; `bloom_blur.frag` comment says bilinear taps but samples whole
+      texels at 0, ±2, ±4, ±6; PCSS "Light size" 0 turns sun shadows off (`lighting.frag:530`), not hard; stale
+      comments `PushConstants.h` (limit is 4096) and `DebugParams.h:153` (longest SSAO tap 0.51, not 0.43);
+      P5 C9 bandwidth ignores the x2 SSAA
+
+## 6. Found while building workbook/swish-renderer (2026-12-13)
+
+- [ ] `.claude/hooks/subagent-handoff.sh` exempts only Explore, general-purpose, Plan, claude-code-guide and code-explorer; every other agent (haiku-scout, haiku-reader, verifier, deep-reasoner, the engineers) gets the build/test/changelog checklist at stop and small models return it instead of the answer. Add read-only agents to the exempt line, or tell agents to write the report first.
+- [ ] `.clangd` points at the stale release `build/` compile database (2026-11-27); `build-debug/compile_commands.json` is current and shows the debug-only code.
+- [ ] "Wet porosity" slider reaches `SP_WET_POROSITY` (`shaders/lighting.frag:104`) but no shader line reads it.
+- [ ] `src/renderer/GpuProfiler/GpuProfiler.cpp:105` comment says no `VK_QUERY_RESULT_WAIT_BIT`, line 109 passes it (the `VK_NOT_READY` path is dead). Sync work: workbook 01 may own it.
+- [ ] `NUM_CASCADES` lives in both `src/scene/SceneTypes.h:78` and `shaders/lighting.frag:14`.
+- [ ] Stale docs: REPO_MAP (set 4 is 53 rows, release binds set 4, TAA runs in release); `DebugParams.h:22` says no release overrides (ssrStride has one); golden docs say 33 `.spv` hashes, there are 34.
+- [ ] Arch checkout has no `assets/Sky` HDRIs (the IBL logs "Failed to load HDRI"); copy them or document it.
+- [ ] Decide whether to merge any `swish-guide/solutions` commit (C13, C07, C03, C04, C23, the SWISH_GPU_CAPTURE / SWISH_RAIN helpers) into `mac_change`; owner call.
 
 ## Comment style pass (only when asked)
 

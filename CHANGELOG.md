@@ -2,6 +2,43 @@
 
 All notable changes to Swish are documented here.
 
+### 2026-12-06 — Planned rain, traffic and pursuit research
+
+Expanded the realistic driving wishlist with a phased research and implementation plan shaped by the owner's choices.
+
+<details><summary>Technical summary</summary>
+
+The earlier wishlist needed actionable experiments and an explicit day-first order. Added source-linked math, current code seams, workbook learning prompts, Mac-first measurement gates, highway traffic behavior, and a cinematic warning-to-pursuit loop. These are proposals and do not claim runtime validation.
+
+| File | Change |
+| --- | --- |
+| [docs/wishlists/realistic-driving/implementation-plan.md](docs/wishlists/realistic-driving/implementation-plan.md) | Added research, phased implementation guidance, dependencies, exercises and tests. |
+| [docs/wishlists/realistic-driving/wishlist.md](docs/wishlists/realistic-driving/wishlist.md) | Linked the agreed plan and clarified its priorities. |
+| [tasks/todo.md](tasks/todo.md) | Tracked and reviewed the planning work. |
+| [tasks/lessons.md](tasks/lessons.md) | Recorded selectable questions and daylight-first ordering. |
+| [tasks/code_snippets.md](tasks/code_snippets.md) | Documented the water sampling pseudocode and its limits. |
+| [CHANGELOG.md](CHANGELOG.md) | Recorded the research and planning update. |
+
+</details>
+
+### 2026-12-06 — Added realistic driving research wishlist
+
+Added a sourced wishlist for rain, wet materials, driving consequences, traffic and police pursuits.
+
+<details><summary>Technical summary</summary>
+
+The owner wanted research directions connected to Swish's existing rain-first workbook. Added a prioritized set of experiments, player feedback, engineering references, performance questions and links to existing work; these remain proposals, not implementation claims.
+
+| File | Change |
+| --- | --- |
+| [docs/wishlists/realistic-driving/wishlist.md](docs/wishlists/realistic-driving/wishlist.md) | Added research, ideas, validation scenarios and source links. |
+| [docs/wishlists/README.md](docs/wishlists/README.md) | Indexed the wishlist. |
+| [tasks/todo.md](tasks/todo.md) | Tracked the research plan and review. |
+| [tasks/code_snippets.md](tasks/code_snippets.md) | Recorded why this research adds no code snippet. |
+| [CHANGELOG.md](CHANGELOG.md) | Recorded this documentation change. |
+
+</details>
+
 ### 2026-10-25 — Added live HDRI selection to the debug Sky panel
 
 Added a debug selector for the installed environment maps, including Sunflowers, so sky lighting and reflections can be compared while Swish is running.
@@ -103,12 +140,30 @@ Verification: debug target built, all 415 CTest cases passed, and the updated lo
 
 Entries are stored per month in [`docs/changelog/`](docs/changelog/). Newest month first.
 
-### 2026-12 (4 entries)
+### 2026-12 (22 entries)
 
 - 2026-12-05 — [Added the workbook 00 prereq: seven reading pages that walk the renderer before any task](docs/changelog/2026-12.md#2026-12-05--added-the-workbook-00-prereq-seven-reading-pages-that-walk-the-renderer-before-any-task)
 - 2026-12-05 — [Rewrote the prereq pages as layman story, guided code walk, rigor and derived intuition](docs/changelog/2026-12.md#2026-12-05--rewrote-the-prereq-pages-as-layman-story-guided-code-walk-rigor-and-derived-intuition)
 - 2026-12-05 — [Fixed stale G-buffer, shadow-floor and camera-far comments, and two wrong doc tables](docs/changelog/2026-12.md#2026-12-05--fixed-stale-g-buffer-shadow-floor-and-camera-far-comments-and-two-wrong-doc-tables)
 - 2026-12-05 — [HdrFinalize now declares its HDR layout change as a write](docs/changelog/2026-12.md#2026-12-05--hdrfinalize-now-declares-its-hdr-layout-change-as-a-write)
+- 2026-12-12 — [Added the Rain lab workbook track: chapter 1 (a raindrop is a vector) in Obsidian and as a dark PDF](docs/changelog/2026-12.md#2026-12-12--added-the-rain-lab-workbook-track-chapter-1-a-raindrop-is-a-vector-in-obsidian-and-as-a-dark-pdf)
+- 2026-12-12 — [Added Rain lab chapter 2 (gravity, drag and terminal speed) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-2-gravity-drag-and-terminal-speed-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 3 (hitting the ground) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-3-hitting-the-ground-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 4 (a moving windshield) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-4-a-moving-windshield-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 5 (Poisson rain) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-5-poisson-rain-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 6 (sliding on glass) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-6-sliding-on-glass-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 7 (an SPH introduction) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-7-an-sph-introduction-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 8 (porting to C++) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-8-porting-to-c-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Added Rain lab chapter 9 (Vulkan compute: a million drops) to the workbook and the PDF](docs/changelog/2026-12.md#2026-12-12--added-rain-lab-chapter-9-vulkan-compute-a-million-drops-to-the-workbook-and-the-pdf)
+- 2026-12-12 — [Synced the Rain lab track to Arch and fixed its Vulkan buffer for discrete GPUs](docs/changelog/2026-12.md#2026-12-12--synced-the-rain-lab-track-to-arch-and-fixed-its-vulkan-buffer-for-discrete-gpus)
+- 2026-12-12 — [Added the Renderer tour: nine hands-on stops through one Swish frame](docs/changelog/2026-12.md#2026-12-12--added-the-renderer-tour-nine-hands-on-stops-through-one-swish-frame)
+- 2026-12-13 — [Added the Renderer build track: read how a Vulkan renderer is built, then retype a small one](docs/changelog/2026-12.md#2026-12-13--added-the-renderer-build-track-read-how-a-vulkan-renderer-is-built-then-retype-a-small-one)
+- 2026-12-13 — [Made the workbook sync send the Renderer build code, web pages and images to Arch](docs/changelog/2026-12.md#2026-12-13--made-the-workbook-sync-send-the-renderer-build-code-web-pages-and-images-to-arch)
+- 2026-12-13 — [Added b7 to b9 to the Renderer build side renderer: shadow map, cascades, soft shadows](docs/changelog/2026-12.md#2026-12-13--added-b7-to-b9-to-the-renderer-build-side-renderer-shadow-map-cascades-soft-shadows)
+- 2026-12-13 — [Added the shadow pages (R10, B7 to B9, web/shadows.html) and checked b1 to b9 on the Mac and on Arch](docs/changelog/2026-12.md#2026-12-13--added-the-shadow-pages-r10-b7-to-b9-webshadowshtml-and-checked-b1-to-b9-on-the-mac-and-on-arch)
+- 2026-12-13 — [Added the Swish renderer track: explore, rank 28 ideas, build and measure the top 5](docs/changelog/2026-12.md#2026-12-13--added-the-swish-renderer-track-explore-rank-28-ideas-build-and-measure-the-top-5)
+- 2026-12-13 — [Wrote the handoff and tools for tiny-step course companions](docs/changelog/2026-12.md#2026-12-13--wrote-the-handoff-and-tools-for-tiny-step-course-companions)
+- 2026-12-13 — [Added tiny-steps companions for all 23 course pages, with three dark PDFs and a voice checker](docs/changelog/2026-12.md#2026-12-13--added-tiny-steps-companions-for-all-23-course-pages-with-three-dark-pdfs-and-a-voice-checker)
 
 ### 2026-11 (114 entries)
 

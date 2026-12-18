@@ -156,6 +156,7 @@ Start at `Renderer::init`, [Renderer.cpp:43](../../src/renderer/Renderer/Rendere
 | `m_swapchain->init`      | [Swapchain.cpp:15](../../src/renderer/Swapchain/Swapchain.cpp)                | `chooseSwapSurfaceFormat`, `chooseSwapPresentMode`, `chooseSwapExtent`                         |
 | `m_commandManager->init` | [CommandManager.cpp:10](../../src/renderer/CommandManager/CommandManager.cpp) | a pool, and how many command buffers                                                           |
 | `m_syncObjects->init`    | [SyncObjects.cpp:20](../../src/renderer/SyncObjects/SyncObjects.cpp)          | how many fences, how many of each semaphore                                                    |
+|                          |                                                                               |                                                                                                |
 
 Skip everything after that (post-processing, IBL, passes). That is P4 onward.
 

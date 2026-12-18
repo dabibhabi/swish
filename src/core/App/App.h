@@ -133,6 +133,10 @@ private:
     // C3a: signal lens draws as (corridor segment, lens) and the clock that cycles them.
     std::vector<std::pair<size_t, SignalLens>> m_signalLenses;
     double                                     m_signalClock = 0.0;
+    bool m_police_lights = false;
+    double m_police_clock = 0.0;
+    bool m_right_pillar_strobe = false;
+    double m_right_pillar_clock = 0.0;
 
     // Key table (Esc, C, R, V, G, and backtick under SWISH_DEBUG_UI), polled in order.
     std::vector<KeyBinding> m_key_bindings;
@@ -182,6 +186,8 @@ private:
     void on_cycle_wiper();
     void on_cycle_weather();
     void on_cycle_time_of_day();  // T: next time-of-day preset (procedural sky; both builds since batch 4A)
+    void on_toggle_police_lights();
+    void on_toggle_right_pillar_strobe();
 #ifdef SWISH_DEBUG_UI
     void on_toggle_debug_edit();
     void on_cycle_render_scale();    // F3: SSAA render scale 1.0 -> 1.5 -> 2.0 (applied next frame)

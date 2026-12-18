@@ -27,6 +27,8 @@ void main() {
     // (up to ~4.2 M WU) that made the car's fine geometry — the steering-wheel crest —
     // swim/deform far down the road. mat4(mat3(view)) is the view rotation with the eye
     // at the origin, so proj·R·(worldPos−camPos) == proj·view·worldPos, but precise.
+
+    // TODO: B4 look into the error in this shader (maybe fix it)
     vec4 relPos = push.model * vec4(inPosition, 1.0);              // position relative to the camera
     gl_Position = camera.proj * mat4(mat3(camera.view)) * relPos;  // rotation-only view (eye at origin)
 

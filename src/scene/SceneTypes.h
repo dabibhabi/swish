@@ -303,6 +303,7 @@ struct DrawCall {
 
     // Lighting L5 / L8 / L4.3 (see PushConstantData::extra).
     float emissiveNits = 0.0f;   // surface luminance in cd/m² (a lamp lens, a street-lamp head); 0 = not emissive
+    float emissiveDisplay = 0.0f; // optional exposed HDR level for safety strobes; 0 uses emissiveNits
     float retro        = 0.0f;   // 1 = retroreflective (lane markings)
     bool  selfLit      = false;  // C4: glows with the street lamps off too (tunnel luminaires)
     bool  isPaint      = false;  // car body paint: gets the metallic-flake default

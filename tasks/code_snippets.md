@@ -155,3 +155,13 @@ const bool up = glm::cross(R[i] - L[i], L[i + 1] - L[i]).y > 0.0f;  // Strip win
 const auto v = [&](const Vec3& p) { return Vertex{p, dn, Vec2(p.x / tile, p.z / tile), tan}; };
 b.push_quad(v(a), v(c), v(a1), v(c1), QuadWinding::Strip);
 ```
+
+
+## 2026-12-06 — Driving realism research
+
+No code snippet was introduced: the [wishlist](../docs/wishlists/realistic-driving/wishlist.md) records research directions and links existing workbook exercises instead of prescribing unverified implementation code.
+
+
+## 2026-12-06 — Shared road-water sampling sketch
+
+The illustrative loop in the [driving implementation plan](../docs/wishlists/realistic-driving/implementation-plan.md) shows why each tire needs a stable road-coordinate sample shared conceptually with rendering. It is pseudocode for research, not an existing API or proof that the current axle model supports per-wheel forces.

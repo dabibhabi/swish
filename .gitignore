@@ -133,3 +133,8 @@ docs/project-ambition/papers/**/*.pdf
 *.glb
 *.gltf
 *.blend
+
+# Renderer-build track: books and the owner kanban board stay local
+/Resources/
+/workbook/renderer-build/BOARD.md
+/build-rbvk*/

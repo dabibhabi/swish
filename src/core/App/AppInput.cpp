@@ -58,6 +58,8 @@ void App::init_key_bindings() {
         {GLFW_KEY_V, {}, &App::on_cycle_wiper},
         {GLFW_KEY_G, {}, &App::on_cycle_weather},
         {GLFW_KEY_T, {}, &App::on_cycle_time_of_day},  // both builds (batch 4A)
+        {GLFW_KEY_P, {}, &App::on_toggle_police_lights},
+        {GLFW_KEY_O, {}, &App::on_toggle_right_pillar_strobe},
 #ifdef SWISH_DEBUG_UI
         {GLFW_KEY_F2, {}, &App::on_toggle_debug_controls},
         {GLFW_KEY_GRAVE_ACCENT, {}, &App::on_toggle_debug_edit},
@@ -73,6 +75,16 @@ void App::process_key_bindings() {
     for (KeyBinding& b : m_key_bindings) {
         if (b.edge.pressed(window, b.key)) (this->*b.action)();
     }
+}
+
+void App::on_toggle_police_lights() {
+    m_police_lights = !m_police_lights;
+    m_police_clock = 0.0;
+}
+
+void App::on_toggle_right_pillar_strobe() {
+    m_right_pillar_strobe = !m_right_pillar_strobe;
+    m_right_pillar_clock = 0.0;
 }
 
 void App::on_toggle_cursor_capture() {

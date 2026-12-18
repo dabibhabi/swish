@@ -12,6 +12,25 @@ needs it.
 > Eight prerequisite pages (P1-P8) that walk the existing renderer before you change it: big picture, Vulkan objects,
 > the frame loop, the pass list, the G-buffer, lighting, memory, and a Renderer modularity review. Do them before task 01. Nothing below is urgent.
 
+> [!tip] Side track: [Rain lab](rain-lab/README.md)
+> The math of rain from the ground up, in Blender and Desmos: a raindrop as a vector, then forces, collisions,
+> windshields, Poisson rain, sliding, SPH, C++ and Vulkan compute. Nine chapters; runs alongside the numbered path.
+
+> [!tip] Side track: [Renderer tour](renderer-tour/README.md)
+> A guided, hands-on tour of the renderer after 00 Prereq: one frame end to end, the ownership map, deferred lighting,
+> bloom, barriers, descriptors, SSAO/SSR/TAA and ECS vs OOP. Each stop shows the real code, the alternatives in full
+> code, and one-line breaks to predict, try in Xcode and revert. Nine stops, with C++ stubs and WebGPU demos.
+
+> [!tip] Side track: [Renderer build](renderer-build/README.md)
+> Read how a Vulkan renderer is built (R1-R9, from the Vulkan 3D Graphics Rendering Cookbook and the Vulkan docs),
+> then retype a small one in `renderer-build/vk/` (B1-B6: instance, device, first frame, G-buffer, deferred
+> lighting, bloom). Full code shown, Mac and Arch notes, a two-level glossary and animated GPU pages.
+
+> [!tip] Side track: [Swish renderer, 10x](swish-renderer/README.md)
+> After renderer-build: learn to explore Swish's renderer (method, 12 missions, working with agents), see the
+> frame as it is, then 28 scored ideas and five built in full code on the `swish-guide/solutions` branch
+> (specular AA, night sky glow, Hillaire sky LUTs, aerial perspective, better TAA), measured on Mac and Arch.
+
 > [!todo] Your first session (45 minutes, tick as you go)
 > - [ ] Read "Try it without AI first" below (2 minutes)
 > - [ ] Skim [INTERVIEWS.md](INTERVIEWS.md): what this work is for (5 minutes)
@@ -192,6 +211,7 @@ Legend adds: 🚗 vehicle dynamics · 🚦 AI math · ⚡ performance
 | 44 | Temporal upsampling (pairs with the SSAA vs TAA choice) | ⚡ | todo G3, P1 |
 | 45 | Frame pacing: fence vs acquire latency (a stage of 08) | 🧱 | todo E2 |
 | 46 | Typed renderer: `PushBlock<T, Stages>`, TAA history FSM, IBL `SkySource` | 🧩 | typed C++ Ch19, Ch22 |
+| 47 | Comparison samplers on MoltenVK: `vulkaninfo` (MoltenVK 1.3.0 and 1.4.1, M3 Max) reports `mutableComparisonSamplers = true`, but `CLAUDE.md` and `src/utils/vulkan/Samplers.h:11` say none. Test a `sampler2DShadow` + hardware PCF against the manual PCF (added 2026-12-13). The renderer-build b7 found the device must enable the portability feature `mutableComparisonSamplers` to write a compare sampler into a descriptor set; b7 uses an immutable sampler in the set layout instead | ⚡ | found in the renderer-build verify pass |
 
 Budget extensions of task 01 (not separate tasks): a per-effect GPU budget, per-shadow cost, old vs new bloom,
 splash GPU time. Typed C++ M3 chapters map onto existing tasks: Ch16/Ch24 = 25, Ch17 = 11, Ch18 = 12 + 20,

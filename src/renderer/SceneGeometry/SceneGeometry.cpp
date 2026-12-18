@@ -105,7 +105,7 @@ void SceneGeometry::upload(const RendererServices& s, const MeshData& mesh, cons
 void SceneGeometry::record_draws(VkCommandBuffer cmd, const ScenePipeline& pipeline, MaterialDescriptors& materials,
                                  const MaterialOverride* overrides, const CullParams& cull, Vec3 originOffset,
                                  CullStats* stats, const PaintTuning& paint, float flakeScale, float flakeJitter,
-                                 float emissiveScale, float selfLitScale) const {
+                                 float emissiveScale, float selfLitScale, float displayEmissiveScale) const {
     if (!has_geometry()) return;
 
     // Camera-relative rebase (double precision): add the per-batch originOffset (chunk-slot
@@ -176,7 +176,10 @@ void SceneGeometry::record_draws(VkCommandBuffer cmd, const ScenePipeline& pipel
             }
         }
         pushData.paint = Vec4(clearcoat, flake, flakeScale, flakeJitter);
-        pushData.extra = Vec4(dc.emissiveNits * (dc.selfLit ? selfLitScale : emissiveScale), dc.retro, dc.surfaceWet,
+        const float emissive = dc.emissiveDisplay > 0.f
+                                   ? dc.emissiveDisplay * displayEmissiveScale
+                                   : dc.emissiveNits * (dc.selfLit ? selfLitScale : emissiveScale);
+        pushData.extra = Vec4(emissive, dc.retro, dc.surfaceWet,
                               road || dc.surface != 0 ? paint.rutUvTile : 0.0f);
         pushData.pave  = Vec4(dc.surface, dc.arc0, paint.jointSpacing, paint.reflectorSpacing);
         pushData.pave2 = Vec4(paint.polish, paint.wear, paint.sealant, paint.rumble);

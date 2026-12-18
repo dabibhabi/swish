@@ -290,8 +290,34 @@ inline constexpr float kMinTyreRadiusM = 0.25f, kMaxTyreRadiusM = 0.45f;
     return p;
 }
 
+// Nassau Chevy game baseline: reuse the SUV chassis model, with less power than the Hellcat.
+// This is a gameplay approximation, not a verified Z71 performance specification.
+[[nodiscard]] constexpr CarProfile nassau_chevy(const CarRigGeometry* measured = nullptr) {
+    CarProfile p = durango_hellcat(measured);
+    p.name = "Nassau Chevy Z71";
+    p.car.powerMax *= 0.50f;
+    for (auto& point : p.torque.points) point.nm *= 0.50f;
+    return p;
+}
+
+// Civilian full-size SUV gameplay baseline; geometry comes from the exported hubs.
+[[nodiscard]] constexpr CarProfile suburban_z71(const CarRigGeometry* measured = nullptr) {
+    CarProfile p = nassau_chevy();
+    p.name = "Chevrolet Suburban Z71";
+    const float wheelbase = measured && measured->wheelbase_m >= 3.0f && measured->wheelbase_m <= 3.65f
+                                ? measured->wheelbase_m : 3.41f;
+    p.car.wheelbase = wheelbase;
+    p.tire.a = 0.48f * wheelbase;
+    p.tire.b = wheelbase - p.tire.a;
+    p.wheelRadiusM = measured && measured->tyre_radius_rear_m >= 0.34f && measured->tyre_radius_rear_m <= 0.48f
+                         ? measured->tyre_radius_rear_m : 0.42f;
+    return p;
+}
+
 }  // namespace car_profiles
 
+static_assert(car_profile_valid(car_profiles::suburban_z71()), "the Suburban profile must be valid");
+static_assert(car_profile_valid(car_profiles::nassau_chevy()), "the Chevy SUV baseline must be valid");
 static_assert(car_profile_valid(car_profiles::turbo_s_992()), "the 992 Turbo S profile must be valid");
 static_assert(car_profile_valid(car_profiles::rs_993()), "the 993 Carrera RS spec profile must be valid");
 static_assert(car_profiles::rs_993().gearbox.gearCount == 6, "the G50/31 is a 6-speed");

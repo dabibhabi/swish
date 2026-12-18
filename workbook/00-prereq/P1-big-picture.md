@@ -251,7 +251,7 @@ PASS_DEBUG(HudOverlay, make_hud_overlay_pass)  // C3b: HUD strip + minimap over 
 
 [fullscreen.vert:6](../../shaders/fullscreen.vert)
 
-```glsl
+```cpp 
 layout(location = 0) out vec2 fragUV;
 
 void main() {
@@ -261,7 +261,7 @@ void main() {
     //   v2 = (-1,  3), uv = (0, 2)
     fragUV = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
     gl_Position = vec4(fragUV * 2.0 - 1.0, 0.0, 1.0);
-}
+}//glsl
 ```
 
 - No vertex data is read. The shader runs 3 times, with `gl_VertexIndex` = 0, 1, 2.
@@ -276,7 +276,7 @@ void main() {
 
 [basic.vert:30](../../shaders/basic.vert)
 
-```glsl
+```cpp
     vec4 relPos = push.model * vec4(inPosition, 1.0);              // position relative to the camera
     gl_Position = camera.proj * mat4(mat3(camera.view)) * relPos;  // rotation-only view (eye at origin)
 
@@ -289,7 +289,8 @@ void main() {
     fragTBN      = mat3(T, B, N);
     fragNormal   = N;
     fragUV       = inUV;
-    fragWorldPos = relPos.xyz + camera.camPos.xyz;  // reconstruct true world pos (gbuffer.frag ignores it; kept correct)
+    fragWorldPos = relPos.xyz + camera.camPos.xyz;  // reconstruct true world pos (gbuffer.frag ignores it; kept correct) 
+    // <---glsl-->
 ```
 
 - Line 30: move the corner from "car space" to "world space, relative to the camera" (`push.model`).
@@ -304,7 +305,7 @@ void main() {
 
 [gbuffer.frag:37](../../shaders/gbuffer.frag)
 
-```glsl
+```cpp
 layout(location = 0) out vec4 outAlbedo;         // RGB = base color, A = retro / foliage / wet-car flag (see main)
 layout(location = 1) out vec4 outNormal;         // RGB = encoded world normal, A = emissive
 layout(location = 2) out vec4 outMaterial;       // R = metallic, G = roughness, B = wettable, A = road tag
@@ -322,7 +323,7 @@ layout(location = 3) out vec4 outClearcoatFlake;
 
 [lighting.frag:310](../../shaders/lighting.frag)
 
-```glsl
+```cpp
 void main() {
     // ── Read G-Buffer ─────────────────────────────────────────────
     vec3  albedo    = texture(gbAlbedo, fragUV).rgb;
@@ -348,7 +349,7 @@ void main() {
 
 [lighting.frag:736](../../shaders/lighting.frag)
 
-```glsl
+```cpp
     for (uint i = 0u; i < lights.numPointLights.x; ++i) {
         vec3  lPos = lights.pointLights[i].positionRadius.xyz;
         float lRad = lights.pointLights[i].positionRadius.w;

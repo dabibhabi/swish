@@ -154,6 +154,8 @@ void App::update_car(float dt, bool debug_edit) {
     step_signals(dt);
     update_wiper(dt);
     push_car_to_renderer();
+    if (m_police_lights) m_police_clock += static_cast<double>(dt);
+    if (m_right_pillar_strobe) m_right_pillar_clock += static_cast<double>(dt);
 }
 
 
@@ -408,12 +410,9 @@ void App::sync_wheel_fx_with_debug_panel(float dt) {
 #endif
 
 void App::push_car_to_renderer() {
-    m_renderer->update_dynamic_draw_calls(m_car->get_draw_calls());
-    m_renderer->update_glass_draw_calls(m_car->get_glass_draw_calls());
-    m_renderer->update_windshield_draw_calls(m_car->get_windshield_draw_calls());
-    
-    
-    m_renderer->update_dynamic_prev_draw_models(m_car->get_prev_draw_models());
+    PoliceFlash flash = police_flash(m_police_lights, m_police_clock);
+    flash.right = police_flash(m_right_pillar_strobe, m_right_pillar_clock).red;
+    m_car->set_police_flash(flash);
 
     
     {
@@ -444,12 +443,14 @@ void App::push_car_to_renderer() {
                 break;
             }
         }
-        if (headOn || tailOn || brake > 0.f) {
+        m_car->set_lens_nits(headOn ? 3500.f : 0.f, tailOn ? 180.f : 0.f,
+                            1500.f * std::clamp(brake, 0.f, 1.f));
+        if (headOn || tailOn || brake > 0.f || flash.red || flash.blue || flash.right) {
             CarLightParams params;
             // head_cone_rule = true: debug first, a tighter beam is brighter (lighting L6.4)
             params.update(dp.carHeadLumens, dp.carHeadRangeM, dp.carHeadInnerDeg, dp.carHeadOuterDeg, dp.headlightCutoff,
                           true, dp.carTailLumens, dp.carBrakeLumens, dp.carTailRangeM, dp.carTailOuterDeg);
-            spots = m_car->get_spot_lights(CarLightState{headOn, tailOn, brake}, params);
+            spots = m_car->get_spot_lights(CarLightState{headOn, tailOn, brake, flash}, params);
         }
         m_renderer->set_car_spot_lights(spots);
         {
@@ -476,6 +477,11 @@ void App::push_car_to_renderer() {
                                      (dp.carRainWet && m_renderer->get_wetness() > 0.02f));  // lighting L10.1 / L10.2
     }
 
+
+    m_renderer->update_dynamic_draw_calls(m_car->get_draw_calls());
+    m_renderer->update_glass_draw_calls(m_car->get_glass_draw_calls());
+    m_renderer->update_windshield_draw_calls(m_car->get_windshield_draw_calls());
+    m_renderer->update_dynamic_prev_draw_models(m_car->get_prev_draw_models());
 
     float yaw_rad = m_car->get_rotation().y * (util::units::kPi / 180.0f);
     Vec3  carFwd(std::cos(yaw_rad), 0.f, -std::sin(yaw_rad));

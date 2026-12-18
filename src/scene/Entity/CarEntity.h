@@ -62,6 +62,7 @@ public:
         m_lens_nits[2] = tail;
         m_lens_nits[3] = brake;
     }
+    void set_police_flash(PoliceFlash flash) { m_police_flash = flash; }
     // Let rain wet the exterior (lighting L10.1); the cabin always stays dry.
     void set_exterior_wettable(bool wettable) { m_exterior_wettable = wettable; }
 
@@ -436,6 +437,7 @@ private:
 
     float                m_min_x = -1e9f;
     std::array<float, 4> m_lens_nits{};  // by Submesh::lens (0 unused)
+    PoliceFlash m_police_flash{};
     bool                 m_exterior_wettable = false;
     bool                 m_material_fixes    = false;
     float                m_surface_wet       = 0.0f;

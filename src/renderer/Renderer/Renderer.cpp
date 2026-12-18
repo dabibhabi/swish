@@ -41,15 +41,15 @@ Renderer::Renderer()
 Renderer::~Renderer() { cleanup(); }
 
 void Renderer::init(Window& window) {
-    m_window = &window;
+    m_window = &window; // First step , set the window <--- 
 
     // ── Core Vulkan setup ─────────────────────────────────────────
-    m_context->init(m_window->getHandle());
-    m_device->init(m_context->getInstance(), m_context->getSurface());
+    m_context->init(m_window->getHandle()); // second step, initialize the context
+    m_device->init(m_context->getInstance(), m_context->getSurface()); // third step, initialize the device
 
-    int width, height;
-    m_window->getFramebufferSize(&width, &height);
-    m_swapchain->init(*m_device, m_context->getSurface(), static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+    int width, height; //! <- get the framebuffer size
+    m_window->getFramebufferSize(&width, &height); //! <- get the framebuffer size
+    m_swapchain->init(*m_device, m_context->getSurface(), static_cast<uint32_t>(width), static_cast<uint32_t>(height)); // fourth step, initialize the swapchain
 
     m_cameraUniforms->init(m_device->getDevice(), m_device->getPhysicalDevice(), m_device->getAllocator(),
                            MAX_FRAMES_IN_FLIGHT);
